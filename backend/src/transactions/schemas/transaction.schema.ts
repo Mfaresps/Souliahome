@@ -248,6 +248,11 @@ export class Transaction {
   @Prop({ default: '' })
   discountCode: string; // Code string for display (e.g. "SUMMER15")
 
+  /** Shopify sale: the codes the customer used on Shopify, copied at confirmation — display only.
+   *  ⚠ Kept out of `discountCode` so the discount-code reports count only our own codes. */
+  @Prop({ type: [String], default: undefined })
+  shopifyDiscountCodes?: string[];
+
   @Prop({ default: '' })
   discountCodeType: string; // 'percent' | 'fixed' | '' (for code-applied discounts)
 

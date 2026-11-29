@@ -31,6 +31,17 @@ function setup(role = 'admin') {
   (service as any).push = push;
   return { service, push, account, accounts, jobs, users, stored, inbox, historyRows };
 }
+describe('Web Push device list', () => {
+  it('a full account still registers the phone in hand: the oldest device is dropped, never «Device limit reached»', async () => {
+    const { service, account, accounts } = setup();
+    Object.defineProperty(service, 'configured', { get: () => true });
+    account.subscriptions = Array.from({ length: 20 }, (_, i) => ({ ...subscription, endpoint: 'https://fcm.googleapis.com/fcm/send/old' + i }));
+    await expect(service.subscribe(admin, subscription)).resolves.toEqual({ success: true });
+    const [filter, update] = accounts.updateOne.mock.calls.at(-1);
+    expect(filter).toEqual({ userId: admin.userId });
+    expect(update.$push.subscriptions).toEqual({ $each: [expect.objectContaining({ endpoint: subscription.endpoint })], $slice: -20 });
+  });
+});
 describe('Web Push settings, security and delivery', () => {
   it('disables routine Shopify changes even for an administrator with a stored opt-in', async () => {
     const { service, account, users, accounts, jobs, inbox } = setup();

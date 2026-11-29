@@ -24,4 +24,24 @@ html[dir=rtl] #tx-purchase-scanner #psr-code:placeholder-shown{direction:rtl;tex
 .psr-codes summary{cursor:pointer;font-size:.72rem;color:var(--primary)}
 .psr-summary .prs-table td:last-child{width:auto;text-align:start}
 body.dark-mode .psr-tag.is-new{background:#3d2c19;color:#f4c38f;border-color:#6d4a26}body.dark-mode .psr-tag.is-done{background:#19392b;color:#a2dfb8;border-color:#3e7958}
+/* Scan result: a headline that says whether the piece was added, the detail, then the code. */
+#tx-purchase-scanner .psr-fb{display:flex;align-items:flex-start;gap:10px;border-width:1px;border-inline-start-width:4px}
+.psr-fb-mark{flex:none;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;border:2px solid currentColor;font-size:.95rem;line-height:1}
+.psr-fb-copy{display:flex;flex-direction:column;gap:1px;min-width:0}
+.psr-fb-copy strong{font-size:.86rem;font-weight:700}
+.psr-fb-copy code{align-self:flex-start;margin-top:2px}
+.psr-fb.psr-fb-ok{border-color:#2f9a5d;background:#e6f6ec;color:#14603a}
+.psr-fb.psr-fb-dup{border-color:#d29a2a;background:#fff7e6;color:#87560c}
+.psr-fb.psr-fb-bad{border-color:#d04a37;background:#fff0ec;color:#9b2a1c}
+body.dark-mode .psr-fb.psr-fb-ok{background:#163a28;color:#aee8c3;border-color:#3e9a66}
+body.dark-mode .psr-fb.psr-fb-dup{background:#3b2d12;color:#f4d08d;border-color:#9a7329}
+body.dark-mode .psr-fb.psr-fb-bad{background:#45231d;color:#ffc9bd;border-color:#a3473a}
+.psr-fb.is-fresh.psr-fb-ok{animation:psrFbIn .28s ease-out}
+.psr-fb.is-fresh.psr-fb-bad,.psr-fb.is-fresh.psr-fb-dup{animation:psrFbShake .36s ease-out}
+@keyframes psrFbIn{from{opacity:.35;transform:translateY(-3px)}to{opacity:1;transform:none}}
+@keyframes psrFbShake{0%,100%{transform:none}20%{transform:translateX(-5px)}45%{transform:translateX(5px)}70%{transform:translateX(-3px)}}
+/* The product line that just received a piece. */
+#tx-items .tx-item-card.psr-line-hit{animation:psrLineHit .9s ease-out}
+@keyframes psrLineHit{0%{box-shadow:0 0 0 3px rgba(47,154,93,.55);background-color:color-mix(in srgb,#2f9a5d 12%,var(--surface))}100%{box-shadow:0 0 0 0 rgba(47,154,93,0)}}
+@media (prefers-reduced-motion:reduce){.psr-fb.is-fresh,#tx-items .tx-item-card.psr-line-hit{animation:none}}
 @media(max-width:600px){#tx-purchase-scanner input{font-size:16px!important}}

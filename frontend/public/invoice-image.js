@@ -173,7 +173,7 @@ async function buildCompactInvoiceCanvas(tx, preview = false) {
   } else {
     const paid = purchase ? Math.max(0, (Number(tx.total) || 0) - remaining)
       : (exchange && remaining > 0 ? remaining : Math.max(0, Number(tx.deposit) || 0) + pendingDeposit);
-    pair(purchase || exchange ? label('المدفوع', 'Paid') : label('الديبوزت', 'Deposit'), money(paid));
+    pair(purchase || exchange ? label('المدفوع', 'Paid') : label('العربون', 'Deposit'), money(paid));
     if (pendingDeposit > 0) text(pendingLabel + ' · ' + money(pendingDeposit), 14, false, '#a16207');
     if (!tx.cancelled && !(typeof isStatusCancelled === 'function' && isStatusCancelled(tx.payStatus))) {
       pair(label('المتبقي', 'Remaining'), money(remaining), true);

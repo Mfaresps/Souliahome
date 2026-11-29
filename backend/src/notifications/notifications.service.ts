@@ -176,6 +176,8 @@ export function validatePreferences(value: any) {
 // preference, so `PATCH /notifications/preferences {announcement:false}` is rejected as an
 // unknown key, and any value stored before this rule is ignored here.
 export const MANDATORY_TYPES = ['announcement'] as const;
+/** Devices kept per account; registering one more drops the oldest (see `subscribe`). */
+export const MAX_PUSH_DEVICES = 20;
 export function eligible(user: any, preferences: any, type: NotificationType, receiptRecipientId?: string) {
   if (type === 'shopifyChange') return false;
   const ownReceiptDecision = type === 'approval' && !!receiptRecipientId && receiptRecipientId === String(user?._id || user?.userId || '');
@@ -281,9 +283,13 @@ export class NotificationsService implements OnModuleInit {
     const subscription = validateSubscription(body);
     // A shared browser must have just one owner, including after account changes.
     await this.accounts.updateMany({}, { $pull: { subscriptions: { endpoint: subscription.endpoint } } } as any);
-    const account: any = await this.accounts.findOne({ userId: user.userId });
-    if ((account?.subscriptions || []).length >= 20) throw new BadRequestException('Device limit reached');
-    await this.accounts.updateOne({ userId: user.userId }, { $addToSet: { subscriptions: subscription }, $setOnInsert: { userId: user.userId } } as any, { upsert: true });
+    // Keep the newest MAX_PUSH_DEVICES. A browser that was uninstalled or had its data cleared is only
+    // removed when a push to it fails with 404/410, and some push services keep accepting a dead
+    // endpoint for months — so an active employee filled all 20 slots and the phone in hand was
+    // refused («Device limit reached»). The device registering now is real; the oldest one goes.
+    await this.accounts.updateOne({ userId: user.userId },
+      { $push: { subscriptions: { $each: [subscription], $slice: -MAX_PUSH_DEVICES } }, $setOnInsert: { userId: user.userId } } as any,
+      { upsert: true });
     return { success: true };
   }
   async unsubscribe(user: any, body: any) {

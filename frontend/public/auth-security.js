@@ -728,7 +728,7 @@
   function forgotPassword() {
     stopTimers();
     V = null;
-    const html = `${headHtml(T('إعادة تعيين كلمة المرور', 'Reset password'), E(T('أدخل اسم المستخدم. حسابات المديرين تُستعاد برمز يُرسل إلى بريد الأمان المسجّل، أما حسابات الموظفين فيُرسل طلبها إلى مدير النظام.', 'Enter your username. Admin accounts are recovered with a code sent to the registered security email; staff accounts send a request to the administrator.')))}
+    const html = `${headHtml(T('إعادة تعيين كلمة المرور', 'Reset password'), '')}
       <label class="sv-label" for="fp2-user">${E(T('اسم المستخدم', 'Username'))}</label>
       <input id="fp2-user" class="sv-input" type="text" autocomplete="username" dir="ltr" value="${E(document.getElementById('login-user')?.value || '')}">
       <div class="sv-err" id="sv-err" role="alert" hidden></div>

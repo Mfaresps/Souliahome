@@ -286,13 +286,35 @@
     window.InvoiceUnitIdentities?.changed(result?.originalTransactionId || activeInvoice?._id);
     void refresh(datasets);
   }
+  // Pre-select the customer's district: the one Bosta delivered the original order to,
+  // else the single district whose name appears in the typed address. Several different
+  // districts named equally well → no guess (a wrong district misroutes the parcel).
+  const normPlace=s=>' '+String(s||'').toLowerCase().replace(/[ً-ْـ]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[^\p{L}\p{N}]+/gu,' ').replace(/(^| )ال(?=\S{2})/g,'$1').replace(/\s+/g,' ').trim()+' ';
+  function guessDistrict(rows, hint, address) {
+    if(!Array.isArray(rows)||!rows.length)return null;
+    if(hint?.districtId){const d=rows.find(r=>String(r.id)===String(hint.districtId));if(d)return {...d,how:'original'};}
+    const names=[hint?.districtName,hint?.districtNameAr].map(normPlace).filter(n=>n.trim());
+    if(names.length){const d=rows.find(r=>names.includes(normPlace(r.name))||names.includes(normPlace(r.nameAr)));if(d)return {...d,how:'original'};}
+    const text=normPlace(address);if(!text.trim())return null;
+    let best=null,bestLen=0,tie=false;
+    for(const r of rows)for(const n of [normPlace(r.nameAr),normPlace(r.name)]){
+      const len=n.trim().length;if(len<3||!text.includes(n))continue;
+      if(len>bestLen){best=r;bestLen=len;tie=false;}else if(len===bestLen&&best&&String(best.id)!==String(r.id))tie=true;
+    }
+    return best&&!tie?{...best,how:'address'}:null;
+  }
   function accountBreakdown(q, kind, account) {
     if (kind !== 'exchange' || !account) return '';
     const originalPaid = Number(account.originalPaid ?? account.deposit) || 0;
     const originalRemaining = Number(account.originalRemaining ?? account.remaining) || 0;
     const exchangeRemaining = Number(account.exchangeRemaining ?? q?.collectDue) || 0;
     const exchangePaid = Number(account.exchangePaid) || 0;
-    return `<div class="as-account-breakdown"><div><span>${tr('مدفوع سابقًا على الفاتورة الأصلية','Previously paid on original invoice')}</span><b>${amount(originalPaid)}</b></div><div><span>${tr('المتبقي على الفاتورة الأصلية','Still due on original invoice')}</span><b>${amount(originalRemaining)}</b></div><div><span>${tr('مدفوع من فرق الاستبدال','Paid toward exchange difference')}</span><b>${amount(exchangePaid)}</b></div><div><span>${tr('المتبقي من فرق الاستبدال','Exchange difference remaining')}</span><b>${amount(exchangeRemaining)}</b></div><div class="as-account-total"><span>${tr('إجمالي المتبقي على العميل','Total customer balance remaining')}</span><b>${amount(originalRemaining + exchangeRemaining)}</b></div><small>${tr('العربون السابق محسوب على الفاتورة الأصلية؛ وفرق الاستبدال يُسوى بشكل مستقل.','The previous deposit remains on the original invoice; the exchange difference is settled separately.')}</small></div>`;
+    // Cash the courier collected at delivery and has not paid out yet: owed by the carrier, not the customer.
+    const carrierHeld = Number(account.originalCarrierHeld) || 0;
+    const originalRow = carrierHeld > 0
+      ? `<div><span>${tr('حصّلته بوسطة من العميل — بانتظار التسوية','Collected by Bosta from the customer — awaiting payout')}</span><b>${amount(carrierHeld)}</b></div>`
+      : `<div><span>${tr('المتبقي على الفاتورة الأصلية','Still due on original invoice')}</span><b>${amount(originalRemaining)}</b></div>`;
+    return `<div class="as-account-breakdown"><div><span>${tr('مدفوع سابقًا على الفاتورة الأصلية','Previously paid on original invoice')}</span><b>${amount(originalPaid)}</b></div>${originalRow}<div><span>${tr('مدفوع من فرق الاستبدال','Paid toward exchange difference')}</span><b>${amount(exchangePaid)}</b></div><div><span>${tr('المتبقي من فرق الاستبدال','Exchange difference remaining')}</span><b>${amount(exchangeRemaining)}</b></div><div class="as-account-total"><span>${tr('إجمالي المتبقي على العميل','Total customer balance remaining')}</span><b>${amount(originalRemaining + exchangeRemaining)}</b></div><small>${tr('العربون السابق محسوب على الفاتورة الأصلية؛ وفرق الاستبدال يُسوى بشكل مستقل.','The previous deposit remains on the original invoice; the exchange difference is settled separately.')}</small></div>`;
   }
   function summary(q, kind = 'return', account = null) {
     const exchange = kind === 'exchange';
@@ -505,8 +527,11 @@
         const rows=await api('/after-sales/shipping/cities/'+encodeURIComponent(cityId)+'/districts',{background:true});
         if(request!==districtRequest||!form.isConnected)return;
         for(const d of rows){const available=row.requestKind==='exchange'?d.dropOffAvailability!==false:d.pickupAvailability!==false;if(!available)continue;const option=document.createElement('option');option.value=d.id;option.textContent=currentLang==='en'?d.name:d.nameAr;f.customerDistrictId.appendChild(option);}
+        let guessed=null;
         if(cityId===row.workflow.customerAddress?.cityId)f.customerDistrictId.value=row.workflow.customerAddress.districtId;
+        if(!f.customerDistrictId.value){guessed=guessDistrict([...f.customerDistrictId.options].filter(o=>o.value).map(o=>rows.find(d=>String(d.id)===o.value)).filter(Boolean),row.addressHint,f.customerFirstLine.value);if(guessed)f.customerDistrictId.value=guessed.id;}
         syncCombo('customerDistrictId');
+        if(guessed){messageNode.textContent=guessed.how==='original'?tr('اختيرت المنطقة التي سُلّم إليها الطلب الأصلي؛ تأكد منها قبل الإرسال.','The original order’s delivery district was selected; check it before sending.'):tr('اختيرت المنطقة من العنوان: ','District picked from the address: ')+(currentLang==='en'?guessed.name:guessed.nameAr)+tr(' — تأكد منها قبل الإرسال.',' — check it before sending.');return;}
         messageNode.textContent=rows.length?tr('اختر منطقة العميل الفعلية؛ يتم التحقق منها قبل إرسال الشحنة.','Choose the actual customer district; it is verified before sending.'):tr('لا توجد مناطق متاحة لهذه المحافظة.','No districts available for this city.');
       }catch(error){if(request===districtRequest&&form.isConnected)messageNode.textContent=tr('تعذر تحميل المناطق. اضغط إعادة تحميل العناوين.','Districts could not be loaded. Reload the addresses.');}
     }
@@ -517,7 +542,8 @@
         const previous=f.customerCityId.value||row.workflow.customerAddress?.cityId;
         placeholder(f.customerCityId,tr('اختر المحافظة','Select city'));
         rows.forEach(c=>{const option=document.createElement('option');option.value=c.id;option.textContent=currentLang==='en'?c.name:c.nameAr;f.customerCityId.appendChild(option);});
-        f.customerCityId.value=previous||rows.find(c=>[c.name,c.nameAr].includes(row.addressHint?.city))?.id||'';
+        const hintCity=row.addressHint?.cityId&&rows.find(c=>String(c.id)===String(row.addressHint.cityId));
+        f.customerCityId.value=previous||hintCity?.id||rows.find(c=>[c.name,c.nameAr].includes(row.addressHint?.city))?.id||'';
         syncCombo('customerCityId');
         messageNode.textContent='';await districts();
       }catch(error){if(form.isConnected)messageNode.textContent=tr('تعذر تحميل المحافظات. أعد المحاولة من زر إعادة التحميل.','Cities could not be loaded. Use Reload addresses to retry.');}

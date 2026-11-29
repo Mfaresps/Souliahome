@@ -59,6 +59,16 @@ body.dark-mode #page-users{--ux-ok:#6ee7a0;--ux-ok-bg:rgba(74,222,128,.12);--ux-
 .ux-dis-who .sec-att-wrap{margin:0;flex-shrink:0}
 .ux-dis-who .sec-att-wrap[open]{flex-basis:100%}
 .ux-dis-list .sec-att-summary{font-size:.72rem;white-space:nowrap}
+.ux-dis-chip{display:flex;min-width:0}
+.ux-dis-chip .ux-chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Desktop: fixed columns (name · state · reason · attempts) so every row's data lines up. */
+@media (min-width:761px){
+  .ux-dis-who{display:grid;grid-template-columns:minmax(0,260px) 150px minmax(0,1fr) auto;column-gap:12px}
+  .ux-dis-name{overflow:hidden}
+  .ux-dis-name b,.ux-dis-handle{overflow:hidden;text-overflow:ellipsis}
+  .ux-dis-who .sec-att-wrap[open]{grid-column:1/-1}
+  .ux-dis-act .ux-btn{min-width:104px;justify-content:center;text-align:center}
+}
 .ux-dis-act{display:flex;align-items:center;gap:4px;flex-shrink:0}
 .ux-dis-act .ux-btn{height:28px;padding:0 10px}
 .ux-dis-act .dd-toggle{width:28px!important;height:28px!important;min-height:0!important;padding:0!important}

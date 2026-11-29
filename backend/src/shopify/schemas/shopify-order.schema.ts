@@ -160,6 +160,10 @@ export class ShopifyOrder {
   @Prop({ default: '' })
   discountCode: string;
 
+  /** The codes the customer used on Shopify (shopify-discount-codes.util.ts) — display only, never edited here. */
+  @Prop({ type: [String], default: undefined })
+  shopifyDiscountCodes?: string[];
+
   @Prop({ default: '' })
   discountType: string; // 'percent' | 'fixed'
 

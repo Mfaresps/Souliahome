@@ -81,6 +81,7 @@ import { OrderEditActor, OrderEditInput, orderEditSnapshot, transactionEditSnaps
 import { UpdateTransactionDto } from '../transactions/dto/transaction.dto';
 import { DEPOSIT_REASONS, DEPOSIT_EXCEPTIONS, validateDepositDecision, depositDecisionReport } from './deposit-decision.util';
 import { depositFromShopifyNote } from './shopify-note-deposit.util';
+import { shopifyDiscountCodesOf } from './shopify-discount-codes.util';
 import { DEPOSIT_NO_PENDING_REQUESTS, depositOrderConflict } from './deposit-order-conflict.util';
 import { ReportUser, shopifyReportAllows, canSeeShopifyDepositTotals } from '../shared/shopify-report-access.util';
 
@@ -193,7 +194,32 @@ export class ShopifyService {
         }
         this.logger.log(`Bundle backfill: ${pending.length} order(s) without bundle data, ${n} updated`);
       })().catch((e) => this.logger.warn(`Bundle backfill skipped: ${(e as Error).message}`));
+      this.backfillShopifyDiscountCodes()
+        .catch((e) => this.logger.warn(`Shopify discount code backfill skipped: ${(e as Error).message}`));
     }, 15000);
+  }
+
+  /**
+   * Once per start: orders that arrived before `shopifyDiscountCodes` existed get it from their
+   * stored rawData, and their confirmed sale gets the same copy. Idempotent (only rows without it).
+   */
+  private async backfillShopifyDiscountCodes(): Promise<void> {
+    const orders = await this.shopifyOrderModel.find({ shopifyDiscountCodes: { $exists: false },
+      $or: [{ 'rawData.discount_codes.0': { $exists: true } }, { 'rawData.discount_applications.0': { $exists: true } }] },
+    { _id: 1, shopifyId: 1, ref: 1, 'rawData.discount_codes': 1, 'rawData.discount_applications': 1 }).lean();
+    let orderCount = 0, saleCount = 0;
+    for (const order of orders as any[]) {
+      const codes = shopifyDiscountCodesOf(order.rawData);
+      await this.shopifyOrderModel.updateOne({ _id: order._id, shopifyDiscountCodes: { $exists: false } }, { $set: { shopifyDiscountCodes: codes } });
+      orderCount++;
+      if (!codes.length) continue;
+      const links: any[] = [{ shopifyOrderId: String(order._id) }];
+      if (order.shopifyId) links.push({ shopifyOrderId: String(order.shopifyId) });
+      const result = await this.txModel.updateMany({ $or: links, type: 'مبيعات', shopifyDiscountCodes: { $exists: false } },
+        { $set: { shopifyDiscountCodes: codes } });
+      saleCount += result.modifiedCount || 0;
+    }
+    if (orderCount) this.logger.log(`Shopify discount codes: ${orderCount} order(s), ${saleCount} sale(s) filled from Shopify data`);
   }
 
   /** Background bundle refresh after a webhook — never delays the webhook reply, never throws. */
@@ -304,6 +330,7 @@ export class ShopifyService {
         discount,
         shippingDiscount,
         discountCode,
+        shopifyDiscountCodes: shopifyDiscountCodesOf(orderData),
         discountType,
         discountValue,
         financialStatus: orderData.financial_status || '',
@@ -759,6 +786,8 @@ export class ShopifyService {
       }
       // rawData يُحفظ دائماً — هو أرشيف ما أرسلته شوبيفاي، لا مصدر قرار
       order.rawData = orderData;
+      // Shopify's own fact about the order (any status) — our edits never write this field.
+      order.shopifyDiscountCodes = shopifyDiscountCodesOf(orderData);
 
       // الإجمالي قد يتغيّر بتعديل شوبيفاي، فتتغيّر نسبة العربون المعتمد منه — يُعاد الاشتقاق
       // طالما الأوردر معلّق. ⚠ الإيصالات نفسها لا يلمسها هذا المسار إطلاقاً (حقلنا لا حقل شوبيفاي).
@@ -1668,7 +1697,7 @@ export class ShopifyService {
     }));
     if (noteDeposit) depositsLog.push({
       id: crypto.randomUUID(), amount: noteDeposit.amount, method: depMethod,
-      note: 'ديبوزت من ملاحظة أوردر Shopify', date: confirmedAt, by: employee,
+      note: 'عربون من ملاحظة أوردر Shopify', date: confirmedAt, by: employee,
       source: 'shopify-note', receiptId: '', vaultTxNo: '',
     });
     const depositReceiptsSnapshot = approvedReceipts.map((r) => ({
@@ -1848,6 +1877,7 @@ export class ShopifyService {
       discountCodeId: order.discountCodeId || '',
       discountCode: order.discountCode || '',
       discountCodeType: order.discountType || '',
+      shopifyDiscountCodes: order.shopifyDiscountCodes?.length ? order.shopifyDiscountCodes : shopifyDiscountCodesOf(order.rawData),
       appliedBundles: confirmedSmartBundles,
       // التعليقات تنتقل مع الأوردر إلى حركته فتبقى مقروءة بعد التحوّل لفاتورة، ومربوطة
       // برقم الأوردر عبر shopifyOrderId/ref أدناه.
@@ -1880,7 +1910,7 @@ export class ShopifyService {
       if (noteDeposit) {
         await this.vaultService.addSystemEntry(
           noteDeposit.amount, depMethod,
-          `ديبوزت مبيعات #${cleanRef} — ${order.client || ''} (من ملاحظة Shopify)`,
+          `عربون مبيعات #${cleanRef} — ${order.client || ''} (من ملاحظة Shopify)`,
           date, 'ديبوزت مبيعات', cleanRef, { customer: order.client || '' }, employee,
           { transactionId: String(tx._id), shopifyOrderId: order.shopifyId, source: 'shopify-note' },
         );
@@ -1914,7 +1944,7 @@ export class ShopifyService {
     this.logger.log(`✅ تم قبول أوردر Shopify: ${cleanRef}`);
     // Preparation is announced once by setPickupPreparing, after the group is saved.
     await Promise.all([
-      this.followUpsService?.closeForOrder({ transactionId: String(tx._id), shopifyOrderIds: [String(order._id), order.shopifyId], orderRef: order.ref }, 'confirmed', paidNow > 0 ? 'تم دفع الديبوزت' : 'سيتم الشحن بدون ديبوزت', approvedBy),
+      this.followUpsService?.closeForOrder({ transactionId: String(tx._id), shopifyOrderIds: [String(order._id), order.shopifyId], orderRef: order.ref }, 'confirmed', paidNow > 0 ? 'تم دفع العربون' : 'سيتم الشحن بدون عربون', approvedBy),
       this.depositReceipts.discardDrafts(String(order._id)),
     ]);
     // The transaction now owns the deposit (a note-only deposit is first booked here).

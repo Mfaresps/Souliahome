@@ -35,6 +35,7 @@ async function setup(browser, lang = 'ar', width = 1280) {
     window.products = [{ _id: 'pA', code: 'SKU-A', name: 'Basket A', buyPrice: 50 }, { _id: 'pB', code: 'SKU-B', name: 'Tray B', buyPrice: 30 }];
     window.txItems = []; window.toasts = []; window.calls = []; window.modals = [];
     window.toast = (m, e) => toasts.push((e ? 'ERR:' : '') + m);
+    window.BarcodeScanSound = { play: () => {}, warm: () => {}, unlock: async () => true };
     window.markTxDirty = () => {}; window.calcTxSummary = () => {}; window.hasPerm = () => true;
     window._txPurchasePrice = p => p.buyPrice; window.showConfirm = async () => window.confirmAnswer !== false;
     window.openModal = h => modals.push(h); window.closeModal = () => {};
@@ -107,6 +108,9 @@ const fb = page => page.evaluate(() => document.querySelector('#tx-purchase-scan
     ok(await page.evaluate(() => txItems.length === 1 && txItems[0].productId === 'pA' && txItems[0].qty === 2 && txItems[0]._prelabelScans.length === 2), 'two scans of A → one line, quantity 2');
     await scan(page, 'PK-B1');
     ok(await page.evaluate(() => txItems.length === 2 && txItems[1].qty === 2 && txItems[1]._prelabelScans[0].isPack), 'a pack scan adds the whole pack (2 pieces of B)');
+    ok(/مسحة صحيحة · أُضيفت القطعة/.test(await fb(page)) && await page.evaluate(() => !!document.querySelector('#tx-purchase-scanner .psr-fb-ok.is-fresh')), 'an accepted scan says plainly «correct scan · piece added»');
+    ok(await page.evaluate(() => document.querySelectorAll('.tx-item-card.psr-line-hit').length === 1 && document.querySelector('.tx-item-card:nth-child(2)').classList.contains('psr-line-hit')), 'the product line that received the piece flashes');
+    await page.evaluate(() => { window._kinds = []; const real = BarcodeScanSound.play; BarcodeScanSound.play = k => { _kinds.push(k); return real(k); }; });
     const before = await page.evaluate(() => JSON.stringify(txItems));
     for (const [code, re, label] of [['U-A1', /مُسح بالفعل/, 'a code scanned twice'], ['NOPE', /غير معروف/, 'an unknown code'], ['BAD', /غير صالح/, 'an invalid code'],
       ['U-LNK', /فاتورة سابقة/, 'a code received on an earlier invoice'], ['U-NP', /لم تُطلب طباعته/, 'an unprinted label'], ['U-INPACK', /داخل باك/, 'a piece that sits inside a pack']]) {
@@ -114,6 +118,8 @@ const fb = page => page.evaluate(() => document.querySelector('#tx-purchase-scan
       const got = await fb(page); if (!re.test(got)) console.log("    feedback:", JSON.stringify(got));
       ok(re.test(got) && await page.evaluate(b => JSON.stringify(txItems) === b, before), `${label} is refused and changes nothing`);
     }
+    ok(await page.evaluate(() => JSON.stringify(_kinds) === JSON.stringify(['duplicate', 'error', 'error', 'error', 'error', 'error'])), 'a repeated code beeps «duplicate»; every other refusal plays the refusal buzz');
+    ok(/مسحة مرفوضة · لم يُضف شيء/.test(await fb(page)), 'a refused scan says plainly that nothing was added');
     await page.evaluate(() => { labels['U-A1'].state = 'unused'; });
     ok(await page.evaluate(() => document.querySelector('.tx-item-card:nth-child(1) .tx-item-qty button').disabled), '«−» is off while the quantity equals the scanned pieces');
 

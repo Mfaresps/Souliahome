@@ -1306,6 +1306,16 @@ The PO-conversion form (`conv`) keeps the old link-after-save checkbox — PO co
 - **Unknown outcome**: the request is stored as `:pending` before sending; a lost connection keeps it and the panel
   offers «إعادة محاولة الاستلام المعلق» (identical body, same key → the server never saves twice); a definite
   4xx clears it. While pending, a different invoice cannot be sent.
+- **Scan feedback (Nov 29, 2026)**: three distinct sounds — accepted (bright two-note), «مُسح بالفعل» (two equal
+  beeps), any other refusal (short low buzz; queue full and session-check refusals too) — plus a headline «مسحة صحيحة ·
+  أُضيفت القطعة» / «ممسوح بالفعل · لم يُضف» / «مسحة مرفوضة · لم يُضف شيء» and a one-off flash of the line that got the
+  piece. `#psr-code` carries `data-scan-input` (Arabic-layout keys become Latin by key code).
+  ⚠ **Why the first scan was sometimes silent** (`barcode-input.js` `BarcodeScanSound`): the beep is ~0.25 s and was
+  scheduled 15 ms after the audio woke; many Windows outputs drop/fade the first few hundred ms after silence. Now a
+  sound never starts sooner than 0.28 s after the output came alive, an inaudible keep-alive (≈ −80 dB looping noise)
+  holds it awake — started only by `warm()` (scan mode on, a key in scan mode) or `play()`, stopped 10 min after the
+  last use or when the tab is hidden, never app-wide — and every sound goes through one gain → compressor bus (louder,
+  no clipping; applies to the prep workspace too). Test: `test/browser/scan-sound-player.cjs` (10).
 - After saving: summary window (per line: N scanned · M new barcodes) with «طباعة الباركود الجديد» →
   `openPurchaseReceiptLabels` (the normal receipt label path).
 - Tests: 5 cases in `test/integration/purchase-receiving.spec.ts` (mixed receipt + retry, 7 refusals leaving vault/

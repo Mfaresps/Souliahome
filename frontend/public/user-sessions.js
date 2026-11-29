@@ -285,7 +285,7 @@
           ${countChip}
           <span class="uss-chev">${IC.chev}</span>
         </button>
-        ${canAll ? `<button type="button" class="uss-btn is-danger uss-all" data-act="revoke-all" title="${allLabel}" aria-label="${allLabel}" ${S.busy.has('all:' + a.userId) ? 'disabled' : ''}>${IC.out}</button>` : ''}
+        ${canAll ? `<button type="button" class="uss-btn is-danger uss-all" data-act="revoke-all" title="${allLabel}" aria-label="${allLabel}" ${S.busy.has('all:' + a.userId) ? 'disabled' : ''}>${IC.out}</button>` : '<span class="uss-all-slot" aria-hidden="true"></span>'}
       </div>
       ${open ? panelHtml(a, legacy) : ''}
     </article>`;

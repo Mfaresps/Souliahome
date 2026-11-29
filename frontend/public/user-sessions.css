@@ -56,7 +56,7 @@ body.dark-mode .uss{--uss-ok:#6ee7a0;--uss-ok-bg:rgba(74,222,128,.12);--uss-bad:
 .uss-acct.is-flash{animation:uss-flash 1.6s ease-out}
 @keyframes uss-flash{0%,40%{background:var(--primary-pale)}100%{background:transparent}}
 .uss-acct-row{display:flex;align-items:center;gap:6px;padding-inline-end:10px}
-.uss-acct-main{flex:1;min-width:0;display:grid;grid-template-columns:26px minmax(120px,1.1fr) 110px minmax(0,2fr) auto 16px;align-items:center;gap:12px;
+.uss-acct-main{flex:1;min-width:0;display:grid;grid-template-columns:26px minmax(120px,1.1fr) 110px minmax(0,2fr) 150px 16px;align-items:center;gap:12px;
   padding:5px 14px;min-height:38px;background:none;border:0;text-align:start;font:inherit;color:inherit;cursor:pointer;width:auto;border-radius:0}
 .uss-acct-main:hover{background:var(--bg-alt)}
 .uss-acct.is-open>.uss-acct-row{background:var(--bg-alt)}
@@ -75,14 +75,16 @@ body.dark-mode .uss{--uss-ok:#6ee7a0;--uss-ok-bg:rgba(74,222,128,.12);--uss-bad:
 .uss-last{display:flex;align-items:center;gap:6px;font-size:.74rem;color:var(--muted);min-width:0}
 .uss-last span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .uss-last svg{flex-shrink:0;width:13px;height:13px}
-.uss-count{font-size:.72rem;color:var(--text);padding:2px 8px;border-radius:999px;background:var(--bg-alt);border:1px solid var(--border);white-space:nowrap}
+.uss-count{justify-self:end;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:.72rem;color:var(--text);padding:2px 8px;border-radius:999px;background:var(--bg-alt);border:1px solid var(--border);white-space:nowrap}
 .uss-count b{font-weight:650}
 .uss-count.is-live{background:var(--uss-ok-bg);border-color:transparent;color:var(--uss-ok)}
 .uss-count.is-zero{color:var(--muted);background:none;border-color:transparent}
 .uss-chev{color:var(--muted);transition:transform .2s;display:inline-flex}
 .uss-chev svg{width:14px;height:14px}
 .uss-acct.is-open .uss-chev{transform:rotate(180deg)}
-.uss-all{width:28px;height:28px;padding:0;justify-content:center}
+.uss-all{width:28px;height:28px;padding:0;justify-content:center;flex-shrink:0}
+/* Rows without open sessions keep the sign-out button's room, so every row's columns line up. */
+.uss-all-slot{width:28px;height:28px;flex-shrink:0}
 .uss-more{display:block;width:100%;padding:8px;border:0;border-top:1px solid var(--border);background:none;color:var(--accent);font:inherit;font-size:.76rem;cursor:pointer;min-height:0}
 .uss-more:hover{background:var(--bg-alt)}
 
@@ -145,7 +147,7 @@ body.dark-mode .uss{--uss-ok:#6ee7a0;--uss-ok-bg:rgba(74,222,128,.12);--uss-bad:
 .uss-ended-card .uss-btn{height:38px;padding:0 28px;font-size:.9rem;display:inline-flex;align-items:center;border-radius:10px;border:1px solid var(--accent,#2d7a4f);background:var(--accent,#2d7a4f);color:#fff;cursor:pointer}
 
 @media (max-width:1100px){
-  .uss-acct-main{grid-template-columns:26px minmax(0,1fr) auto auto 16px}
+  .uss-acct-main{grid-template-columns:26px minmax(0,1fr) 100px 140px 16px}
   .uss-last{display:none}
   .uss-srow{grid-template-columns:22px minmax(0,1.4fr) minmax(0,1fr) auto auto}
   .uss-splace{display:none}
@@ -155,7 +157,7 @@ body.dark-mode .uss{--uss-ok:#6ee7a0;--uss-ok-bg:rgba(74,222,128,.12);--uss-bad:
   .uss-bar{flex-wrap:wrap;padding:0 12px}
   .uss-tools{width:100%;margin:0;padding:0 0 8px}
   .uss-search{flex:1;width:auto}
-  .uss-acct-main{grid-template-columns:26px minmax(0,1fr) auto 16px;padding:5px 12px;gap:8px}
+  .uss-acct-main{grid-template-columns:26px minmax(0,1fr) 110px 16px;padding:5px 12px;gap:8px}
   .uss-pres,.uss-handle{display:none}
   .uss-count{max-width:110px;overflow:hidden;text-overflow:ellipsis}
   .uss-panel{padding:0 12px 8px}

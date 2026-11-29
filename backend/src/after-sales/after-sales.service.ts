@@ -17,6 +17,7 @@ import { projectAfterSalesShipment } from './after-sales-shipment';
 import { returnLineCost } from '../shared/line-cost.util';
 import { currentUnitCost } from '../shared/avg-cost.util';
 import { linkComplaintCase, recordComplaintExecution } from '../complaints/complaint-workflow';
+import { bostaDropOffHint, originalInvoiceBalance } from '../shared/original-invoice-balance.util';
 import { advanceRemaining, advanceView, bundledSaleCod, bundledSaleShipCharged, bundledShipmentCod, bundledTransactionIds, caseBundleBlock, pendingDepositRequests, phoneKey, saleBundleBlock } from '../shared/after-sales-bundle.util';
 
 @Injectable()
@@ -102,21 +103,27 @@ export class AfterSalesService {
     const invoiceIds = [row.originalTransactionId, row.workflow.replacementTxId].filter(Boolean).map(value => this.id(String(value)));
     const invoices = await this.connection.collection('transactions').find({ _id: { $in: invoiceIds } }, { projection: {
       shippingAddress: 1, shippingBostaCity: 1, shippingGov: 1, phone: 1, client: 1,
+      deliverySource: 1, 'carrierSettlement.status': 1, 'carrierSettlement.carrierCod': 1,
+      'bostaRawResponse.dropOffAddress.city': 1, 'bostaRawResponse.dropOffAddress.district': 1,
       ...this.rollbackReplacementProjection,
     } }).toArray();
     const originalAddress = invoices.find(tx => String(tx._id) === String(row.originalTransactionId));
     const replacement = invoices.find(tx => String(tx._id) === String(row.workflow.replacementTxId)) || null;
-    row.addressHint = { firstLine: originalAddress?.shippingAddress || '', city: originalAddress?.shippingBostaCity || originalAddress?.shippingGov || '', phone: originalAddress?.phone || row.phone || '', customerName: originalAddress?.client || row.client || '' };
+    row.addressHint = { firstLine: originalAddress?.shippingAddress || '', city: originalAddress?.shippingBostaCity || originalAddress?.shippingGov || '', phone: originalAddress?.phone || row.phone || '', customerName: originalAddress?.client || row.client || '',
+      // Where Bosta delivered the original order: lets the shipping form pre-select the district.
+      ...bostaDropOffHint(originalAddress?.bostaRawResponse?.dropOffAddress) };
     if (row.workflow.replacementTxId) {
       row.workflow.replacementPickupStatus = replacement?.pickupStatus || 'Pending';
       row.workflow.replacementPrepared = replacement?.prepChecked === true;
       row.advance = advanceView(row.workflow.quote?.collectDue, replacement);
     }
     if (originalAddress && row.requestKind === 'exchange') {
-      const originalRemaining = Math.max(0, Number(originalAddress.remaining) || 0);
+      // A courier-delivered order's remaining is cash the carrier already took from the
+      // customer and has not paid out yet — owed by the carrier, never by the customer.
+      const { customerRemaining: originalRemaining, carrierHeld: originalCarrierHeld } = originalInvoiceBalance(originalAddress);
       const exchangeRemaining = money(Math.max(0, Number(row.workflow.quote?.collectDue || 0) - Number(row.advance?.paid || 0) - Number(row.workflow.collection?.amount || 0)));
       row.accounting = { originalTotal: Number(originalAddress.total) || 0, originalPaid: Number(originalAddress.deposit) || 0,
-        originalRemaining, exchangeDifference: Number(row.workflow.quote?.collectDue) || 0,
+        originalRemaining, originalCarrierHeld, exchangeDifference: Number(row.workflow.quote?.collectDue) || 0,
         exchangePaid: money(Number(row.advance?.paid || 0) + Number(row.workflow.collection?.amount || 0)), exchangeRemaining,
         combinedRemaining: money(originalRemaining + exchangeRemaining) };
     }

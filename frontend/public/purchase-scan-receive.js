@@ -37,7 +37,11 @@
   const priceOf = p => typeof _txPurchasePrice === 'function' ? _txPurchasePrice(p) : Number(p?.buyPrice || 0);
   // randomUUID needs a secure origin; the app is also opened over plain http on the local network.
   const uuid = () => crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
-  const sound = kind => { try { if (typeof _pwScanSound === 'function') _pwScanSound(kind); } catch (_) { /* sound is optional */ } };
+  /** ok = accepted · warn = already scanned (two short beeps) · error = refused (low buzz). */
+  const sound = kind => { try { window.BarcodeScanSound?.play(kind === 'ok' ? 'success' : kind === 'warn' ? 'duplicate' : 'error'); } catch (_) { /* sound is optional */ } };
+  const warmSound = () => { try { window.BarcodeScanSound?.warm?.(); } catch (_) { /* sound is optional */ } };
+  let feedbackSeq = 0, flashLine = null;
+  const setFeedback = value => { feedback = value ? { ...value, seq: ++feedbackSeq, at: Date.now() } : null; };
 
   /** Mirrors the scan lines to this device. An empty form never erases a saved session unless the user emptied it. */
   function saveSession(userCleared = false) {
@@ -60,6 +64,7 @@
       const other = document.getElementById('tx-track-units');
       if (other?.checked) { other.checked = false; window.togglePurchaseReceiptFields?.('tx'); }
       mode = true;
+      warmSound(); // inside the click: the speaker is awake before the first scan
       const existing = txItems.filter(item => item.productId);
       if (existing.length) toast(tr(`${existing.length} existing line(s) will be received without a label and get new barcodes.`, `${existing.length} صنف موجود سيُستلم بدون ملصق ويُنشأ له باركود جديد.`));
       feedback = null; renderTxItems(); calcTxSummary(); saveSession();
@@ -111,10 +116,11 @@
     const typed = String(raw || '').trim().replace(/[٠-٩۰-۹]/g, ch => String(ch.charCodeAt(0) - (ch <= '٩' ? 0x660 : 0x6f0)));
     const code = window.BarcodeInput?.normalize(typed) || typed;
     if (!enabled() || !code || (typeof _txSaving !== 'undefined' && _txSaving)) return;
-    if (verifying || outdated) { feedback = { error: true, text: tr('Finish checking the saved session first.', 'أكمل مراجعة الجلسة المحفوظة أولًا.'), code }; render(); return; }
-    if (code.length > 160) { feedback = { error: true, text: tr('This code is too long to be a label.', 'الكود أطول من أن يكون ملصقًا.'), code }; sound('warn'); render(); return; }
+    if (verifying || outdated) { setFeedback({ error: true, text: tr('Finish checking the saved session first.', 'أكمل مراجعة الجلسة المحفوظة أولًا.'), code }); sound('error'); render(); return; }
+    if (code.length > 160) { setFeedback({ error: true, text: tr('This code is too long to be a label.', 'الكود أطول من أن يكون ملصقًا.'), code }); sound('error'); render(); return; }
+    // The same code still being checked: a scanner double-read — the first read answers for both.
     if (jobs.some(job => job.code === code && job.epoch === epoch)) return;
-    if (jobs.length >= 32) { feedback = { error: true, text: tr('Scan queue is full. Wait, then scan this code again.', 'طابور المسح ممتلئ. انتظر ثم أعد مسح هذا الكود.'), code }; render(); return; }
+    if (jobs.length >= 32) { setFeedback({ error: true, text: tr('Scan queue is full. Wait, then scan this code again.', 'طابور المسح ممتلئ. انتظر ثم أعد مسح هذا الكود.'), code }); sound('error'); render(); return; }
     jobs.push({ code, epoch });
     if (!running) drain(); else render();
   }
@@ -142,7 +148,7 @@
         if (!isPack && Number(label.piecesPerPack) > 1) throw refuse(tr('This piece is inside a pack. Scan the pack label.', 'هذه القطعة داخل باك. امسح ملصق الباك.'));
         const p = product(label.productId);
         if (!p) throw refuse(tr(`Product ${label.sku || ''} is not in the product list. Refresh the page.`, `المنتج ${label.sku || ''} غير موجود في قائمة الأصناف. حدّث الصفحة.`));
-        if (allScans().some(scan => scan.id === id)) throw refuse(tr('Already scanned in this receipt.', 'مُسح بالفعل في هذا الاستلام.'));
+        if (allScans().some(scan => scan.id === id)) throw Object.assign(refuse(tr('Already scanned in this receipt — not added again.', 'مُسح بالفعل في هذا الاستلام — لم يُضف مرة أخرى.')), { duplicate: true });
         if (!enabled() || job.epoch !== epoch || verifying || outdated) throw refuse(tr('The form changed. Scan again.', 'تغيرت الفاتورة. أعد المسح.'));
         // Each scan is one more piece received (a pack: all of its pieces) on the product's line.
         let line = txItems.find(item => item.productId === p._id);
@@ -152,10 +158,11 @@
         verified.add(id);
         if (typeof _dsbDismissed !== 'undefined') _dsbDismissed = false;
         markTxDirty(); renderTxItems(); calcTxSummary(); saveSession();
-        feedback = { text: tr(`${p.name} · +${quantity} (now ${line.qty})`, `${p.name} · +${quantity} (أصبحت ${line.qty})`), code: job.code };
+        setFeedback({ ok: true, text: tr(`${p.name} · +${quantity}${isPack ? ' (pack)' : ''} — now ${line.qty}`, `${p.name} · +${quantity}${isPack ? ' (باك)' : ''} — أصبحت ${line.qty}`), code: job.code });
+        flashLine = { productId: String(p._id), at: Date.now() };
         sound('ok');
       } catch (error) {
-        if (job.epoch === epoch) { feedback = { error: true, text: scanError(error), code: job.code }; sound('warn'); }
+        if (job.epoch === epoch) { setFeedback({ error: true, duplicate: !!error?.duplicate, text: scanError(error), code: job.code }); sound(error?.duplicate ? 'warn' : 'error'); }
       } finally { if (jobs[0] === job) jobs.shift(); render(); }
     }
     running = false; render();
@@ -358,16 +365,18 @@
     const busy = running || verifying;
     el.innerHTML = `<div class="sale-reader-bar"><span class="sale-reader-dot ${busy ? 'is-busy' : ''}" aria-hidden="true"></span><strong>${html(running ? tr('Checking scan… keep scanning', 'جارٍ التحقق… يمكنك متابعة المسح') : tr('Scanner ready — scan the QR on each piece or pack', 'الماسح جاهز — امسح QR على كل قطعة أو باك'))}</strong>${jobs.length > 1 ? `<span>${jobs.length - 1} ${html(tr('waiting', 'قيد الانتظار'))}</span>` : ''}</div>
       <div class="psr-counts" role="status" aria-live="polite"><span><b>${scanned}</b> ${html(tr('scanned', 'ممسوحة'))}</span><span><b>${loose}</b> ${html(tr('without label', 'بدون ملصق'))}</span><span><b>${productsCount}</b> ${html(tr('products', 'منتج'))}</span></div>
-      <form data-psr-form><label for="psr-code">${html(tr('QR or U-code of the piece / pack', 'رمز QR أو كود U للقطعة / الباك'))}</label><div><input id="psr-code" dir="ltr" autocomplete="off" spellcheck="false" maxlength="160" value="${html(draft)}" ${outdated || verifying ? 'disabled' : ''} placeholder="${html(tr('Scan or type, then Enter', 'امسح أو اكتب ثم Enter'))}"><button type="submit" ${outdated || verifying ? 'disabled' : ''}>${html(tr('Add', 'إضافة'))}</button></div></form>
+      <form data-psr-form><label for="psr-code">${html(tr('QR or U-code of the piece / pack', 'رمز QR أو كود U للقطعة / الباك'))}</label><div><input id="psr-code" data-scan-input dir="ltr" autocomplete="off" spellcheck="false" maxlength="160" value="${html(draft)}" ${outdated || verifying ? 'disabled' : ''} placeholder="${html(tr('Scan or type, then Enter', 'امسح أو اكتب ثم Enter'))}"><button type="submit" ${outdated || verifying ? 'disabled' : ''}>${html(tr('Add', 'إضافة'))}</button></div></form>
       <small>${html(tr('Each scan adds one piece (or a whole pack) to its product. A piece without a label: raise the quantity of its product with + (or «Add item») — it gets a new barcode on save.', 'كل مسحة تضيف قطعة (أو باكًا كاملًا) لمنتجها. قطعة ليس عليها ملصق: زد كمية المنتج بـ + (أو «إضافة صنف») — يُنشأ لها باركود جديد عند الحفظ.'))}</small>
       ${body}
-      ${feedback ? `<div class="sale-reader-feedback ${feedback.error ? 'is-error' : 'is-success'}" role="${feedback.error ? 'alert' : 'status'}"><b aria-hidden="true">${feedback.error ? '!' : '✓'}</b> <span>${html(feedback.text)}</span>${feedback.code ? ` <code dir="ltr">${html(feedback.code)}</code>` : ''}</div>` : ''}`;
+      ${feedbackHtml()}`;
     const takeCode = () => { const input = el.querySelector('#psr-code'); const code = input.value; input.value = ''; submit(code); input.focus({ preventScroll: true }); };
     el.querySelector('[data-psr-form]').addEventListener('submit', event => { event.preventDefault(); takeCode(); });
     // ⚠ The page's global «Enter in a field submits the form» (handleEnterToSubmit) clicks «Save» on the transaction
     // page. A scanner ends every code with Enter (some with Tab), so the field claims those keys itself; the global
     // handler skips an Enter whose default is prevented.
+    el.querySelector('#psr-code').addEventListener('pointerdown', warmSound);
     el.querySelector('#psr-code').addEventListener('keydown', event => {
+      warmSound();
       if ((event.key === 'Enter' || event.key === 'Tab') && !event.isComposing) { event.preventDefault(); event.stopPropagation(); if (event.target.value.trim()) takeCode(); }
     });
     el.querySelector('[data-psr-retry]')?.addEventListener('click', retryPending);
@@ -376,6 +385,16 @@
     el.querySelector('[data-psr-resume]')?.addEventListener('click', resume);
     el.querySelector('[data-psr-discard]')?.addEventListener('click', discardSession);
     if (typing) { const input = el.querySelector('#psr-code'); input?.focus({ preventScroll: true }); input?.setSelectionRange(draft.length, draft.length); }
+  }
+  /** The last scan result, with a headline that says plainly whether the piece was added. Its entrance
+   *  plays only while the result is new (a scan renders the panel twice); later repaints stay still. */
+  function feedbackHtml() {
+    if (!feedback) return '';
+    const fresh = feedback.seq && Date.now() - feedback.at < 400;
+    const tone = feedback.error ? (feedback.duplicate ? 'is-error psr-fb-dup' : 'is-error psr-fb-bad') : feedback.ok ? 'is-success psr-fb-ok' : 'is-success';
+    const head = feedback.error ? (feedback.duplicate ? tr('Already scanned · not added', 'ممسوح بالفعل · لم يُضف') : tr('Scan refused · nothing added', 'مسحة مرفوضة · لم يُضف شيء'))
+      : feedback.ok ? tr('Correct scan · piece added', 'مسحة صحيحة · أُضيفت القطعة') : '';
+    return `<div class="sale-reader-feedback psr-fb ${tone}${fresh ? ' is-fresh' : ''}" role="${feedback.error ? 'alert' : 'status'}"><b class="psr-fb-mark" aria-hidden="true">${feedback.error ? (feedback.duplicate ? '=' : '×') : '✓'}</b><div class="psr-fb-copy">${head ? `<strong>${html(head)}</strong>` : ''}<span>${html(feedback.text)}</span>${feedback.code ? `<code dir="ltr">${html(feedback.code)}</code>` : ''}</div></div>`;
   }
   function decorate() {
     document.querySelectorAll('#tx-items .tx-item-card').forEach((card, index) => {
@@ -398,6 +417,12 @@
         : `<div class="sale-piece-codes">${chips}</div>`);
       wrap.querySelectorAll('[data-psr-unscan]').forEach(button => { button.onclick = () => removeScan(index, Number(button.dataset.psrUnscan)); });
       card.querySelector('.tx-item-info')?.append(wrap);
+      // The line that just received a piece flashes once, so the eye lands on the right product.
+      if (flashLine && flashLine.productId === String(item.productId) && Date.now() - flashLine.at < 900) {
+        card.classList.remove('psr-line-hit'); void card.offsetWidth; card.classList.add('psr-line-hit');
+        setTimeout(() => card.classList.remove('psr-line-hit'), 900);
+        flashLine = null;
+      }
     });
   }
 
@@ -406,6 +431,7 @@
     if (!enabled() || (typeof _txSaving !== 'undefined' && _txSaving)) { buffer = ''; return; }
     if (document.querySelector('dialog[open], .modal-overlay.active, #tx-confirm-modal.active, #soulia-modal-overlay.active')) { buffer = ''; return; }
     if (event.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]') || event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.isComposing) { buffer = ''; return; }
+    warmSound(); // a scanner key is a real gesture: wake the speaker now, before the server answers
     const now = performance.now(); if (now - keyAt > 200) buffer = '';
     if ((event.key === 'Enter' || event.key === 'Tab') && buffer.length) { event.preventDefault(); event.stopImmediatePropagation(); const code = buffer; buffer = ''; submit(code); return; }
     const k = window.BarcodeInput?.key(event) || event.key;

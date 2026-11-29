@@ -38,7 +38,7 @@ describe('Order outcomes close follow-up trails', () => {
       status: { $nin: expect.arrayContaining(['تمت عملية التأكيد']) }, orderOutcome: { $in: ['', null] } });
     expect(query.$or).toContainEqual({ shopifyOrderId: { $in: ['local1', 'remote1'] } });
     expect(update.$set).toMatchObject({ status: 'تمت عملية التأكيد', orderOutcome: 'confirmed', deferredUntil: null });
-    expect(update.$set.resolution).toBe(status === 'معلق' ? 'تم تسجيل ديبوزت بانتظار المراجعة' : 'تم تسجيل ديبوزت معتمد');
+    expect(update.$set.resolution).toBe(status === 'معلق' ? 'تم تسجيل عربون بانتظار المراجعة' : 'تم تسجيل عربون معتمد');
     exec.mockResolvedValue({ modifiedCount: 0 });
     service.presence.emitEvent.mockClear();
     await service.closeConfirmationForDeposit(order);
@@ -54,7 +54,7 @@ describe('Order outcomes close follow-up trails', () => {
         depositReceipts: [{ status: 'مسحوب', amount: 500, withdrawnAt: '2026-11-28T18:10:00Z' }] }, 'Malak Abbas');
       const [query, update] = service.model.updateMany.mock.calls[0];
       expect(query).toMatchObject({ orderOutcome: 'confirmed', cancelled: { $ne: true } });
-      expect(query.resolution.$in).toEqual(expect.arrayContaining(['تم تسجيل ديبوزت بانتظار المراجعة', 'تم تسجيل ديبوزت معتمد']));
+      expect(query.resolution.$in).toEqual(expect.arrayContaining(['تم تسجيل عربون بانتظار المراجعة', 'تم تسجيل عربون معتمد']));
       expect(query.resolution.$in).not.toContain('الشحن بدون عربون');
       expect(query.$or).toContainEqual({ shopifyOrderId: { $in: ['local1', 'remote1'] } });
       expect(update.$set).toEqual({ resolution: 'الشحن بدون عربون' });
@@ -79,10 +79,20 @@ describe('Order outcomes close follow-up trails', () => {
       const { service } = fixture();
       await service.refreshDepositOutcome({ ...base, depositReceipts: [{ status: 'معتمد', amount: 500 }] });
       const [query, update] = service.model.updateMany.mock.calls[0];
-      expect(query.resolution.$in).toContain('تم تسجيل ديبوزت بانتظار المراجعة');
-      expect(query.resolution.$in).not.toContain('تم تسجيل ديبوزت معتمد');
-      expect(update.$set.resolution).toBe('تم تسجيل ديبوزت معتمد');
-      expect(update.$push.comments.text).toBe('تحديث العربون: اعتُمد الديبوزت');
+      expect(query.resolution.$in).toContain('تم تسجيل عربون بانتظار المراجعة');
+      expect(query.resolution.$in).not.toContain('تم تسجيل عربون معتمد');
+      expect(update.$set.resolution).toBe('تم تسجيل عربون معتمد');
+      expect(update.$push.comments.text).toBe('تحديث العربون: اعتُمد العربون');
+    });
+
+    it('renames the old «ديبوزت» resolutions to «عربون» once, leaving history lines alone', async () => {
+      const { service } = fixture();
+      await service.renameLegacyDepositOutcomes();
+      const calls = service.model.updateMany.mock.calls.map(([q, u]: any[]) => [q.resolution, u.$set.resolution, !!u.$push]);
+      expect(calls).toEqual(expect.arrayContaining([
+        ['تم تسجيل ديبوزت بانتظار المراجعة', 'تم تسجيل عربون بانتظار المراجعة', false],
+        ['تم تسجيل ديبوزت معتمد', 'تم تسجيل عربون معتمد', false],
+      ]));
     });
 
     it('a cancelled order is left alone', async () => {
@@ -94,8 +104,8 @@ describe('Order outcomes close follow-up trails', () => {
     it('repairs a stale trail once at startup, and only where it disagrees', async () => {
       const { service } = fixture();
       service.model.find = jest.fn(() => ({ select: () => ({ lean: () => ({ exec: async () => [
-        { shopifyOrderId: 'local1', orderRef: '3307', resolution: 'تم تسجيل ديبوزت بانتظار المراجعة' },
-        { shopifyOrderId: 'local2', orderRef: '3308', resolution: 'تم تسجيل ديبوزت معتمد' },
+        { shopifyOrderId: 'local1', orderRef: '3307', resolution: 'تم تسجيل عربون بانتظار المراجعة' },
+        { shopifyOrderId: 'local2', orderRef: '3308', resolution: 'تم تسجيل عربون معتمد' },
       ] }) }) }));
       const find = jest.fn(() => ({ toArray: async () => [
         { _id: 'local1', ref: '3307', status: 'pending', shipWithoutDeposit: true, depositReceipts: [{ status: 'مسحوب', amount: 500 }] },
@@ -138,7 +148,7 @@ describe('Order outcomes close follow-up trails', () => {
     expect(service.model.updateMany.mock.calls[0][1].$set.status).toBe('تمت عملية التأكيد');
   });
 
-  it.each(['تم دفع الديبوزت', 'سيتم الشحن بدون ديبوزت'])('records confirmation and payment outcome: %s', async detail => {
+  it.each(['تم دفع العربون', 'سيتم الشحن بدون عربون'])('records confirmation and payment outcome: %s', async detail => {
     const { service } = fixture();
     await service.closeForOrder({ transactionId: 'tx1', shopifyOrderIds: ['local1', 'remote1'], orderRef: '#2871' }, 'confirmed', detail, 'Agent');
     const [query, update] = service.model.updateMany.mock.calls[0];

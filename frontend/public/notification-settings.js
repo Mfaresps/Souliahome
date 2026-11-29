@@ -75,6 +75,18 @@
     const el = document.getElementById('push-feedback');
     if (el) { el.textContent = english() ? translations[text] || text : text; el.dataset.error = String(!!error); }
   }
+  // This browser can hold a subscription the server never saved (e.g. refused while the account's
+  // device list was full) and still read «enabled» here, with the Enable button hidden. Re-send it
+  // once per page load and account: the server's subscribe is idempotent (moves it to the newest slot).
+  const resynced = new Set();
+  function resyncDevice(subscription) {
+    if (!subscription || Notification.permission !== 'granted' || !settings?.preferences?.enabled) return;
+    const key = (localStorage.getItem('token') || '') + '|' + subscription.endpoint;
+    if (resynced.has(key)) return;
+    resynced.add(key);
+    api('/notifications/subscriptions', { method: 'POST', body: JSON.stringify(subscription.toJSON()), background: true })
+      .catch(() => resynced.delete(key));
+  }
   async function deviceStatus() {
     const el = document.getElementById('push-device-status');
     if (!el) return;
@@ -87,6 +99,7 @@
     }
     const registration = await navigator.serviceWorker.getRegistration('/');
     const subscription = await registration?.pushManager.getSubscription();
+    resyncDevice(subscription);
     document.querySelectorAll('#notification-settings [data-push-action]').forEach(button => {
       button.disabled = !settings?.configured || !supported() || (button.dataset.pushAction !== 'enable' && !subscription);
     });

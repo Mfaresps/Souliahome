@@ -225,7 +225,6 @@ body.dark-mode #page-pickup-orders #pu-board-filters-row .pu-filter-shipco {
 #page-pickup-orders .pu-stage-shipped .pu-daily-pickup {
   display: inline; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: .6rem;
 }
-#page-pickup-orders .pu-stage-shipped .pu-daily-pickup+.pu-daily-pickup::before { content: ' · '; }
 #page-pickup-orders .pu-stage-shipped .pu-group-footer { padding: 6px 11px; }
 #page-pickup-orders .pu-stage-shipped .pu-group-footer .pu-prep-open {
   min-height: 24px; justify-content: space-between; padding: 0;
@@ -407,7 +406,8 @@ body.dark-mode #page-pickup-orders .pu-col-ready .pu-board-col-header-left>svg {
 #page-pickup-orders .pu-stage-card .pu-prep-progress-wrap { padding: 0 10px 9px; gap: 5px; }
 #page-pickup-orders .pu-stage-card .pu-group-footer { padding: 7px 9px; }
 #page-pickup-orders .pu-stage-shipped .pu-daily-pickups {
-  display: flex; flex-wrap: wrap; white-space: normal; overflow: visible; text-overflow: clip;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  white-space: normal; overflow: visible; text-overflow: clip;
 }
 #page-pickup-orders .pu-stage-card .pu-daily-pickup.is-schedule { display: inline-flex; }
 /* Every column shares the same header and search geometry in both directions. */

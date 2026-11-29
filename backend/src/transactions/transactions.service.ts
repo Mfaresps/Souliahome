@@ -1052,7 +1052,7 @@ export class TransactionsService implements ClassificationInit {
     '_id', 'type', 'ref', 'date', 'transactionDate', 'createdAt', 'updatedAt',
     'client', 'phone', 'notes', 'employee', 'total', 'itemsTotal', 'deposit',
     'initialDeposit', 'remaining', 'discount', 'discountCode', 'discountCodeId',
-    'discountCodeType', 'manualDiscount', 'manualDiscountType', 'shipCost',
+    'discountCodeType', 'shopifyDiscountCodes', 'manualDiscount', 'manualDiscountType', 'shipCost',
     'actualShipCost', 'shipLoss', 'shipSaving', 'depMethod', 'collectMethod',
     'payment', 'payStatus', 'cancelled', 'cancelReason', 'cancelRequest', 'tags',
     'items', 'supplier', 'supplierId', 'warehouseCode', 'bostaOrderId',
@@ -1616,7 +1616,7 @@ export class TransactionsService implements ClassificationInit {
         ...(receipt ? { source: 'deposit-receipt', receiptId: receipt.id } : {}),
         amount: deposit,
         method: depMethod,
-        note: 'ديبوزت أول - عند إنشاء المعاملة',
+        note: 'عربون أول - عند إنشاء المعاملة',
         date: new Date().toISOString(),
         by: employee,
       });
@@ -2224,7 +2224,7 @@ export class TransactionsService implements ClassificationInit {
     // 📝 بناء رسالة التعديل
     const changes = [];
     if (totalDelta !== 0) changes.push(`الإجمالي: ${oldTotal} ← ${newTotal}`);
-    if (depositDelta !== 0) changes.push(`الديبوزت: ${oldDeposit} ← ${newDeposit}`);
+    if (depositDelta !== 0) changes.push(`العربون: ${oldDeposit} ← ${newDeposit}`);
     if (depMethodChanged) changes.push(`خزنة العربون: ${oldDepMethod} ← ${newDepMethod}`);
     for (const c of vaultCorrections) changes.push(`خزنة الدفعة ${c.id} (${c.amount}): ${c.from} ← ${c.to}`);
     if (discountDelta !== 0) changes.push(`الخصم: ${oldDiscount} ← ${newDiscount}`);
@@ -2487,7 +2487,7 @@ export class TransactionsService implements ClassificationInit {
         id: this.genPaymentId(),
         amount: depositDelta,
         method: depMethod,
-        note: `ديبوزت إضافي - من تعديل المعاملة (${oldDeposit} → ${newDeposit})`,
+        note: `عربون إضافي - من تعديل المعاملة (${oldDeposit} → ${newDeposit})`,
         date: new Date().toISOString(),
         by: editedBy || 'مجهول',
       });
@@ -4486,7 +4486,7 @@ export class TransactionsService implements ClassificationInit {
         await this.vaultService.addSystemEntry(
           reverseAmount,
           method,
-          `تراجع عن ديبوزت — ${tx.type} #${txRef}${reason ? ` — ${reason}` : ''}`,
+          `تراجع عن عربون — ${tx.type} #${txRef}${reason ? ` — ${reason}` : ''}`,
           new Date().toISOString().split('T')[0],
           'إلغاء',
           txRef,
@@ -6407,7 +6407,7 @@ export class TransactionsService implements ClassificationInit {
     const party = tx.client || '';
     const by = editedBy || 'مجهول';
     const isPurchase = tx.type === 'مشتريات';
-    const kind = isPurchase ? 'عربون مشتريات' : 'ديبوزت مبيعات';
+    const kind = isPurchase ? 'عربون مشتريات' : 'عربون مبيعات';
     const entityCtx = isPurchase ? { supplier: party } : { customer: party };
 
     // A sale deposit came INTO the vault: the old vault gives it back, the new one receives it.
@@ -6474,7 +6474,7 @@ export class TransactionsService implements ClassificationInit {
       const entry = await purchaseEntry(
         tx.deposit,
         tx.depMethod || 'كاش',
-        `ديبوزت مبيعات #${txRef} — ${tx.client || ''}`,
+        `عربون مبيعات #${txRef} — ${tx.client || ''}`,
         txDate,
         'ديبوزت مبيعات',
         txRef,
@@ -6610,7 +6610,7 @@ export class TransactionsService implements ClassificationInit {
         await this.vaultService.addSystemEntry(
           -deposit,
           tx.depMethod,
-          `${reason} — عكس ديبوزت #${txRef} — ${tx.client || ''}`,
+          `${reason} — عكس عربون #${txRef} — ${tx.client || ''}`,
           today,
           'تجميد',
           txRef,

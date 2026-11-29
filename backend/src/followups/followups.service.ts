@@ -30,15 +30,24 @@ export const DONE_STATUSES = [
 ];
 
 /**
- * The deposit wording a confirmation trail carries in `resolution` (stored — never rename one; old
- * trails carry the first two). `refreshDepositOutcome` moves a trail between these as the deposit changes.
+ * The deposit wording a confirmation trail carries in `resolution` (stored). `refreshDepositOutcome`
+ * moves a trail between these as the deposit changes. «عربون» is the one word for a deposit (owner,
+ * Nov 29, 2026): trails written before carry the «ديبوزت» spellings in LEGACY_DEPOSIT_OUTCOME and are
+ * renamed once at startup (`renameLegacyDepositOutcomes`). ⚠ Never change a value without adding the
+ * old one there, or existing trails stop being recognised.
  */
 export const DEPOSIT_OUTCOME = {
-  pending: 'تم تسجيل ديبوزت بانتظار المراجعة',
-  approved: 'تم تسجيل ديبوزت معتمد',
+  pending: 'تم تسجيل عربون بانتظار المراجعة',
+  approved: 'تم تسجيل عربون معتمد',
   withoutDeposit: 'الشحن بدون عربون',
   none: 'لا يوجد عربون مسجّل',
 } as const;
+export const LEGACY_DEPOSIT_OUTCOME: Record<string, string> = {
+  'تم تسجيل ديبوزت بانتظار المراجعة': DEPOSIT_OUTCOME.pending,
+  'تم تسجيل ديبوزت معتمد': DEPOSIT_OUTCOME.approved,
+  'تم دفع الديبوزت': 'تم دفع العربون',
+  'سيتم الشحن بدون ديبوزت': 'سيتم الشحن بدون عربون',
+};
 
 /** What the order's deposit says now: an approved or pending receipt, ship without deposit, or nothing. */
 export function depositOutcomeOf(order: any): string {
@@ -50,8 +59,8 @@ export function depositOutcomeOf(order: any): string {
 
 /** The update line under the old entry, in formal Arabic: what happened to the receipt, then what holds now. */
 export function depositChangeText(desired: string, receipts: any[] = []): string {
-  if (desired === DEPOSIT_OUTCOME.approved) return 'اعتُمد الديبوزت';
-  if (desired === DEPOSIT_OUTCOME.pending) return 'سُجّل ديبوزت بانتظار المراجعة';
+  if (desired === DEPOSIT_OUTCOME.approved) return 'اعتُمد العربون';
+  if (desired === DEPOSIT_OUTCOME.pending) return 'سُجّل عربون بانتظار المراجعة';
   const when = (r: any) => Date.parse(r.withdrawnAt || r.refundedAt || r.reviewedAt || '') || 0;
   const last = (receipts || []).filter((r: any) => ['مسحوب', 'مرفوض', 'مُسترد'].includes(r.status))
     .sort((a: any, b: any) => when(b) - when(a))[0];
@@ -599,6 +608,7 @@ export class FollowUpsService implements OnModuleInit {
     }
     await this.reconcileCancelledOrders();
     await this.reconcileDepositConfirmations();
+    await this.renameLegacyDepositOutcomes();
     await this.reconcileDepositOutcomes();
     await this.reconcileCustomerCancellations();
   }
@@ -618,7 +628,7 @@ export class FollowUpsService implements OnModuleInit {
 
   /**
    * Keeps a confirmation trail's deposit wording true after the deposit changes (Nov 29, 2026).
-   * A trail closed by «تم تسجيل ديبوزت بانتظار المراجعة» used to keep saying so after the receipt
+   * A trail closed by «تم تسجيل عربون بانتظار المراجعة» used to keep saying so after the receipt
    * was withdrawn, rejected or refunded and the order was switched to ship without a deposit (#3307).
    * Only a trail whose resolution is one of the deposit wordings below is touched; the earlier
    * system entry stays as history and an update line is added under it. Never throws.
@@ -652,6 +662,17 @@ export class FollowUpsService implements OnModuleInit {
     // Shipping without a deposit IS a confirmation (owner's rule): close a trail still open.
     if (desired === DEPOSIT_OUTCOME.withoutDeposit) {
       await this.closeForOrder({ shopifyOrderIds: shopifyIds, orderRef: order.ref }, 'confirmed', desired, by, true);
+    }
+  }
+
+  /** «ديبوزت» → «عربون» in the stored resolution of older trails (idempotent; history lines stay as written). */
+  async renameLegacyDepositOutcomes(): Promise<void> {
+    try {
+      for (const [legacy, current] of Object.entries(LEGACY_DEPOSIT_OUTCOME)) {
+        await this.model.updateMany({ resolution: legacy }, { $set: { resolution: current } }).exec();
+      }
+    } catch (err: any) {
+      this.logger.error(`Deposit wording rename failed: ${err.message}`);
     }
   }
 

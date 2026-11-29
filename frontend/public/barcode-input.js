@@ -149,38 +149,91 @@
   scan(); new MutationObserver(records=>records.forEach(record=>record.addedNodes.forEach(node=>{if(node.nodeType===1)scan(node);}))).observe(document.documentElement,{childList:true,subtree:true});
   window.BarcodeInput = { normalize, key, clear(input) { if(input?.__unitCodeUi) input.__unitCodeUi.clear(); else if(input) input.value=''; } };
   // Unlock audio during a real user gesture so the very first asynchronous scan result can sound.
-  let audioContext, unlockPromise;
+  // ⚠ Why the first scan was sometimes silent: the sound is ~0.25 s long and was scheduled 15 ms after
+  // the context woke. Many Windows outputs (USB/Bluetooth/HDMI speakers, power-saving codecs) fade in
+  // or drop the first few hundred ms after silence, so the whole beep was lost. Now: (1) an inaudible
+  // keep-alive signal holds the output awake while scanning is in use, (2) a sound never starts sooner
+  // than WAKE_LEAD after the output came alive, (3) everything goes through one loud, limited bus.
+  let audioContext, unlockPromise, bus = null, keep = null, keepTimer = 0, aliveSince = 0;
+  const WAKE_LEAD = 0.28, KEEP_ALIVE_MS = 10 * 60 * 1000;
+  function stopKeepAlive() {
+    clearTimeout(keepTimer); keepTimer = 0;
+    try { keep?.src.stop(); keep?.src.disconnect(); keep?.gain.disconnect(); } catch { /* already stopped */ }
+    keep = null;
+  }
+  function keepAlive() {
+    const ctx = audioContext;
+    if (!ctx || ctx.state !== 'running' || document.hidden) return;
+    clearTimeout(keepTimer); keepTimer = setTimeout(stopKeepAlive, KEEP_ALIVE_MS);
+    if (keep) return;
+    try {
+      // Low-level noise (≈ −80 dB): not audible, but never digital silence, so the device stays awake.
+      const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource(), gain = ctx.createGain();
+      src.buffer = buffer; src.loop = true; gain.gain.value = 0.0001;
+      src.connect(gain).connect(ctx.destination); src.start();
+      keep = { src, gain };
+      aliveSince = ctx.currentTime;
+    } catch { keep = null; }
+  }
+  function output(ctx) {
+    if (bus?.ctx === ctx) return bus.input;
+    // Loud but never clipped: a master gain into a limiter-style compressor.
+    const input = ctx.createGain(), limiter = ctx.createDynamicsCompressor();
+    input.gain.value = 1;
+    limiter.threshold.value = -6; limiter.knee.value = 4; limiter.ratio.value = 12;
+    limiter.attack.value = 0.002; limiter.release.value = 0.12;
+    input.connect(limiter).connect(ctx.destination);
+    bus = { ctx, input };
+    return input;
+  }
   function unlock() {
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return Promise.resolve(false);
-      audioContext ||= new Ctx();
+      audioContext ||= new Ctx({ latencyHint: 'interactive' });
       if (audioContext.state === 'running') return Promise.resolve(true);
-      unlockPromise ||= audioContext.resume().then(() => audioContext.state === 'running').catch(() => false).finally(() => { unlockPromise = null; });
+      unlockPromise ||= audioContext.resume().then(() => {
+        const ok = audioContext.state === 'running';
+        if (ok) aliveSince = audioContext.currentTime;
+        return ok;
+      }).catch(() => false).finally(() => { unlockPromise = null; });
       return unlockPromise;
     } catch { return Promise.resolve(false); }
   }
-  ['pointerdown','keydown','touchstart'].forEach(type => document.addEventListener(type, unlock, {capture:true, passive:true}));
+  ['pointerdown','keydown','touchstart'].forEach(type => document.addEventListener(type, () => { unlock(); }, {capture:true, passive:true}));
+  // A hidden tab needs no awake speaker; the next scan wakes it again (with the wake lead).
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopKeepAlive(); });
   window.BarcodeScanSound = {
     unlock,
+    /** Call when a scanning screen opens (inside a click/key), so the speaker is awake before the first scan.
+     *  The keep-alive runs only around scanning — never app-wide — and stops 10 minutes after the last use. */
+    async warm() { const ok = await unlock(); if (ok) keepAlive(); return ok; },
     async play(kind) {
       try {
         if (!await unlock() || !audioContext || audioContext.state !== 'running') return;
-        const ctx = audioContext, start = ctx.currentTime + 0.015;
+        const ctx = audioContext, out = output(ctx);
+        keepAlive();
+        const start = Math.max(ctx.currentTime + 0.02, aliveSince + WAKE_LEAD);
         const tone = (freq, offset, duration, shape, volume) => {
           const osc = ctx.createOscillator(), gain = ctx.createGain();
           osc.type = shape; osc.frequency.setValueAtTime(freq, start + offset);
           gain.gain.setValueAtTime(0.0001, start + offset);
-          gain.gain.exponentialRampToValueAtTime(volume, start + offset + 0.009);
+          gain.gain.exponentialRampToValueAtTime(volume, start + offset + 0.008);
+          gain.gain.setValueAtTime(volume, start + offset + duration * 0.45);
           gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + duration);
-          osc.connect(gain).connect(ctx.destination); osc.start(start + offset); osc.stop(start + offset + duration + 0.02);
+          osc.connect(gain).connect(out); osc.start(start + offset); osc.stop(start + offset + duration + 0.02);
         };
         if (kind === 'success' || kind === 'ok') {
-          tone(880, 0, 0.13, 'sine', 0.34); tone(1320, 0.075, 0.18, 'sine', 0.3);
+          // Two bright rising notes — the classic scanner «good read».
+          tone(1046, 0, 0.12, 'square', 0.55); tone(1568, 0.1, 0.2, 'square', 0.6);
+          tone(1046, 0, 0.12, 'sine', 0.5); tone(1568, 0.1, 0.2, 'sine', 0.55);
         } else if (kind === 'duplicate' || kind === 'warn') {
-          tone(520, 0, 0.11, 'triangle', 0.42); tone(520, 0.15, 0.11, 'triangle', 0.42);
+          tone(660, 0, 0.12, 'square', 0.6); tone(660, 0.17, 0.12, 'square', 0.6);
         } else {
-          tone(330, 0, 0.14, 'square', 0.3); tone(245, 0.17, 0.17, 'square', 0.3);
+          // Refused scan: low, short buzz twice (kept short on purpose — a long buzzer annoys).
+          tone(220, 0, 0.17, 'sawtooth', 0.75); tone(180, 0.2, 0.22, 'sawtooth', 0.75);
         }
       } catch { /* Feedback audio must never interrupt scanning. */ }
     }

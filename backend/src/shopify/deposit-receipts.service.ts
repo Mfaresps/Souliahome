@@ -582,7 +582,7 @@ export class DepositReceiptsService {
     if (!draft) throw new BadRequestException('الإيصال غير متاح — ارفع الصورة مجددًا');
     const { amount, method } = this.validateEntry(body.amount, body.method);
     if (body.confirmed !== true) throw new BadRequestException('راجع بيانات الإيصال وأكّدها أولًا');
-    if (!Number.isFinite(body.total) || amount > body.total + DEPOSIT_TOLERANCE) throw new BadRequestException('الديبوزت يتجاوز إجمالي المعاملة');
+    if (!Number.isFinite(body.total) || amount > body.total + DEPOSIT_TOLERANCE) throw new BadRequestException('العربون يتجاوز إجمالي المعاملة');
     const r = draft.receipt;
     const details = receiptSender(r.status === 'مسودة' ? body :
       { ...body, transferReference: r.transferReference ?? r.ocr?.reference ?? '' }, r);
@@ -617,9 +617,9 @@ export class DepositReceiptsService {
   }
 
   async claimManualReceipt(id: string, tx: { type: string; ref?: string; client?: string; deposit?: number; depMethod?: string; total: number }, actor: ReceiptActor, session?: ClientSession): Promise<Transaction['depositReceipts'][number]> {
-    if (tx.type !== 'مبيعات') throw new BadRequestException('إيصال الديبوزت متاح للمبيعات فقط');
+    if (tx.type !== 'مبيعات') throw new BadRequestException('إيصال العربون متاح للمبيعات فقط');
     const { amount, method } = this.validateEntry(tx.deposit, tx.depMethod);
-    if (amount > tx.total + DEPOSIT_TOLERANCE) throw new BadRequestException('الديبوزت يتجاوز إجمالي المعاملة');
+    if (amount > tx.total + DEPOSIT_TOLERANCE) throw new BadRequestException('العربون يتجاوز إجمالي المعاملة');
     const draft = await this.manualReceiptModel!.findOneAndUpdate({ receiptId: id, ownerId: actor.id,
       state: 'submitted', expiresAt: { $gt: new Date().toISOString() }, 'receipt.amount': amount,
       'receipt.method': method }, { $set: { state: 'claiming', ref: tx.ref || '', client: tx.client || '' } }, { new: true, ...(session ? { session } : {}) }).exec();

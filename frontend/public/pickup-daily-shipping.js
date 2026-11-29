@@ -86,6 +86,22 @@ function _puGroupDueHtml(orders) {
   return `<span class="pu-group-due" title="${esc(_puDailyText('المطلوب تحصيله', 'Still to collect') + ': ' + fmtJT(due))}">${esc(_puDailyText('للتحصيل', 'To collect'))} <bdi>${esc(fmtJT(due))}</bdi></span>`;
 }
 function _puDailyText(ar, en) { return currentLang === 'en' ? en : ar; }
+/** Pickup days as «السبت 28 نوفمبر والأحد 29 نوفمبر» (Latin digits), never a raw 2026-11-28. */
+function _puDailyDaysText(days) {
+  const en = currentLang === 'en';
+  const fmt = new Intl.DateTimeFormat(en ? 'en-GB' : 'ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long' });
+  // Built from parts: Intl puts a comma after the Arabic weekday («السبت، 28 نوفمبر»), which reads
+  // as a list separator once several days are joined.
+  const items = (days || []).map(day => {
+    const date = new Date(String(day).slice(0, 10) + 'T12:00:00Z');
+    if (!Number.isFinite(date.getTime())) return String(day);
+    const part = type => fmt.formatToParts(date).find(p => p.type === type)?.value || '';
+    return `${part('weekday')} ${part('day')} ${part('month')}`;
+  });
+  if (items.length < 2) return items.join('');
+  const last = items.pop();
+  return en ? `${items.join(', ')} and ${last}` : `${items.join('، ')} و${last}`;
+}
 const _puDailyDateFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' });
 function _puDailyDay(value) {
   if (!value) return '';
@@ -151,13 +167,13 @@ function _puDailyOrderStatus(order) {
     CREATED: ['بانتظار استلام شركة الشحن', 'Awaiting courier pickup', 'waiting'],
     PICKED_UP: ['استلمتها شركة الشحن', 'Collected by courier', 'transit'],
     IN_TRANSIT: ['قيد النقل', 'In transit', 'transit'],
-    OUT_FOR_DELIVERY: ['خرج للتسليم', 'Out for delivery', 'transit'],
+    OUT_FOR_DELIVERY: ['خرجت للتسليم', 'Out for delivery', 'transit'],
     DELIVERED: ['تم التسليم', 'Delivered', 'delivered'],
-    RETURNED: ['مرتجع', 'Returned', 'failed'], CANCELLED: ['ملغي', 'Cancelled', 'failed'],
+    RETURNED: ['مرتجعة', 'Returned', 'failed'], CANCELLED: ['ملغاة', 'Cancelled', 'failed'],
     DELETED: ['حُذفت الشحنة', 'Shipment deleted', 'failed'],
-    FAILED_ATTEMPT: ['تعذر التسليم', 'Delivery attempt failed', 'failed'],
+    FAILED_ATTEMPT: ['تعذّر التسليم', 'Delivery attempt failed', 'failed'],
   };
-  if (order.cancelled || order._shippedHistory) return { label: _puDailyText('ملغي بعد الشحن', 'Cancelled after pickup'), tone: 'failed' };
+  if (order.cancelled || order._shippedHistory) return { label: _puDailyText('أُلغيت بعد الشحن', 'Cancelled after pickup'), tone: 'failed' };
   // An exchange waybill ends «RETURNED» at Bosta once the old piece comes back — after the
   // replacement was delivered that is a completed exchange, not a returned parcel.
   if (order.afterSales?.role === 'replacement' && (order.pickupStatus === 'Delivered' || order.deliveredAt)) {
@@ -179,11 +195,11 @@ function _puDailyStatusHtml(order) {
 }
 function _puDailyPickupHtml(orders, compact = false) {
   if (orders.every(order => !order.bostaOrderId && !(order.shipmentEvents || []).some(event => ['sent', 'resent'].includes(event.type)) && order.shipCo && !/^(bosta|بوسطة|بوسطه)$/i.test(order.shipCo.trim()))) {
-    return `<span class="pu-daily-pickup is-unknown">${esc(_puDailyText('شركة الشحن غير مرتبطة بطلبات استلام بوسطة', 'Carrier has no Bosta pickup requests'))}</span>`;
+    return `<span class="pu-daily-pickup is-unknown">${esc(_puDailyText('لا تُستخدم طلبات استلام بوسطة مع شركة الشحن هذه', 'Carrier has no Bosta pickup requests'))}</span>`;
   }
   if (typeof _bostaPickupRequestsKnown === 'undefined' || !_bostaPickupRequestsKnown) {
     const failed = typeof _bostaPickupRequestsState !== 'undefined' && _bostaPickupRequestsState === 'error';
-    return `<span class="pu-daily-pickup is-unknown">${esc(failed ? _puDailyText('تعذر تحميل حالة طلب الاستلام', 'Pickup request status unavailable') : _puDailyText('جارٍ التحقق من طلب الاستلام', 'Checking pickup request'))}</span>`;
+    return `<span class="pu-daily-pickup is-unknown">${esc(failed ? _puDailyText('تعذّر تحميل حالة طلب الاستلام', 'Pickup request status unavailable') : _puDailyText('جارٍ التحقق من طلب الاستلام', 'Checking pickup request'))}</span>`;
   }
   const covered = { created: new Set(), joined: new Set(), pending: new Set(), rejected: new Set() };
   const requestDays = new Set();
@@ -197,24 +213,26 @@ function _puDailyPickupHtml(orders, compact = false) {
     if (request) { covered[joined ? 'joined' : created ? 'created' : 'pending'].add(String(order._id)); if (request.scheduledDate) requestDays.add(request.scheduledDate); }
     else if (rejected) covered.rejected.add(String(order._id));
   }
-  const title = esc([...requestDays].sort().join(' · '));
-  const counts = count => compact && orders.length === 1 ? '' : `<bdi>${count}/${orders.length}</bdi>`;
+  const dayList = [...requestDays].sort();
+  const title = esc(_puDailyDaysText(dayList));
+  // «35 من 44» / «35 of 44» after a colon; a single-order line carries no count.
+  const counts = count => compact && orders.length === 1 ? '' : `: <bdi>${esc(_puDailyText(`${count} من ${orders.length}`, `${count} of ${orders.length}`))}</bdi>`;
   const parts = [];
-  if (covered.created.size) parts.push(`<span class="pu-daily-pickup is-requested" title="${title}">✓ ${esc(_puDailyText('تم إرسال طلب الاستلام لبوسطة', 'Pickup request sent to Bosta'))} ${counts(covered.created.size)}</span>`);
-  if (covered.joined.size) parts.push(`<span class="pu-daily-pickup is-requested" title="${esc(_puDailyText('انضمت لطلب الاستلام بعد إرساله — العدد في بوسطة لم يتغير، والمندوب يستلم كل الطرود الجاهزة', 'Joined the pickup request after it was sent — the Bosta count is unchanged; the courier collects every ready parcel'))}">✓ ${esc(_puDailyText('مضافة لطلب الاستلام', 'Joined the pickup request'))} ${counts(covered.joined.size)}</span>`);
-  if (covered.pending.size) parts.push(`<span class="pu-daily-pickup is-pending" title="${title}">◷ ${esc(_puDailyText('طلب الاستلام قيد التأكيد', 'Pickup awaiting confirmation'))} ${counts(covered.pending.size)}</span>`);
-  if (covered.rejected.size) parts.push(`<span class="pu-daily-pickup is-rejected">${esc(_puDailyText('رُفض طلب الاستلام', 'Pickup request rejected'))} ${counts(covered.rejected.size)}</span>`);
+  if (covered.created.size) parts.push(`<span class="pu-daily-pickup is-requested" title="${title}">✓ ${esc(_puDailyText('أُرسل طلب الاستلام إلى بوسطة', 'Pickup request sent to Bosta'))}${counts(covered.created.size)}</span>`);
+  if (covered.joined.size) parts.push(`<span class="pu-daily-pickup is-requested" title="${esc(_puDailyText('أُضيفت إلى طلب الاستلام بعد إرساله؛ لم يتغيّر العدد المسجّل لدى بوسطة، ويستلم المندوب جميع الطرود الجاهزة.', 'Joined the pickup request after it was sent — the Bosta count is unchanged; the courier collects every ready parcel'))}">✓ ${esc(_puDailyText('أُضيفت إلى طلب الاستلام', 'Joined the pickup request'))}${counts(covered.joined.size)}</span>`);
+  if (covered.pending.size) parts.push(`<span class="pu-daily-pickup is-pending" title="${title}">◷ ${esc(_puDailyText('طلب الاستلام قيد التأكيد', 'Pickup awaiting confirmation'))}${counts(covered.pending.size)}</span>`);
+  if (covered.rejected.size) parts.push(`<span class="pu-daily-pickup is-rejected">${esc(_puDailyText('رُفض طلب الاستلام', 'Pickup request rejected'))}${counts(covered.rejected.size)}</span>`);
   const missing = orders.length - covered.created.size - covered.joined.size - covered.pending.size - covered.rejected.size;
   // A request that can still take them exists: the fix is to join it, not a new request.
   const joinable = missing && _bostaPickupRequests.some(r => r.canAttach || r.canExtend);
-  if (missing) parts.push(`<span class="pu-daily-pickup is-missing">${esc(joinable ? _puDailyText('جاهزة بعد طلب الاستلام — ضمها له', 'Ready after the pickup request — join it') : _puDailyText('لم يُسجَّل طلب استلام', 'No pickup request recorded'))} ${counts(missing)}</span>`);
-  if (requestDays.size && !compact) parts.push(`<span class="pu-daily-pickup is-schedule">${esc(_puDailyText('موعد الاستلام', 'Scheduled pickup'))}: <bdi>${title}</bdi></span>`);
+  if (missing) parts.push(`<span class="pu-daily-pickup is-missing">${esc(joinable ? _puDailyText('جُهّزت بعد إرسال طلب الاستلام، ويلزم ضمّها إليه', 'Prepared after the pickup request — add them to it') : _puDailyText('لم يُسجَّل طلب استلام', 'No pickup request recorded'))}${counts(missing)}</span>`);
+  if (requestDays.size && !compact) parts.push(`<span class="pu-daily-pickup is-schedule">${esc(requestDays.size > 1 ? _puDailyText('مواعيد الاستلام', 'Scheduled pickups') : _puDailyText('موعد الاستلام', 'Scheduled pickup'))}: <bdi>${title}</bdi></span>`);
   return parts.join('');
 }
 function _puDailySummaryHtml(group) {
   const counts = new Map();
   group.orders.forEach(order => { const { label, tone } = _puDailyOrderStatus(order); const entry = counts.get(label) || { count: 0, tone }; entry.count++; counts.set(label, entry); });
-  return `<div class="pu-daily-states">${[...counts].map(([label, entry]) => `<span class="pu-daily-state is-${entry.tone}">${esc(label)} <bdi>${entry.count}</bdi></span>`).join('')}</div>`;
+  return `<div class="pu-daily-states">${[...counts].map(([label, entry]) => `<span class="pu-daily-state is-${entry.tone}">${esc(label)}: <bdi>${entry.count}</bdi></span>`).join('')}</div>`;
 }
 function _puDailyDateLabel(group) {
   return group.pickupDate ? _puDailyDayLabel(group.pickupDate) : _puDailyText('تاريخ الإرسال غير مسجل', 'Dispatch date not recorded');

@@ -2,6 +2,7 @@ const _puReadyReturnBusy = new Set();
 function _puPrintedBostaWarning(orders, target) {
   const rows = Array.isArray(orders) ? orders : [orders];
   const printed = rows.filter(order => {
+    if (String(order?.bostaStatus || '').toUpperCase() === 'DELETED') return false; // void label
     const tracking = String(order?.bostaTrackingNumber || '');
     return (Array.isArray(order?.bostaAwbPrints) ? order.bostaAwbPrints : []).some(print =>
       !print.trackingNumber || !tracking || print.trackingNumber === tracking);

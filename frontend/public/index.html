@@ -354,6 +354,8 @@ body.dark-mode .sl-tbl tbody td:not(:first-child){border-inline-start-color:rgba
 .sl-date strong{display:block;color:var(--text);font-size:.8rem;font-weight:600}
 .sl-desc{color:var(--text);min-width:200px;white-space:normal}
 .sl-sub{font-size:.71rem;color:var(--muted);margin-top:2px}
+.sl-paid-offset{display:block;color:#3b82f6;white-space:nowrap;cursor:help}   /* settled without cash */
+body.dark-mode .sl-paid-offset{color:#60a5fa}
 .sl-ref{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.74rem;color:var(--muted);white-space:nowrap}
 /* رابط عملية الخزنة داخل السطر الفرعي للوصف — رقم مطبعي (monospace) لأنه معرّف لا كلمة. */
 .sl-vault-link{display:inline-flex;align-items:center;gap:3px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--primary);cursor:pointer;text-decoration:none;border-bottom:1px dashed color-mix(in srgb,var(--primary) 45%,transparent);direction:ltr}
@@ -11389,6 +11391,8 @@ body.dark-mode .mov-discount-ic:hover .disc-multi-codes{background:#047857}
 /* context: inside invoice summary (inline, no pointer lift) */
 .disc-badge.db-inline{cursor:pointer;transform:none!important;box-shadow:none;border-width:1px}
 .disc-badge:hover .db-code{background:#065f46}
+.shp-dcode{display:inline-flex;align-items:center;gap:3px;margin-inline-start:6px;padding:1px 7px;border-radius:999px;border:1px solid var(--border);background:var(--bg-alt);color:var(--text);font:600 .68rem/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.02em;vertical-align:middle;white-space:nowrap}
+.shp-dcode svg{width:11px;height:11px;flex-shrink:0;opacity:.65}
 .disc-badge:hover .db-amt{background:rgba(16,185,129,.16);color:#065f46}
 .disc-badge:hover .db-multi{background:#065f46}
 body.dark-mode .disc-badge{border-color:rgba(255,255,255,.1);opacity:.45}
@@ -17803,9 +17807,9 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <link rel="stylesheet" href="/notification-settings.css?v=20261103-neutral-surfaces">
 <link rel="stylesheet" href="/roles-permissions.css?v=20261113-roles1">
 <link rel="stylesheet" href="/announcements.css?v=4">
-<link rel="stylesheet" href="/user-sessions.css?v=5">
+<link rel="stylesheet" href="/user-sessions.css?v=6">
 <link rel="stylesheet" href="/password-policy.css?v=2">
-<link rel="stylesheet" href="/users-page.css?v=7">
+<link rel="stylesheet" href="/users-page.css?v=8">
 <link rel="stylesheet" href="/auth-security.css?v=11">
 <link rel="stylesheet" href="/account-email.css?v=2">
 <link rel="stylesheet" href="/user-invites.css?v=2">
@@ -17836,7 +17840,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <link rel="stylesheet" href="/deposit-entry-compact.css?v=20261110-previous-deposit">
 <link rel="stylesheet" href="/shopify-receipt-peek.css?v=20261110-details">
 <link rel="stylesheet" href="/inventory-responsive.css?v=20261020-1">
-<link rel="stylesheet" href="/pickup-workspace.css?v=20261123-due-quiet">
+<link rel="stylesheet" href="/pickup-workspace.css?v=20261129-pickup-lines">
 <link rel="stylesheet" href="/awb-preview.css?v=20261024">
 <link rel="stylesheet" href="/pickup-ready-return.css?v=20261024-new-group">
 <link rel="stylesheet" href="/picking-scan.css?v=20261020-always-ready">
@@ -20799,7 +20803,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
     <option value="تعديل">تعديل</option>
     <option value="إلغاء">إلغاء</option>
     <option value="خصم بعدي">خصم بعدي</option>
-    <option value="تعديل ديبوزت">تعديل ديبوزت</option>
+    <option value="تعديل ديبوزت">تعديل عربون</option>
   </select>
   <select id="hub-vault-filter" style="width:160px" onchange="renderHistoryHub()">
     <option value="">الخزنة: الكل</option>
@@ -24429,7 +24433,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
               <th class="dp-ord-priority-2" style="text-align:center" data-i18n="dpOrdColQty">الكمية</th>
               <th class="dp-ord-priority-3" data-i18n="dpOrdColDate">التاريخ</th>
               <th class="dp-ord-priority-1" style="text-align:center" data-i18n="dpOrdColValue">القيمة</th>
-              <th class="dp-ord-priority-2" style="text-align:center" data-i18n="dpOrdColDeposit">الديبوزت</th>
+              <th class="dp-ord-priority-2" style="text-align:center" data-i18n="dpOrdColDeposit">العربون</th>
               <th class="dp-ord-priority-1" style="text-align:center" data-i18n="dpOrdColStatus">الحالة</th>
             </tr>
           </thead>
@@ -24735,7 +24739,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <link rel="stylesheet" href="/cancellations-analytics.css?v=20261030-1">
 <script src="/cancellations-analytics.js?v=20261030-details"></script>
 <link rel="stylesheet" href="/after-sales.css?v=20261123-account-breakdown">
-<script src="/after-sales.js?v=20261123-account-breakdown"></script>
+<script src="/after-sales.js?v=20261129-district-guess"></script>
 <link rel="stylesheet" href="/complaint-flow.css?v=20261110-inline-solution">
 <script src="/complaint-flow.js?v=20261110-verify-product-save"></script>
 <link rel="stylesheet" href="/customer-piece-return.css?v=20261020-1">
@@ -26669,6 +26673,10 @@ const TRANSLATIONS = {
   supInvDebtOffset:{ar:'خصم مديونية {v}',en:'Debt offset {v}'},
   supInvCashRefund:{ar:'رد نقدي {v}',en:'Cash refund {v}'},
   supInvCreditTo:{ar:'رصيد لك {v}',en:'Credit to you {v}'},
+  supInvLineReturn:{ar:'خصم مرتجع',en:'Return offset'},
+  supInvLineLedger:{ar:'خصم من المورد',en:'Supplier deduction'},
+  supInvLineCredit:{ar:'من الرصيد',en:'From credit'},
+  supInvLineWaived:{ar:'مُقفل',en:'Written off'},
   supInvPayCount:{ar:'{n} دفعة',en:'{n} payment(s)'},
   supInvStatusCancelled:{ar:'ملغى',en:'Cancelled'},
   supPoConverted:{ar:'محوّل إلى فاتورة',en:'Converted to invoice'},
@@ -32540,7 +32548,8 @@ function _csLabel(map, value) {
 }
 const _fuStatusLabel       = (v) => _csLabel(_FU_STATUS_EN, v);
 const _fuReasonLabel       = (v) => _csLabel(_FU_REASON_EN, v);
-const _fuCancelReasonLabel = (v) => _csLabel(_FU_CANCEL_REASON_EN, v);
+// The stored value stays «رفض دفع ديبوزت»; Arabic shows the one deposit word «عربون».
+const _fuCancelReasonLabel = (v) => currentLang === 'en' ? _csLabel(_FU_CANCEL_REASON_EN, v) : _fuDepositWording(v);
 const _fuTagLabel          = (v) => _csLabel(_FU_TAG_EN, v);
 const _cmpStatusLabel      = (v) => _csLabel(_CMP_STATUS_EN, v);
 const _cmpStatusFLabel     = (v) => _csLabel(_CMP_STATUS_F_EN, v);
@@ -43166,8 +43175,27 @@ async function openMyFollowUpTrail(id, commentId = '', trigger = null) {
     trigger?.removeAttribute('aria-busy');
   }
 }
+// «عربون» is the one word for a deposit (owner, Nov 29, 2026). Trails written before carry the
+// system's old «ديبوزت» phrases; only those exact system phrases are reworded here, never a
+// person's own text. ⚠ Mirrors LEGACY_DEPOSIT_OUTCOME + depositChangeText (followups.service.ts).
+const _FU_DEPOSIT_PHRASES = [
+  ['تم تسجيل ديبوزت بانتظار المراجعة', 'تم تسجيل عربون بانتظار المراجعة'],
+  ['تم تسجيل ديبوزت معتمد', 'تم تسجيل عربون معتمد'],
+  ['سُجّل ديبوزت بانتظار المراجعة', 'سُجّل عربون بانتظار المراجعة'],
+  ['اعتُمد الديبوزت', 'اعتُمد العربون'],
+  ['تم دفع الديبوزت', 'تم دفع العربون'],
+  ['سيتم الشحن بدون ديبوزت', 'سيتم الشحن بدون عربون'],
+  ['رفض دفع ديبوزت', 'رفض دفع العربون'],
+];
+function _fuDepositWording(text) {
+  let s = String(text ?? '');
+  if (!s.includes('ديبوزت')) return s;
+  for (const [from, to] of _FU_DEPOSIT_PHRASES) s = s.split(from).join(to);
+  return s;
+}
 // Format stored follow-up reminders at display time, including existing comments.
 function _fuCommentDisplayText(text, now = Date.now()) {
+  text = _fuDepositWording(text);
   const carrier = _fuCarrierCommentPresentation(text);
   if (carrier) return [carrier.title, carrier.reason, carrier.appointment].filter(Boolean).join('\n');
   return String(text || '').replace(/(موعد المتابعة:\s*)(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\b/g, (match, label, value) => {
@@ -43283,6 +43311,7 @@ function _fuAppointmentPresentation(value, now = Date.now()) {
 }
 function _fuCommentDisplayHtml(text, mentions = false, now = Date.now()) {
   const render = value => mentions && typeof renderMentionText === 'function' ? renderMentionText(value) : esc(value);
+  text = _fuDepositWording(text);
   const carrier = _fuCarrierCommentPresentation(text);
   if (carrier) return `<span class="fu-carrier-update"><span class="fu-carrier-status">${esc(carrier.title)}</span>${carrier.reason ? `<span>${esc(carrier.reason)}</span>` : ''}${carrier.appointment ? `<time class="fu-carrier-next" datetime="${escHtml(carrier.scheduled)}" dir="auto">${esc(carrier.appointment)}</time>` : ''}</span>`;
   const source = String(text || '');
@@ -45127,7 +45156,7 @@ function renderTxFields() {
       <!-- هيدر -->
       <div style="display:flex;align-items:center;gap:7px;padding:10px 14px;border-bottom:1px solid var(--border)">
         <svg viewBox="0 0 24 24" style="width:14px;height:14px;color:var(--green);flex-shrink:0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><circle cx="12" cy="14.5" r="1.5"/></svg>
-        <span style="font-weight:700;font-size:.78rem;color:var(--green)" data-i18n="txPaymentDeposit">الدفع والديبوزت</span>
+        <span style="font-weight:700;font-size:.78rem;color:var(--green)" data-i18n="txPaymentDeposit">الدفع والعربون</span>
       </div>
 
       <!-- السطر الرئيسي: مربع الإدخال + فاصل + أزرار المتبقي -->
@@ -47802,7 +47831,7 @@ function calcTxSummary() {
   if (depositInput) {
     depositInput.style.borderColor = depositInvalid ? 'var(--red)' : '';
     if (depositInvalidFormat) depositInput.title = currentLang==='en'?'Invalid format — digits only':'صيغة غير صحيحة — أرقام فقط';
-    else if (depositNegative) depositInput.title = currentLang==='en'?'Deposit cannot be negative':'الديبوزت لا يمكن أن يكون سالباً';
+    else if (depositNegative) depositInput.title = currentLang==='en'?'Deposit cannot be negative':'العربون لا يمكن أن يكون سالباً';
     else if (depositExceedsTotal) depositInput.title = currentLang==='en'?`Maximum: ${fmtMoneyN(total)} EGP`:`الحد الأقصى: ${fmtMoneyN(total)} EGP`;
     else depositInput.title = '';
   }
@@ -48044,7 +48073,7 @@ function _buildInvoicePageHTML(data, version) {
 
   const paymentStatusColor = isFullyPaid ? '#15803d' : hasDeposit ? '#1d4ed8' : '#92400e';
   const paymentStatusBg    = isFullyPaid ? '#dcfce7' : hasDeposit ? '#dbeafe' : '#fef9c3';
-  const paymentStatusText  = isFullyPaid ? '✓ مكتمل الدفع' : hasDeposit ? `مدفوع جزئياً — ديبوزت ${deposit.toLocaleString('ar-EG')} ج.م` : 'بانتظار التحصيل';
+  const paymentStatusText  = isFullyPaid ? '✓ مكتمل الدفع' : hasDeposit ? `مدفوع جزئياً — عربون ${deposit.toLocaleString('ar-EG')} ج.م` : 'بانتظار التحصيل';
 
   return `
 <!-- ════ PAGE: ${versionLabel} ════ -->
@@ -48094,7 +48123,7 @@ function _buildInvoicePageHTML(data, version) {
       ${hasDeposit ? `
       <div style="margin-top:7px;display:flex;flex-direction:column;gap:3px">
         <div style="display:flex;justify-content:space-between;align-items:center;font-size:9px">
-          <span style="color:#64748b">${isSales ? 'الديبوزت المدفوع' : 'العربون المدفوع'}</span>
+          <span style="color:#64748b">العربون المدفوع</span>
           <span style="font-weight:700;color:#15803d;direction:ltr">${deposit.toLocaleString('ar-EG')} ج.م</span>
         </div>
         ${depMethod ? `<div style="display:flex;justify-content:space-between;align-items:center;font-size:9px">
@@ -48105,7 +48134,7 @@ function _buildInvoicePageHTML(data, version) {
           <span style="color:#64748b">${isSales ? 'المتبقي للتحصيل' : 'المتبقي للمورد'}${isSales && payment ? `<span style="background:#e0e7ff;color:#4338ca;border-radius:3px;padding:1px 5px;font-size:8px;margin-right:4px">${payment}</span>` : ''}</span>
           <span style="font-weight:700;color:#dc2626;direction:ltr">${remaining.toLocaleString('ar-EG')} ج.م</span>
         </div>` : ''}
-      </div>` : `<div style="margin-top:5px;font-size:8.5px;color:#92400e;background:#fef9c3;padding:4px 8px;border-radius:4px">${isSales ? 'لا يوجد ديبوزت — يُحصَّل عند التسليم' : 'لا يوجد عربون — المبلغ بالكامل للمورد'}</div>`}
+      </div>` : `<div style="margin-top:5px;font-size:8.5px;color:#92400e;background:#fef9c3;padding:4px 8px;border-radius:4px">${isSales ? 'لا يوجد عربون — يُحصَّل عند التسليم' : 'لا يوجد عربون — المبلغ بالكامل للمورد'}</div>`}
       ` : '<div style="color:#bbb;font-size:9px">الأسعار محجوبة في هذه النسخة</div>'}
       ${shipCo && showCustomer ? `<div style="margin-top:6px;font-size:9px;color:#888">شركة الشحن: <strong>${esc(shipCo)}</strong></div>` : ''}
     </div>
@@ -49440,21 +49469,21 @@ function validateTx() {
     const depositRawStr = qs('#tx-deposit')?.value ?? '';
     const deposit = Number(depositRawStr) || 0;
     if (depositRawStr !== '' && (isNaN(Number(depositRawStr)) || deposit < 0)) {
-      toast('قيمة الديبوزت غير صحيحة — يجب أن تكون رقماً موجباً أو فارغاً', true);
+      toast('قيمة العربون غير صحيحة — يجب أن تكون رقماً موجباً أو فارغاً', true);
       valid = false;
     } else if (deposit > 0) {
       const depMethod = qs('#tx-dep-method')?.value || '';
       if (!depMethod) {
         const errEl = qs('#err-dep-method');
-        if (errEl) errEl.textContent = 'اختر طريقة دفع الديبوزت';
-        toast('اختر طريقة دفع الديبوزت', true);
+        if (errEl) errEl.textContent = 'اختر طريقة دفع العربون';
+        toast('اختر طريقة دفع العربون', true);
         valid = false;
       }
       const saleItemsTotal = txItems.reduce((s, it) => s + (it.qty * it.price), 0);
       const saleEffDiscount = getEffectiveDiscount();
       const saleShip = getShipCost();
       const saleTotal = Math.max(0, saleItemsTotal - saleEffDiscount + saleShip);
-      if (deposit > saleTotal) { toast('الديبوزت لا يمكن أن يتجاوز إجمالي الفاتورة بعد الخصم', true); valid = false; }
+      if (deposit > saleTotal) { toast('العربون لا يمكن أن يتجاوز إجمالي الفاتورة بعد الخصم', true); valid = false; }
     }
     const stockIssues = validateAllItemsStock();
     if (stockIssues.length > 0) {
@@ -49787,16 +49816,16 @@ async function saveTx() {
     const total = Math.max(0, itemsTotal - discount + shipCost);
     const depositStr = qs('#tx-deposit')?.value ?? '';
     if (depositStr !== '' && (isNaN(Number(depositStr)) || depositStr.split('.').length > 2)) {
-      toast('صيغة الديبوزت / العربون غير صحيحة — أرقام فقط', true);
+      toast('صيغة العربون غير صحيحة — أرقام فقط', true);
       return;
     }
     const depositRaw = Number(depositStr) || 0;
     if (depositRaw < 0) {
-      toast('الديبوزت / العربون لا يمكن أن يكون سالباً', true);
+      toast('العربون لا يمكن أن يكون سالباً', true);
       return;
     }
     if (depositRaw > total) {
-      toast(`الديبوزت / العربون (${fmtN(depositRaw)}) يتجاوز الإجمالي (${fmtN(total)}) — لا يُقبل`, true);
+      toast(`العربون (${fmtN(depositRaw)}) يتجاوز الإجمالي (${fmtN(total)}) — لا يُقبل`, true);
       return;
     }
     const deposit = Math.min(depositRaw, total);
@@ -49934,7 +49963,7 @@ function showTxConfirmation(body) {
       const _depColor = body.depMethod === 'Instapay' ? '#4f46e5' : body.depMethod === 'فودافون كاش' ? '#e11d48' : 'var(--green)';
       const _depIcon = (_PAY_METHOD_ICONS && _PAY_METHOD_ICONS[body.depMethod]) || `<span style="font-weight:700;font-size:.95rem;color:${_depColor}">${esc(body.depMethod)}</span>`;
       summary += `<div style="background:var(--bg);border-radius:8px;padding:12px;border-right:3px solid ${_depColor}">
-        <div style="font-size:.75rem;font-weight:700;color:var(--muted);margin-bottom:6px">طريقة دفع الديبوزت</div>
+        <div style="font-size:.75rem;font-weight:700;color:var(--muted);margin-bottom:6px">طريقة دفع العربون</div>
         <div style="display:flex;align-items:center;gap:6px">${_depIcon}<span style="font-weight:700;color:${_depColor};font-size:.9rem">${esc(body.depMethod)}</span></div>
       </div>`;
     }
@@ -53456,7 +53485,7 @@ function renderMovementTxRow(tx) {
     <td data-col="status" style="text-align:center;white-space:nowrap">${movementStatusCell(tx)}${vaultStatusBadge}${vaultHint}</td>
     <td data-col="discount" style="text-align:center;white-space:nowrap">${_movDiscountBadge(tx)}</td>
     <td data-col="pickup" style="text-align:center;white-space:nowrap">${tx.type==='مبيعات' ? _puStatusBadge(_puDisplayStatus(tx), tx, true, true) : '<span style="color:var(--muted);font-size:.8rem">—</span>'}</td>
-    <td data-col="bosta" style="text-align:center;white-space:nowrap"><span class="mov-bosta-line">${_bostaStatusBadge(tx, { hideStatus: true })}${_awbPrintedMarkHtml((tx.bostaAwbPrints || []).filter(p => !p.trackingNumber || !tx.bostaTrackingNumber || p.trackingNumber === tx.bostaTrackingNumber))}</span></td>
+    <td data-col="bosta" style="text-align:center;white-space:nowrap"><span class="mov-bosta-line">${_bostaStatusBadge(tx, { hideStatus: true })}${_awbPrintedMarkHtml((String(tx.bostaStatus || '').toUpperCase() === 'DELETED' ? [] : (tx.bostaAwbPrints || [])).filter(p => !p.trackingNumber || !tx.bostaTrackingNumber || p.trackingNumber === tx.bostaTrackingNumber))}</span></td>
     <td data-col="tag" style="text-align:center" onclick="event.stopPropagation()" data-tag-cell="${esc(tx._id)}">${renderTxTagsCell(tx._id)}</td>
     <td data-col="employee" class="mov-col-employee"><div class="mov-col-employee-wrap" title="${esc(tx.employee||'')}">${tx.shopifyOrderId ? `<a href="https://admin.shopify.com/store/soulia-2/orders/${esc(tx.shopifyOrderId)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="mov-emp-initials-sm" title="فتح أوردر Shopify #${esc(tx.shopifyOrderId)}" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">${_SHOPIFY_LOGO_SVG}</a>` : `<span class="mov-emp-initials-sm">${_empInitialsText(tx.employee)}</span>`}<span data-presence-tx="${esc(tx._id)}" style="display:none"></span></div></td>
     <td>
@@ -56034,6 +56063,22 @@ function _saleItemsTotal(tx) {
   if (lines > 0) return lines;
   return Math.max(0, (Number(tx?.total) || 0) - (Number(tx?.shipCost) || 0));
 }
+/* ── Shopify discount codes ─────────────────────────────────────────────
+   The codes the customer used on Shopify (`shopifyDiscountCodes`, backend
+   shopify-discount-codes.util.ts) — display only. ⚠ Kept apart from `discountCode`, which also
+   holds OUR codes and is rewritten by the edit window. `dedupe` drops a code already shown by
+   discBadgeHtml(…discountCode…) — an unedited order carries Shopify's code there too. */
+function _shopifyCodesOf(doc, dedupe = false) {
+  const own = dedupe ? new Set(String(doc?.discountCode || '').split('+').map(s => s.trim().toLowerCase()).filter(Boolean)) : new Set();
+  return (Array.isArray(doc?.shopifyDiscountCodes) ? doc.shopifyDiscountCodes : [])
+    .map(c => String(c || '').trim()).filter(c => c && !own.has(c.toLowerCase()));
+}
+function _shopifyCodeTagsHtml(doc, dedupe = false) {
+  const codes = _shopifyCodesOf(doc, dedupe);
+  if (!codes.length) return '';
+  const title = currentLang === 'en' ? 'Discount code used on Shopify' : 'كود الخصم المستخدم في Shopify';
+  return codes.map(c => `<span class="shp-dcode" title="${escHtml(title)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg><bdi>${esc(c)}</bdi></span>`).join('');
+}
 function _saleShipDisc(tx) {
   const sd = Number(tx?.shippingDiscount) || 0;
   if (sd <= 0) return 0;
@@ -58230,7 +58275,7 @@ async function _saveEditMovementImpl(id) {
   const total = Math.max(0, itemsTotal - discount + shipCost);
   if (total <= 0 && tx.type !== 'مشتريات') { toast('الإجمالي النهائي يجب أن يكون أكبر من صفر', true); return; }
   const depositRaw = Number(qs('#edit-tx-deposit').value) || 0;
-  if (depositRaw > total) { toggleEditMetaPanel(true); toast('الديبوزت / العربون لا يمكن أن يتجاوز إجمالي الفاتورة', true); qs('#edit-tx-deposit')?.focus(); return; }
+  if (depositRaw > total) { toggleEditMetaPanel(true); toast('العربون لا يمكن أن يتجاوز إجمالي الفاتورة', true); qs('#edit-tx-deposit')?.focus(); return; }
   const deposit = Math.min(depositRaw, total);
 
   // عربون يُضاف على معاملة لم يكن لها عربون: الخزنة إلزامية. بدونها كان الخادم
@@ -58262,8 +58307,8 @@ async function _saveEditMovementImpl(id) {
     vaultDelta = depositDelta;
     if (depositDelta !== 0) {
       vaultNote = depositDelta > 0
-        ? `إضافة ${fmtJ(depositDelta)} ديبوزت من الخزنة`
-        : `استرجاع ${fmtJ(-depositDelta)} ديبوزت للعميل`;
+        ? `إضافة ${fmtJ(depositDelta)} عربون من الخزنة`
+        : `استرجاع ${fmtJ(-depositDelta)} عربون للعميل`;
     }
   } else if (tx.type === 'مشتريات') {
     // للمشتريات: العربون يؤثر على الخزنة
@@ -58392,7 +58437,7 @@ async function _saveEditMovementImpl(id) {
   // تغييرات مالية
   if (discountDelta !== 0) changes.push({ type: 'financial', text: `الخصم: ${fmtJT(origDiscount)} ← ${fmtJT(discount)}` });
   if (shipCostDelta !== 0) changes.push({ type: 'financial', text: `تكلفة الشحن: ${fmtJT(origShipCost)} ← ${fmtJT(shipCost)}` });
-  if (depositDelta !== 0) changes.push({ type: 'financial', text: `${tx.type === 'مشتريات' ? 'العربون' : 'الديبوزت'}: ${fmtJT(origDeposit)} ← ${fmtJT(deposit)}` });
+  if (depositDelta !== 0) changes.push({ type: 'financial', text: `العربون: ${fmtJT(origDeposit)} ← ${fmtJT(deposit)}` });
   if (totalDelta !== 0) changes.push({ type: 'financial', text: `الإجمالي: ${fmtJT(origTotal)} ← ${fmtJT(total)}` });
   if (_editInvoiceLinksChanged(tx)) {
     const _lb = _editInvoiceLinksOrig(tx), _la = _editInvoiceLinks();
@@ -59625,14 +59670,14 @@ function openUndoPaymentSelector(id) {
   const deposits = (tx.deposits || []).map((d, i) => ({ ...d, _kind: 'deposit', _idx: i }));
   const payments = (tx.payments || []).map((p, i) => ({ ...p, _kind: 'payment', _idx: i }));
   const all = [...deposits, ...payments].filter(e => Number(e.amount) > 0);
-  if (!all.length) { toast('لا يوجد دفعات أو ديبوزتات مسجلة', true); return; }
+  if (!all.length) { toast('لا يوجد دفعات أو عربون مسجل', true); return; }
 
   // Sort chronological
   all.sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
 
   const rows = all.map((e) => {
     const isReversed = !!e.reversed;
-    const kindLabel = e._kind === 'deposit' ? 'ديبوزت' : 'دفعة';
+    const kindLabel = e._kind === 'deposit' ? 'عربون' : 'دفعة';
     const kindColor = e._kind === 'deposit' ? '#0ea5e9' : '#10b981';
     const dateStr = e.date ? new Date(e.date).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }) : '—';
     const reversedBadge = isReversed
@@ -59673,7 +59718,7 @@ function openUndoPaymentSelector(id) {
         </div>
       </div>
       <div style="font-size:.78rem;color:var(--muted);margin-bottom:12px;padding:10px 12px;background:var(--surface2);border-radius:7px;line-height:1.6;flex-shrink:0">
-        اختر دفعة أو ديبوزت للتراجع عنه. المبلغ سيُرجع للحالة الأصلية وسيُسجَّل في الخزنة كقيد عكسي للمراجعة.
+        اختر دفعة أو عربونًا للتراجع عنه. المبلغ سيُرجع للحالة الأصلية وسيُسجَّل في الخزنة كقيد عكسي للمراجعة.
       </div>
       <div style="display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex:1;padding-left:4px">
         ${rows}
@@ -60280,6 +60325,9 @@ function _awbOrderCopies(id) {
 function _awbPrintsOf(id) {
   for (const c of _awbOrderCopies(id)) {
     if (!Array.isArray(c.bostaAwbPrints) || !c.bostaAwbPrints.length) continue;
+    // A shipment deleted at Bosta keeps its old tracking number, but its label is void:
+    // no «printed» mark until a new label is printed (the shipment log keeps the history).
+    if (String(c.bostaStatus || '').toUpperCase() === 'DELETED') return [];
     // ⚠ Only prints of the CURRENT label count. After a resend the new label has
     //   never been printed — warning «printed before» about it would be false.
     //   A print with no tracking number predates this rule and still counts.
@@ -65063,12 +65111,37 @@ function _invPurchaseStatementHtml(tx, payChip) {
     return `<span class="p"><span class="num">${_invPrintDay(p.date)}</span> · <bdi>${esc(p.method || '—')}</bdi> · ${money(full)}${full - p.amount > 0.005 ? ` (منها ${money(p.amount)} على هذه الفاتورة)` : ''}</span>`;
   });
   if (pays.length > 4) shown.push(`و${fmtN(pays.length - 4)} أخرى`);
-  const retRefs = retOffsets.map(o => o.returnNumber ? `<bdi>${esc(o.returnNumber)}</bdi>` : '').filter(Boolean).join(' · ');
+  // One row per supplier return: its number, its own value and what was returned, then how that
+  // value was spread — a bare «−111» read as an unexplained figure when only part of a 500 return
+  // landed on this invoice (the rest went to the invoice the goods came from).
+  const retRows = retOffsets.map(o => {
+    const sr = (typeof supplierReturns !== 'undefined' ? supplierReturns || [] : [])
+      .find(r => (o.returnId && String(r._id) === String(o.returnId)) || (o.returnNumber && r.returnNumber === o.returnNumber));
+    const label = `مرتجع للمورد${o.returnNumber ? ` <bdi dir="ltr" class="num">${esc(o.returnNumber)}</bdi>` : ''}`;
+    const subs = [];
+    if (sr) {
+      const value = Number(sr.settlement?.returnValue ?? sr.total) || 0;
+      const items = (sr.items || []).filter(it => Number(it.qty) > 0);
+      const names = items.slice(0, 2).map(it => `<span class="p"><bdi>${esc(it.name || it.code || '—')}</bdi> × <span class="num">${fmtN(it.qty)}</span></span>`);
+      if (items.length > 2) names.push(`و${fmtN(items.length - 2)} أصناف أخرى`);
+      subs.push(`قيمة المرتجع ${money(value)}${names.length ? ' — ' + names.join('، ') : ''}${sr.reason ? ` · السبب: ${esc(sr.reason)}` : ''}`);
+      const spread = (sr.settlement?.invoiceOffsets || []).filter(x => Number(x.amount) > 0);
+      if (spread.length > 1 || (spread.length === 1 && r2(spread[0].amount) !== r2(o.amount))) {
+        subs.push('خُصم: ' + spread.map(x => String(x.transactionId) === String(tx._id)
+          ? `<span class="p">${money(x.amount)} من هذه الفاتورة</span>`
+          : `<span class="p">${money(x.amount)} من الفاتورة <bdi dir="ltr" class="num">#${esc(x.ref || '—')}</bdi></span>`).join('، ')
+          + (Number(sr.settlement?.unallocatedOffset) > 0 ? `، <span class="p">${money(sr.settlement.unallocatedOffset)} من مديونية المورد</span>` : ''));
+      }
+    } else if (o.returnNumber) {
+      subs.push('جزء من قيمة المرتجع خُصم من هذه الفاتورة');
+    }
+    return row(label, minus(o.amount), subs.join('<br>'), 'is-neg');
+  }).join('');
 
   const inv = [
     pays.length ? row(`دفعات سداد سابقة (${fmtN(pays.length)})`, minus(payTotal), shown.join('، ')) : row('دفعات سداد سابقة', '<span class="num">0</span>'),
     unlogged > 0.5 ? row('مسدَّد سابقاً', minus(unlogged), 'بدون تفاصيل في السجل') : '',
-    retTotal > 0 ? row('مرتجعات للمورد', minus(retTotal), retRefs, 'is-neg') : '',
+    retRows,
     adjTotal > 0 ? row('خصم من المورد', minus(adjTotal), esc(adjOffsets.map(o => o.reason).filter(Boolean).join('، ')), 'is-neg') : '',
     credit > 0 ? row('من رصيدك عند المورد', minus(credit)) : '',
     wo > 0 ? row('إقفال المتبقي', minus(wo), esc(tx.writeOff.reason || '')) : '',
@@ -65419,8 +65492,9 @@ function buildInvoiceHtml(tx) {
     : '';
 
   /* ── Discount label ───────────────────────────────────────────────────*/
-  const discLabel = tx.discountCode
-    ? tx.discountCode.split('+').filter(Boolean).map(n => `<span class="disc-code">${esc(n.trim())}</span>`).join('')
+  const _discNames = [...String(tx.discountCode || '').split('+').map(n => n.trim()).filter(Boolean), ..._shopifyCodesOf(tx, true)];
+  const discLabel = _discNames.length
+    ? _discNames.map(n => `<span class="disc-code">${esc(n)}</span>`).join('')
     : '<small>· خصم خاص</small>';
 
   /* ── Payment strip ────────────────────────────────────────────────────
@@ -66081,7 +66155,7 @@ function showInvoiceDetail(id, highlightCommentId, revalidatedForOpen = false) {
                 // Same rule as the invoice page: free shipping on its own line (unchanged without it).
                 const _sd = _saleShipDisc(tx);
                 const _pd = _sd ? _saleStoredProductDiscount(tx) : Number(tx.discount) || 0;
-                return (_pd ? `<div class="sum-line discount"><span class="lbl">${t('ivDiscount')} ${discBadgeHtml(_pd, tx.discountCode, itemsTotal, { size: 'sm', inline: true, txId: tx._id })}</span><span class="val">- ${fmtJ(_pd)}</span></div>` : '')
+                return (_pd ? `<div class="sum-line discount"><span class="lbl">${t('ivDiscount')} ${discBadgeHtml(_pd, tx.discountCode, itemsTotal, { size: 'sm', inline: true, txId: tx._id })}${_shopifyCodeTagsHtml(tx, true)}</span><span class="val">- ${fmtJ(_pd)}</span></div>` : '')
                   + (_sd ? `<div class="sum-line discount is-ship-disc"><span class="lbl">${esc(t('sdFreeShipping'))}</span><span class="val">- ${fmtJ(_sd)}</span></div>` : '');
               })()}
             </div>
@@ -67247,9 +67321,9 @@ function renderInvoiceViewPage() {
       // Free shipping is its own line, never part of the product discount (shared/sale-discount.util.ts).
       // Without a shipping discount this renders exactly the old discount row.
       const _sd = _saleShipDisc(tx);
-      if (!_sd) return tx.discount ? _sumRow(`${t('ivDiscount')} ${discBadgeHtml(Number(tx.discount), tx.discountCode, itemsTotal, { size:'sm', inline:true, txId: tx._id })}`, '− ' + fmt(tx.discount)) : '';
+      if (!_sd) return tx.discount ? _sumRow(`${t('ivDiscount')} ${discBadgeHtml(Number(tx.discount), tx.discountCode, itemsTotal, { size:'sm', inline:true, txId: tx._id })}${_shopifyCodeTagsHtml(tx, true)}`, '− ' + fmt(tx.discount)) : '';
       const _pd = _saleStoredProductDiscount(tx);
-      return (_pd ? _sumRow(`${t('ivDiscount')} ${discBadgeHtml(_pd, tx.discountCode, itemsTotal, { size:'sm', inline:true, txId: tx._id })}`, '− ' + fmt(_pd)) : '')
+      return (_pd ? _sumRow(`${t('ivDiscount')} ${discBadgeHtml(_pd, tx.discountCode, itemsTotal, { size:'sm', inline:true, txId: tx._id })}${_shopifyCodeTagsHtml(tx, true)}`, '− ' + fmt(_pd)) : '')
         + _sumRow(`<span title="${escHtml(t('sdShipDiscount'))}">${esc(t('sdFreeShipping'))}</span>`, '− ' + fmt(_sd), { cls: 'is-ship-disc' });
     })()}
     <div class="inv2-sum-row inv2-sum-total is-hero">
@@ -76186,6 +76260,28 @@ function renderSpInvoicesPanel(txs) {
   // Same shadowing reason: resolve the lock attributes out here, where `t` is still the global.
   const _lblWriteOff = t('supWriteOffBtn');
   const _lockPay = supLockAttr(canPaySupplier()), _lockWriteOff = supLockAttr(canWriteOffSupplierInv());
+  const _lblLnReturn = t('supInvLineReturn'), _lblLnLedger = t('supInvLineLedger'),
+        _lblLnCredit = t('supInvLineCredit'), _lblLnWaived = t('supInvLineWaived'),
+        _lblNoCash = t('ivOffsetNoCash');
+  // «المدفوع» on a purchase = cash that left the vault only. A supplier-return offset, supplier
+  // credit or a write-off lowers `remaining` without any payment, so each is stated on its own
+  // line beneath — never folded into the green paid figure (total − remaining did that, #900026).
+  const _purchasePaidCell = (tx) => {
+    const cash = _purchaseCashPaid(tx);
+    const lines = [];
+    (tx.supplierReturnOffsets || []).filter(o => !o.reversedAt && Number(o.amount) > 0).forEach(o => {
+      const ledger = o.kind === 'ledger-adjustment';
+      const label = ledger ? _lblLnLedger : _lblLnReturn + (o.returnNumber ? ` <bdi>${esc(o.returnNumber)}</bdi>` : '');
+      lines.push({ label, v: Number(o.amount), title: (ledger && o.reason ? o.reason + ' — ' : '') + _lblNoCash });
+    });
+    const credit = Math.max(0, Number(tx.creditApplied) || 0);
+    if (credit > 0) lines.push({ label: _lblLnCredit, v: credit, title: _lblNoCash });
+    const waived = Math.max(0, Number(tx.writeOff?.amount) || 0);
+    if (waived > 0) lines.push({ label: _lblLnWaived, v: waived, title: tx.writeOff?.reason || _lblNoCash });
+    const head = cash > 0 ? `<span style="color:#10b981">${fmtJ(cash)}</span>` : SL_DASH;
+    return head + lines.map(l =>
+      `<span class="sl-sub sl-paid-offset" title="${escHtml(l.title)}">${l.label} · <bdi>${fmtN(l.v)}</bdi></span>`).join('');
+  };
   // Parameterised labels can't be pre-rendered to a string, so bind t() itself under a free name.
   const _tt = t;
   const rows = sorted.length ? sorted.slice(0, shown).map(t => {
@@ -76207,7 +76303,6 @@ function renderSpInvoicesPanel(txs) {
       if (st.creditAmount > 0) parts.push(_tt('supInvCreditTo', { v: fmtJ(st.creditAmount) }));
       return parts.length ? parts.join(' + ') : fmtJ(displayTotal);
     })() : '';
-    const paid = isSR ? displayTotal : (t.total || 0) - (t.remaining || 0);
     // payStatus is compared against the stored Arabic enum — only the displayed label changes.
     const statusBadge = t.cancelled
       ? `<span class="badge badge-red">${_lblCancelledSt}</span>`
@@ -76224,7 +76319,7 @@ function renderSpInvoicesPanel(txs) {
       <td class="sl-date"><strong>${fmtDate(t.date || '')}</strong></td>
       <td style="white-space:nowrap"><strong>${esc(t.ref || '')}</strong>${isSR ? ` <span class="sl-sub" style="display:inline">${_lblSrTag}</span>` : ''}</td>
       <td class="sl-num">${fmtJ(displayTotal)}</td>
-      <td class="${isSR ? 'sl-desc' : 'sl-num'}" style="color:#10b981${isSR?';font-size:.74rem':''}">${isSR ? srSettledLabel : fmtJ(paid)}</td>
+      <td class="${isSR ? 'sl-desc' : 'sl-num'}"${isSR ? ' style="color:#10b981;font-size:.74rem"' : ''}>${isSR ? srSettledLabel : _purchasePaidCell(t)}</td>
       <td class="sl-num" style="color:${(t.remaining||0)>0?'var(--red)':'inherit'};font-weight:${(t.remaining||0)>0?'650':'400'}">${isSR ? SL_DASH : fmtJ(t.remaining || 0)}</td>
       <td class="sl-num">${payCount > 0 ? `<span style="font-weight:700;color:var(--primary)">${fmtJ(payTotal)}</span><span class="sl-sub">${_tt('supInvPayCount', { n: fmtN(payCount) })}</span>` : SL_DASH}</td>
       <td style="white-space:nowrap">${statusBadge}</td>
@@ -77814,7 +77909,10 @@ async function confirmBulkSupplierPay(supplierName) {
   let _payOk = false;
   try {
     const _en = currentLang === 'en';
-    const _left = _r2(totalRemaining - amount);
+    // «المتبقي بعد السداد» = رصيد دفتر المديونية (نفس رقم الكارت والسقف)، لا مجموع الفواتير المفتوحة:
+    // الفواتير قد تزيد عن الدفتر (فرق تاريخي)، والمفروض ما يظهرش الفرق كأنه مستحق.
+    const _ledgerNow = supplierDebtIsDerived() ? totalRemaining : supplierDebt(currentSupplierId, totalRemaining);
+    const _left = _r2(_ledgerNow - amount);
     const _rows = [
       [_en ? 'Supplier' : 'المورد', supplierName],
       [_en ? 'Amount paid' : 'المبلغ المسدَّد', fmtJT(amount)],
@@ -81781,7 +81879,7 @@ function _apprRowCancel(tx) {
     _apprDl(_apprText('العميل', 'Customer'), esc(tx.client || '—')),
     tx.phone ? _apprDl(_apprText('الهاتف', 'Phone'), esc(tx.phone)) : '',
     _apprDl(_apprText('إجمالي الفاتورة', 'Invoice total'), fmtJ(tx.total)),
-    _apprDl(_apprText('الديبوزت', 'Deposit'), fmtJ(deposit)),
+    _apprDl(_apprText('العربون', 'Deposit'), fmtJ(deposit)),
     _apprDl(_apprText('سبب الطلب', 'Request reason'), esc(cr.reason || '—')),
     _apprDl(_apprText('مقدّم الطلب', 'Requested by'), `${esc(cr.requestedBy || '—')} — ${fmtDateTime(cr.requestedAt)}`),
     cr.reviewedBy ? _apprDl(_apprText('تمت المراجعة بواسطة', 'Reviewed by'), `${esc(cr.reviewedBy)}${cr.reviewedAt ? ' — ' + fmtDate(cr.reviewedAt) : ''}`) : '',
@@ -82412,7 +82510,7 @@ function renderHistoryHub() {
       : entry.action === 'خصم بعدي'
         ? '<span class="badge badge-orange">خصم بعدي</span>'
         : entry.action === 'تعديل ديبوزت'
-          ? '<span class="badge badge-blue">تعديل ديبوزت</span>'
+          ? '<span class="badge badge-blue">تعديل عربون</span>'
           : '<span class="badge badge-blue">تعديل</span>';
     const vaultHtml = entry.vaultAccount
       ? `<span class="text-xs" style="background:var(--surface2);padding:2px 7px;border-radius:8px">${esc(entry.vaultAccount)}</span>` : '-';
@@ -82444,11 +82542,11 @@ function buildHubRowDetails(entry) {
   }
   if (entry.action === 'تعديل ديبوزت') {
     const b = entry.before || {};
-    return `ديبوزت: <span style="color:var(--red);text-decoration:line-through">${fmtJ(b.deposit)}</span> ← <span style="color:var(--green);font-weight:600">${fmtJ(entry.discountApplied)}</span>`;
+    return `عربون: <span style="color:var(--red);text-decoration:line-through">${fmtJ(b.deposit)}</span> ← <span style="color:var(--green);font-weight:600">${fmtJ(entry.discountApplied)}</span>`;
   }
   const b = entry.before || {};
   const parts = [];
-  if (b.deposit !== undefined) parts.push(`ديبوزت (قبل): ${fmtJ(b.deposit)}`);
+  if (b.deposit !== undefined) parts.push(`عربون (قبل): ${fmtJ(b.deposit)}`);
   if (b.total !== undefined) parts.push(`إجمالي (قبل): ${fmtJ(b.total)}`);
   if (b.discount !== undefined && (b.discount || 0) > 0) parts.push(`خصم (قبل): ${fmtJ(b.discount)}`);
   if (b.client) parts.push(`عميل (قبل): ${esc(b.client)}`);
@@ -91125,7 +91223,8 @@ function _renderDisabledUsers(matches = () => true) {
     return `<div class="ux-dis-row" data-user-id="${id}">
       <span class="users-avatar-sm ux-dis-av">${avatarUrl ? `<img src="${esc(avatarUrl)}" onerror="_avatarImgFallback(this,'${initials}')">` : initials}</span>
       <div class="ux-dis-who">
-        <div class="ux-dis-name"><b>${esc(u.name || u.username)}</b><bdi class="ux-dis-handle">@${esc(u.username)}</bdi>${chip}</div>
+        <div class="ux-dis-name"><b>${esc(u.name || u.username)}</b><bdi class="ux-dis-handle">@${esc(u.username)}</bdi></div>
+        <div class="ux-dis-chip">${chip}</div>
         <div class="ux-dis-reason" title="${escHtml(reason + (when ? ' · ' + when : ''))}">${esc(reason)}${when ? ` <span class="ux-dis-when">· ${esc(when)}</span>` : ''}</div>
         ${_secLockedAttemptsHtml(u.attempts)}
       </div>
@@ -99510,7 +99609,7 @@ const EXPORT_REGISTRY = {
     build: rows => {
       const main = { name: 'المتابعات', numeric: new Set([9]), rows: rows.map(f => [
           _xpTxt(f.ticketNo), _xpDT(f.createdAt), _xpTxt(f.orderRef), _xpTxt(f.clientName), _xpTxt(f.clientPhone),
-          _xpTxt(f.responsibleName), _xpTxt(f.reason || f.reasonOther), _xpTxt(f.status), _xpTxt(f.resolution),
+          _xpTxt(f.responsibleName), _xpTxt(f.reason || f.reasonOther), _xpTxt(f.status), _xpTxt(_fuDepositWording(f.resolution)),
           _xpNum(f.escalationLevel), _xpBool(f.cancelled), _xpTxt(f.cancelReason), (f.tags || []).join('، ')]),
         header: ['رقم التذكرة', 'التاريخ', 'مرجع الطلب', 'العميل', 'الهاتف', 'المسؤول', 'السبب', 'الحالة',
                  'نتيجة المتابعة', 'مستوى التصعيد', 'ملغاة', 'سبب الإلغاء', 'الوسوم'] };
@@ -115347,7 +115446,7 @@ function _spPeekFuHtml(o) {
       ${fchip(_SP_PK_ICO.phone, isEn ? 'Calls' : 'محاولات الاتصال', esc(callTxt), calls.length ? '' : ' is-quiet')}
       <span class="sp-pk-fchip" title="${escHtml((isEn ? 'Opened ' : 'فُتحت ') + _pwWhenFull(f.createdAt))}"><span class="sp-pk-sr">${isEn ? 'Opened' : 'فُتحت'}: </span>${_SP_PK_ICO.clock}${esc(_pwWhen(f.createdAt) || '—')}</span>
     </div>
-    ${orderCancelled ? `<div class="sp-pk-fu-outcome" role="status"><strong>${isEn ? 'Order cancelled — follow-up closed' : 'تم إلغاء الطلب — المتابعة مغلقة'}</strong>${(f.resolution || o.cancelReason) ? `<span>${esc(f.resolution || o.cancelReason)}</span>` : ''}</div>` : ''}
+    ${orderCancelled ? `<div class="sp-pk-fu-outcome" role="status"><strong>${isEn ? 'Order cancelled — follow-up closed' : 'تم إلغاء الطلب — المتابعة مغلقة'}</strong>${(f.resolution || o.cancelReason) ? `<span>${esc(_fuDepositWording(f.resolution || o.cancelReason))}</span>` : ''}</div>` : ''}
     ${trail || decision
       ? _spPeekHistoryHtml(trail + decision, 'sp-pk-trail', isEn ? 'Follow-up trail' : 'مسار المتابعة')
       : `<div class="sp-pk-empty">${isEn ? 'No entries in the trail yet.' : 'لا توجد إدخالات في المسار بعد.'}</div>`}
@@ -115557,7 +115656,7 @@ function _spPeekHtml(o) {
   const pctP = total > 0 ? Math.max(0, Math.min(100 - pctA, pendAmt / total * 100)) : 0;
   const metaChips = [
     ship > 0 ? `<span class="sp-pk-meta-chip">${isEn ? 'Shipping' : 'الشحن'} ${fmtJ(ship)}</span>` : '',
-    disc > 0 ? `<span class="sp-pk-meta-chip is-disc">${isEn ? 'Discount' : 'الخصم'} ${fmtJSigned(disc, '−')}</span>` : '',
+    disc > 0 ? `<span class="sp-pk-meta-chip is-disc">${isEn ? 'Discount' : 'الخصم'}${_shopifyCodeTagsHtml(o)} ${fmtJSigned(disc, '−')}</span>` : '',
     // «شحن مجاني» set in the edit window waives the whole shipping (Shopify's own part included).
     (o.freeShipping ? ship : _saleShipDisc(o)) > 0 ? `<span class="sp-pk-meta-chip is-disc">${esc(t('sdFreeShipping'))} ${fmtJSigned(o.freeShipping ? ship : _saleShipDisc(o), '−')}</span>` : '',
     ...((_offerSummaryOf(o.items, (o.status || 'pending') === 'pending' ? _spOfferCtx(o).day : null, _spOfferCtx(o).since, o)?.groups) || []).map(g => `<span class="sp-pk-meta-chip is-offer">${_sumGroupTagHtml(g)} ${fmtJSigned(g.saved, '−')}</span>`),
@@ -122471,7 +122570,7 @@ function _spDiscSummaryHtml(itemsTotal, shopDisc, codesDisc, manualDisc, money) 
     _os ? row(_sumBeforeLabel(_os), fmtJ(_os.before)) : '',
     ...(_os ? _os.groups.map(g => `<div class="sp-sum-row is-minus is-offer"><span>${_sumGroupLabelHtml(g)}</span><span class="sp-sum-v">${fmtJSigned(g.saved, '−')}</span></div>`) : []),
     row(t('spDiscItemsTotal'), fmtJ(itemsTotal)),
-    shopDisc > 0 ? row(t('spDiscShopify'), fmtJSigned(shopDisc, '−'), 'is-minus') : '',
+    shopDisc > 0 ? `<div class="sp-sum-row is-minus"><span>${esc(t('spDiscShopify'))}${_shopifyCodeTagsHtml(_spEditOrder)}</span><span class="sp-sum-v">${fmtJSigned(shopDisc, '−')}</span></div>` : '',
     codesDisc > 0 ? row(t('spDiscCodes'), fmtJSigned(codesDisc, '−'), 'is-minus') : '',
     manualDisc > 0 ? row(t('spDiscManual'), fmtJSigned(manualDisc, '−'), 'is-minus') : '',
     notApplied > 0 ? row(currentLang === 'en' ? 'Not applied — nothing left of the items' : 'غير مُطبَّق — لا قيمة متبقية في الأصناف', fmtJSigned(notApplied, '+'), 'is-warn') : '',
@@ -122481,7 +122580,7 @@ function _spDiscSummaryHtml(itemsTotal, shopDisc, codesDisc, manualDisc, money) 
     paid.deposit > 0 ? row(t('spDepApprovedTotal'), fmtJSigned(paid.deposit, '−')) : '',
     paid.deposit > 0 ? row(t('spRemaining'), fmtJ(Math.max(0, balance)), 'is-total') : '',
     balance < 0 ? row(currentLang === 'en' ? 'Excess paid — requires settlement' : 'زيادة في المدفوع — تحتاج تسوية', fmtJ(-balance), 'is-minus') : '',
-    paid.pendingTotal > 0 ? row(currentLang === 'en' ? 'Deposit awaiting approval (not deducted)' : 'ديبوزت بانتظار الاعتماد (لم يُخصم)', fmtJ(paid.pendingTotal)) : '',
+    paid.pendingTotal > 0 ? row(currentLang === 'en' ? 'Deposit awaiting approval (not deducted)' : 'عربون بانتظار الاعتماد (لم يُخصم)', fmtJ(paid.pendingTotal)) : '',
   ].filter(Boolean).join('');
 }
 
@@ -123465,15 +123564,15 @@ function _spRenderHistoryTab() {
 <link rel="stylesheet" href="/bosta-pickup.css?v=20261024-add-orders">
 <link rel="stylesheet" href="/customer-service-layout.css">
 <script src="/bosta-pickup.js?v=20261114-join-pickup"></script>
-<script src="/pickup-daily-shipping.js?v=20261129-bosta-deleted"></script>
+<script src="/pickup-daily-shipping.js?v=20261129-pickup-wording"></script>
 <script src="/awb-preview.js?v=20261024"></script>
-<script src="/pickup-ready-return.js?v=20261029-permissions"></script>
-<script src="/notification-settings.js?v=20261122-shopify-postpone"></script>
+<script src="/pickup-ready-return.js?v=20261129-void-awb"></script>
+<script src="/notification-settings.js?v=20261129-device-resync"></script>
 <script src="/roles-permissions.js?v=20261126-shopify-reports"></script>
 <script src="/announcements.js?v=4"></script>
 <script src="/password-policy.js?v=2"></script>
-<script src="/user-sessions.js?v=9"></script>
-<script src="/auth-security.js?v=20"></script>
+<script src="/user-sessions.js?v=10"></script>
+<script src="/auth-security.js?v=21"></script>
 <script src="/account-email.js?v=3"></script>
 <script src="/user-invites.js?v=2"></script>
 <script src="/api-access.js?v=7"></script>
@@ -123502,7 +123601,7 @@ function _spRenderHistoryTab() {
 <script src="/supplier-return-pieces.js?v=20261123-scan-input"></script>
 <link rel="stylesheet" href="/legacy-stock-labels.css?v=20261020-2">
 <link rel="stylesheet" href="/product-stocktake.css?v=20261027-1">
-<script src="/barcode-input.js?v=20261123-scan-audio"></script>
+<script src="/barcode-input.js?v=20261129-loud"></script>
 <link rel="stylesheet" href="/barcode-manual-entry.css?v=20261123-unit-code-slots">
 <script src="/inventory-errors.js?v=20261020-pack-origin"></script>
 <link rel="stylesheet" href="/inventory-scanner.css?v=20261020-sreturn">
@@ -123532,8 +123631,8 @@ function _spRenderHistoryTab() {
 <script src="/purchase-receiving.js?v=20261103-warehouse-route"></script>
 <link rel="stylesheet" href="/sales-scanner.css?v=20261112-scan-gate">
 <script src="/sales-scanner.js?v=20261123-scan-audio"></script>
-<link rel="stylesheet" href="/purchase-scan-receive.css?v=20261115-3">
-<script src="/purchase-scan-receive.js?v=20261115-2"></script>
+<link rel="stylesheet" href="/purchase-scan-receive.css?v=20261129-1">
+<script src="/purchase-scan-receive.js?v=20261129-1"></script>
 <link rel="stylesheet" href="/purchase-form.css?v=20261116-2">
 <script src="/invoice-image-upload.js?v=20261127"></script>
 <link rel="stylesheet" href="/expense-payees.css?v=20261126-1">

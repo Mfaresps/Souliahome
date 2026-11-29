@@ -1,8 +1,8 @@
 /* Each row belongs to one category; selecting several categories is a union. */
 const AUDIT_FIN_SCOPES = [
   { id: 'synced', label: 'المتزامن', hint: 'طلبات مسجّلة في سوليا' },
-  { id: 'pending-deposit', label: 'في انتظار الموافقة بديبوزت', hint: 'عربون معتمد أو قيد المراجعة' },
-  { id: 'pending-without-deposit', label: 'في انتظار الموافقة — شحن بدون ديبوزت', hint: 'تم اختيار الشحن بدون عربون' },
+  { id: 'pending-deposit', label: 'في انتظار الموافقة بعربون', hint: 'عربون معتمد أو قيد المراجعة' },
+  { id: 'pending-without-deposit', label: 'في انتظار الموافقة — شحن بدون عربون', hint: 'تم اختيار الشحن بدون عربون' },
   { id: 'pending-no-choice', label: 'لم يسجل ويحتاج متابعة', hint: 'طلبات ستفقد تحتاج قرار' },
   { id: 'cancelled', label: 'المرفوض / الملغي', hint: 'الطلبات الملغاة أو المرفوضة' },
   { id: 'unsynced', label: 'غير المتزامن / المفقود', hint: 'طلبات مفقودة أو فشل تسجيلها' },

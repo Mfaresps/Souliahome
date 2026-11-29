@@ -386,7 +386,7 @@ async function assertStableRefresh(page, selector, table = false) {
       assert.equal(groups.length, 1, 'Only courier-collected orders appear under Shipped');
       const group = groups.find(row => row.key.includes('2026-10-21'));
       assert.match(group.text, /2 أوردر/); assert.match(group.text, /1\/2/);
-      assert.match(group.text, /تم إرسال طلب الاستلام لبوسطة/); assert.match(group.text, /قيد التأكيد/);
+      assert.match(group.text, /أُرسل طلب الاستلام إلى بوسطة/); assert.match(group.text, /قيد التأكيد/);
       assert.equal(await page.$eval('#pu-shipped-count', el => el.textContent.trim()), '1');
       assert.equal(await page.$eval('#pu-ready-count', el => el.textContent.trim()), '3');
       const readySelector = '#pu-ready-col .pu-group[data-group-key="OLD-a"]';

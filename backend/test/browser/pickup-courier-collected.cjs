@@ -85,7 +85,7 @@ async function openBoard(browser, { user, lang = 'ar' }) {
     ok(/تم الاستبدال/.test(exch.label), 'a delivered exchange reads «تم الاستبدال», not «مرتجع»');
     ok(/استبدال/.test(exch.tag), 'the replacement carries an «استبدال» tag');
     ok(/المطلوب تحصيله/.test(exch.due) && /400/.test(exch.due), 'the group states what is still to collect (400): ' + exch.due);
-    ok(day && /ملغي بعد الشحن/.test(day.cancelledLabel), 'the cancelled parcel is labelled «ملغي بعد الشحن»');
+    ok(day && /أُلغيت بعد الشحن/.test(day.cancelledLabel), 'the cancelled parcel is labelled «أُلغيت بعد الشحن»');
     ok(await page.evaluate(() => !_puReadyCardOrders('131-23NOV').some(o => o.cancelled)
       && !(_pickupOrders || []).some(o => o._shippedHistory)), 'history never enters the board list or other columns');
     const shippedText = await page.evaluate(() => [...document.querySelectorAll('#pu-shipped-col .pu-daily-group')].map(c => c.textContent.replace(/\s+/g, ' ')).join(' | '));

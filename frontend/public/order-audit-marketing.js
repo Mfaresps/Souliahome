@@ -24,7 +24,7 @@
     closeTimer = setTimeout(() => dialog.close(),180);
   }
   const endpoint = '/order-audit/';
-  const scopeNames = () => state.scopes.map(id => (typeof AUDIT_FIN_SCOPES !== 'undefined' ? AUDIT_FIN_SCOPES.find(option=>option.id===id)?.label : null) || ({synced:'المتزامن','pending-deposit':'في انتظار الموافقة بديبوزت','pending-without-deposit':'شحن بدون ديبوزت','pending-no-choice':'لم يسجل ويحتاج متابعة',cancelled:'الملغي',unsynced:'غير المتزامن'}[id] || id)).join(' + ') || 'لم يتم اختيار حالات';
+  const scopeNames = () => state.scopes.map(id => (typeof AUDIT_FIN_SCOPES !== 'undefined' ? AUDIT_FIN_SCOPES.find(option=>option.id===id)?.label : null) || ({synced:'المتزامن','pending-deposit':'في انتظار الموافقة بعربون','pending-without-deposit':'شحن بدون عربون','pending-no-choice':'لم يسجل ويحتاج متابعة',cancelled:'الملغي',unsynced:'غير المتزامن'}[id] || id)).join(' + ') || 'لم يتم اختيار حالات';
   const requestBody = ids => ({expenseIds:ids, scopes:[...state.scopes],compare:state.compare,...(state.previousIds===undefined?{}:{previousExpenseIds:state.previousIds}), ...(state.data.period ? {period:state.data.period} : {from:state.data.from,to:state.data.to})});
   const card = (label,value,hint,cls='') => `<div class="oam-kpi ${cls}"><span>${label}</span><strong class="${typeof value === 'number' && value < 0 ? 'oam-negative' : ''}">${value == null ? '—' : typeof value === 'number' ? money(value) : value}</strong><small>${hint}</small></div>`;
   function paint() {
