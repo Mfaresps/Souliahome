@@ -81337,7 +81337,7 @@ function renderApprovals() {
   const actFrom = qs('#appr-act-from')?.value || '';
   const actTo = qs('#appr-act-to')?.value || '';
   const allExpenses = expenses || [];
-  const allReturns = returnRequests || [];
+  const allReturns = (returnRequests || []).map(_apprReturnView);
   const allCancelReqs = (transactions || []).filter(tx => tx.cancelRequest && tx.cancelRequest.status);
   const allProductEdits = (products || []).filter(p => p.editRequest && p.editRequest.status);
   const allSupplierReturns = supplierReturns || [];
@@ -81642,6 +81642,15 @@ const APPR_GROUPS = [
 let _apprGroup = '';
 function _apprGroupOf(type) {
   return ({ return: 'exchange', 'shopify-edit': 'edit', 'product-edit': 'edit', cancel: 'cancel', 'shopify-cancel': 'cancel', expense: 'expense', 'supplier-return': 'supplier-return' })[type] || 'exchange';
+}
+/* An after-sales case (workflow v2) keeps status «معلق» after the manager approves it — the
+   top-level status changes only when the returned piece is received. Its approval is the
+   stage leaving «requested»; the sidebar badge already reads it that way, so the list must too. */
+function _apprReturnView(r) {
+  if (r?.workflow?.version === 2 && r.status === 'معلق' && r.workflow.stage && r.workflow.stage !== 'requested') {
+    return { ...r, status: 'معتمد', approvedAt: r.approvedAt || r.workflow.approvedAt || '', approvedBy: r.approvedBy || r.workflow.approvedBy || '' };
+  }
+  return r;
 }
 function _apprItemPending(x) {
   const own = x._type === 'cancel' || x._type === 'product-edit' || x._type === 'shopify-cancel' || x._type === 'shopify-edit';
@@ -109444,6 +109453,18 @@ async function _pucoTickOrderImpl(orderId, checked) {
   const o = _pickupOrders.find(x => x._id === orderId);
   if (!o) return;
   if (!checked && _pucoColType === 'prep' && await _pwGuideUndoScannedPreparation(orderId)) return;
+  // The server refuses an undo without a reason (same rule as the board checkbox).
+  let undoReason = '';
+  if (!checked) {
+    const en = currentLang === 'en';
+    undoReason = String(await showPrompt(en
+      ? 'Undo the preparation of this order? Write the reason.'
+      : 'هل تريد التراجع عن تجهيز هذا الطلب؟ اكتب سبب التراجع.', {
+      title: en ? 'Undo preparation' : 'التراجع عن التجهيز', icon: 'warn', required: true,
+      placeholder: en ? 'Reason (required)' : 'السبب (مطلوب)',
+    }) || '').trim();
+    if (!undoReason) return;
+  }
 
   if (checked && _pucoColType === 'prep') {
     if (_pwPrepEditBlocks(o)) {
@@ -109493,7 +109514,7 @@ async function _pucoTickOrderImpl(orderId, checked) {
 
   _puSetLocalPrepChecked(orderId, checked);
   // The bulk endpoint already committed all pieces and the order check together.
-  const savePrepCheck = checked && _pucoColType === 'prep' ? Promise.resolve() : _puPersistPrepCheck(orderId, checked);
+  const savePrepCheck = checked && _pucoColType === 'prep' ? Promise.resolve() : _puPersistPrepCheck(orderId, checked, undoReason);
   // Save preparation first. Keep this order selected throughout shipping and printing.
   const waitForPrint = checked && _pucoColType === 'prep' && _bsfIsBostaOrder(o);
   const bostaFlow = (checked && _pucoColType === 'prep')

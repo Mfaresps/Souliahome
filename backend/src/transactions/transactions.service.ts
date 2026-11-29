@@ -7202,7 +7202,7 @@ export class TransactionsService implements ClassificationInit {
   /** Toggle the per-order preparation tick inside a prep group */
   async setPrepChecked(id: string, prepChecked: boolean, by: string, reason = ''): Promise<{ ok: boolean; updated: number }> {
     if (!isValidObjectId(id) || typeof prepChecked !== 'boolean') return { ok: false, updated: 0 };
-    if (!prepChecked && !reason.trim()) throw new BadRequestException('Ø³Ø¨Ø¨ Ø§Ù„ØªØ±Ø§Ø¬Ø¹ Ù…Ø·Ù„ÙˆØ¨');
+    if (!prepChecked && !reason.trim()) throw new BadRequestException('سبب التراجع عن التجهيز مطلوب');
     const now = new Date().toISOString();
     const trackingRevision = prepChecked ? await this.assertTrackedPickupPrepared(id) : null;
     const result = await this.transactionModel.updateOne(
