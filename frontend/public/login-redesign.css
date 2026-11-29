@@ -1,0 +1,601 @@
+/* Sign-in page — bright redesign (cool whites + Soulia green only, no warm tones) (login-redesign.css + login-backdrop.js).
+   Presentation only: every id, field and handler of the sign-in form is unchanged.
+   Loaded AFTER login-space.css, startup-experience.css and login-accounts.css; selectors carry
+   #login-page + a second id so they win over those files without touching them. */
+
+#login-page {
+  --mx: 0; --my: 0;             /* -1 … 1, set on this element by login-backdrop.js from the cursor */
+  --lr-ink: #141a17;          /* near-black, a touch of the brand green */
+  --lr-text: #3f4a45;
+  --lr-muted: #5b6660;
+  --lr-faint: #97a19c;
+  --lr-line: #e3e8e5;
+  --lr-field: #fbfcfb;
+  --lr-accent: #2d7a4f;       /* Soulia green */
+  --lr-accent-hover: #256842;
+  --lr-accent-ring: rgba(45, 122, 79, .16);
+  --lr-danger: #b4372b;
+  --lr-card-shadow: 0 1px 2px rgba(16, 30, 23, .04), 0 14px 34px -12px rgba(16, 30, 23, .12), 0 44px 90px -30px rgba(16, 30, 23, .14);
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 72px 20px 28px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: linear-gradient(165deg, #fdfefd 0%, #f5f7f6 55%, #eef2f0 100%) !important;
+  color: var(--lr-text);
+  isolation: isolate;
+  font-family: Inter, 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif;
+}
+#login-page[lang="ar"] { font-family: 'IBM Plex Sans Arabic', 'Cairo', Inter, system-ui, sans-serif; }
+#login-page::before, #login-page::after, #login-page .login-meteor { display: none !important; }
+
+/* ── Background: floating shapes + the faint brand mark ─────────────────── */
+#login-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+#login-backdrop .lbd-shape {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform, translate;
+}
+/* Dot-grid paper (a sketchbook page, owner): small faint dots every 22px, drifting a hair against the cursor. */
+#login-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: -30px;
+  background-image: radial-gradient(circle, rgba(20, 44, 32, .17) 1.05px, transparent 1.45px);
+  background-size: 22px 22px;
+  translate: calc(var(--mx) * -6px) calc(var(--my) * -5px);
+}
+@media (max-width: 760px), (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
+  #login-backdrop::before { translate: none; }
+}
+/* Soft colour washes behind the glass (radial gradients — no filter: blur(), far cheaper per frame). */
+#login-backdrop .lbd-a {
+  width: 62vmax; height: 62vmax; top: -24vmax; inset-inline-start: -18vmax;
+  background: radial-gradient(closest-side, rgba(45, 122, 79, .16), rgba(45, 122, 79, .06) 55%, transparent);
+  translate: calc(var(--mx) * 46px) calc(var(--my) * 34px);
+  animation: lbd-drift-a 26s ease-in-out infinite alternate;
+}
+#login-backdrop .lbd-b {
+  width: 58vmax; height: 58vmax; bottom: -26vmax; inset-inline-end: -16vmax;
+  background: radial-gradient(closest-side, rgba(146, 172, 188, .24), rgba(146, 172, 188, .08) 55%, transparent);
+  translate: calc(var(--mx) * 34px) calc(var(--my) * 40px);
+  animation: lbd-drift-b 30s ease-in-out infinite alternate;
+}
+#login-backdrop .lbd-c {
+  width: 40vmax; height: 40vmax; top: 30%; left: 50%; margin-left: -20vmax;
+  background: radial-gradient(closest-side, rgba(120, 196, 152, .26), transparent);
+  translate: calc(var(--mx) * 70px) calc(var(--my) * 56px);
+  animation: lbd-drift-c 22s ease-in-out infinite alternate;
+}
+@keyframes lbd-drift-a { to { transform: translate3d(5vmax, 4vmax, 0) scale(1.06); } }
+@keyframes lbd-drift-b { to { transform: translate3d(-4vmax, -5vmax, 0) scale(1.08); } }
+@keyframes lbd-drift-c { to { transform: translate3d(-6vmax, 3vmax, 0) scale(.92); } }
+
+/* ── 3D icons: one colour (Soulia green), a tilted tile with an extruded edge ── */
+#login-backdrop .lbd-ico {
+  --s: 84px; --d: 1;            /* size · parallax depth */
+  position: absolute;
+  width: var(--s); height: var(--s);
+  translate: calc(var(--mx) * var(--d) * 36px) calc(var(--my) * var(--d) * 28px);
+}
+#login-backdrop .lbd-tile {
+  width: 100%; height: 100%;
+  display: grid; place-items: center;
+  border-radius: 28%;
+  color: #e4f4ea;
+  background: linear-gradient(150deg, #5cb886 0%, #33885a 45%, #276d48 100%);
+  /* Extrusion (stacked 1px layers) + one soft drop shadow + a glossy top edge. */
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, .45), inset 0 -2px 3px rgba(10, 40, 24, .25),
+    1px 1px 0 #25693f, 2px 2px 0 #23643c, 3px 3px 0 #215f39, 4px 4px 0 #1f5a36, 5px 5px 0 #1d5533, 6px 6px 0 #1b5030,
+    10px 22px 34px -10px rgba(16, 52, 32, .42);
+  transform: perspective(700px) rotateX(16deg) rotateY(-20deg) rotateZ(-6deg);
+  animation: lbd-float 9s ease-in-out infinite alternate;
+  animation-delay: var(--delay, 0s);
+}
+#login-backdrop .lbd-tile svg { width: 50%; height: 50%; filter: drop-shadow(0 1px 0 rgba(10, 40, 24, .25)); }
+/* The mark's S is a cut-out: a light ground behind it lets the S show; the image covers the tile's corners. */
+#login-backdrop .lbd-tile.is-logo { background: #e4f4ea; overflow: hidden; }
+#login-backdrop .lbd-tile.is-logo img { width: 100%; height: 100%; display: block; transform: scale(1.18); }
+@keyframes lbd-float {
+  from { transform: perspective(700px) rotateX(16deg) rotateY(-20deg) rotateZ(-6deg) translateY(0); }
+  to   { transform: perspective(700px) rotateX(10deg) rotateY(-12deg) rotateZ(-2deg) translateY(-14px); }
+}
+/* Placed around the card; sizes and depths differ so the field reads as space, not a grid. */
+#login-backdrop .lbd-ico-box     { --s: 104px; --d: 1.15; left: 9%;  top: 13%; }
+#login-backdrop .lbd-ico-tag     { --s: 78px;  --d: .7;  right: 10%; top: 11%; --delay: -3s; }
+#login-backdrop .lbd-ico-barcode { --s: 62px;  --d: .45; left: 25%; top: 5%;  --delay: -6s; opacity: .85; }
+#login-backdrop .lbd-ico-chart   { --s: 112px; --d: 1.3; right: 12%; top: 64%; --delay: -2s; }
+#login-backdrop .lbd-ico-bag     { --s: 70px;  --d: .6;  left: 13%; top: 74%; --delay: -5s; }
+#login-backdrop .lbd-ico-receipt { --s: 58px;  --d: .4;  right: 28%; top: 85%; --delay: -7s; opacity: .85; }
+#login-backdrop .lbd-ico-logo    { --s: 66px;  --d: .55; left: 28%; top: 85%; --delay: -4s; }
+
+/* ── Glass counters (random, decorative — login-backdrop.js) ─────────────── */
+#login-backdrop .lbd-chip {
+  position: absolute;
+  min-width: 184px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .5);
+  border: 1px solid rgba(255, 255, 255, .8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 14px 36px -18px rgba(16, 30, 23, .35);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  color: var(--lr-ink);
+  font-family: Inter, 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  translate: calc(var(--mx) * var(--d, .8) * 30px) calc(var(--my) * var(--d, .8) * 24px);
+  animation: lbd-chip-float 11s ease-in-out infinite alternate;
+}
+#login-page[lang="ar"] #login-backdrop .lbd-chip { font-family: 'IBM Plex Sans Arabic', Inter, system-ui, sans-serif; }
+@keyframes lbd-chip-float { to { transform: translateY(-8px); } }
+#login-backdrop .lbd-chip-orders { --d: .9;  left: 6%;  top: 33%; }
+#login-backdrop .lbd-chip-stock  { --d: .75; right: 6%; top: 35%; animation-delay: -4s; }
+#login-backdrop .lbd-chip-track  { --d: .6;  left: 7%;  top: 51%; animation-delay: -7s; }
+#login-backdrop .lbd-chip-h { display: flex; align-items: center; gap: 7px; font-size: .74rem; font-weight: 600; color: var(--lr-muted); }
+#login-backdrop .lbd-chip-h svg { width: 15px; height: 15px; color: var(--lr-accent); flex: none; }
+#login-backdrop .lbd-num { margin-top: 6px; font-size: 1.55rem; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; direction: ltr; text-align: start; unicode-bidi: isolate; }
+#login-page[dir="rtl"] #login-backdrop .lbd-num, #login-page[dir="rtl"] #login-backdrop .lbd-code { text-align: right; }
+#login-backdrop .lbd-num.is-tick { animation: lbd-tick .5s ease-out; }
+@keyframes lbd-tick { 0% { color: var(--lr-accent); transform: translateY(3px); } 100% { color: var(--lr-ink); transform: none; } }
+#login-backdrop .lbd-chip-sub { margin-top: 4px; display: flex; align-items: center; gap: 6px; font-size: .72rem; color: var(--lr-muted); }
+#login-backdrop .lbd-up { color: var(--lr-accent); font-weight: 650; font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+#login-backdrop .lbd-live { width: 6px; height: 6px; border-radius: 50%; background: var(--lr-accent); box-shadow: 0 0 0 3px rgba(45, 122, 79, .16); animation: lbd-pulse 2.4s ease-in-out infinite; }
+@keyframes lbd-pulse { 50% { box-shadow: 0 0 0 6px rgba(45, 122, 79, 0); } }
+#login-backdrop .lbd-code { margin-top: 6px; font-size: 1rem; font-weight: 650; letter-spacing: .04em; font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; text-align: left; }
+#login-backdrop .lbd-steps { display: flex; gap: 4px; margin-top: 9px; }
+#login-backdrop .lbd-steps i { flex: 1; height: 4px; border-radius: 4px; background: rgba(16, 30, 23, .1); transition: background .5s ease; }
+#login-backdrop .lbd-steps i.is-on { background: var(--lr-accent); }
+#login-backdrop .lbd-chip-track.is-tick .lbd-chip-sub { animation: lbd-fade .5s ease-out; }
+@keyframes lbd-fade { from { opacity: 0; transform: translateY(3px); } }
+
+/* Not enough room beside the card for counters below 1180px; icons shrink on tablets. */
+@media (max-width: 1180px) { #login-backdrop .lbd-chip { display: none; } }
+@media (max-width: 1024px) {
+  #login-backdrop .lbd-ico { --s: 64px !important; }
+  #login-backdrop .lbd-ico-barcode, #login-backdrop .lbd-ico-receipt { display: none; }
+}
+/* Phones: one small icon in the empty top corner (the bottom holds the quote and the social links). */
+@media (max-width: 760px) {
+  #login-backdrop .lbd-ico { display: none; --s: 40px !important; opacity: .7; }
+  #login-backdrop .lbd-ico-box { display: block; left: 6%; right: auto; top: 18px; }   /* the switch holds the right corner */
+}
+/* Touch, small screens and «reduce motion»: everything still. */
+@media (max-width: 760px), (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
+  #login-backdrop .lbd-shape, #login-backdrop .lbd-tile, #login-backdrop .lbd-chip { animation: none; }
+  #login-backdrop .lbd-shape, #login-backdrop .lbd-ico, #login-backdrop .lbd-chip { translate: none; will-change: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #login-backdrop .lbd-num.is-tick, #login-backdrop .lbd-live, #login-backdrop .lbd-chip-track.is-tick .lbd-chip-sub { animation: none; }
+}
+
+/* ── Language switch ────────────────────────────────────────────────────── */
+/* ⚠ One fixed corner (top-right) and one button order in BOTH languages: following the page direction, it jumped to the
+   other corner and its buttons swapped places on every language change (owner: «تظهر وتختفي»). */
+#login-page .lfp-lang {
+  position: fixed;
+  top: 18px;
+  /* ⚠ physical right/left only, and no inset-inline-* in this rule: those map onto right/left and, written after
+     them, cancelled this position (the switch fell back into the middle of the page). */
+  right: max(18px, env(safe-area-inset-right, 0px));
+  left: auto;
+  direction: ltr;
+  z-index: 2;
+  padding: 3px;
+  background: rgba(255, 255, 255, .55);
+  border: 1px solid rgba(255, 255, 255, .85);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 6px 18px -10px rgba(16, 30, 23, .25);
+  -webkit-backdrop-filter: saturate(160%) blur(14px);
+  backdrop-filter: saturate(160%) blur(14px);
+}
+#login-page .lfp-lang button {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--lr-muted);
+  font-size: .8rem;
+  font-weight: 550;
+}
+#login-page .lfp-lang button:hover { color: var(--lr-ink); }
+#login-page .lfp-lang button[aria-pressed="true"] { background: #fff; color: var(--lr-ink); box-shadow: 0 1px 3px rgba(16, 30, 23, .1); }
+#login-page .lfp-lang button:focus-visible { outline: 2px solid var(--lr-accent); outline-offset: 2px; }
+
+/* ── The card ───────────────────────────────────────────────────────────── */
+#login-page #login-form-panel {
+  position: relative;
+  z-index: 1;
+  transition: opacity .3s ease, transform .3s ease, visibility 0s linear 0s;
+  width: min(100%, 420px);
+  margin: auto 0 0;
+  padding: 0;
+  min-height: 0;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+/* Frosted glass (Apple-style): translucent white over the blurred background, a bright hairline edge. */
+#login-page #login-form {
+  width: 100%;
+  max-width: none;
+  padding: 40px 36px 30px;
+  background: rgba(255, 255, 255, .62);
+  border: 1px solid rgba(255, 255, 255, .85);
+  border-radius: 26px;
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 1px 2px rgba(16, 30, 23, .05), 0 34px 80px -30px rgba(16, 30, 23, .32);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  #login-page #login-form, #login-backdrop .lbd-chip { background: rgba(255, 255, 255, .94); }
+}
+/* The logo left the card for the background. */
+#login-page #login-form-panel .lfp-logo-wrap { display: none !important; }
+#login-page #login-form-panel .lfp-header { margin: 0 0 26px; padding: 0; border: 0; text-align: center; }
+#login-page #login-form-panel .lfp-title {
+  margin: 0 0 8px;
+  font-size: 1.55rem;
+  line-height: 1.3;
+  font-weight: 650;
+  letter-spacing: -.02em;
+  color: var(--lr-ink);
+  text-wrap: balance;
+}
+#login-page[lang="ar"] #login-form-panel .lfp-title { letter-spacing: 0; line-height: 1.45; }
+#login-page #login-form-panel .lfp-sub { margin: 0; font-size: .84rem; color: var(--lr-muted); letter-spacing: 0; }
+
+/* Fields */
+#login-page #login-form .lfp-field { margin-bottom: 18px; }
+#login-page #login-form .lfp-field label {
+  display: block;
+  margin-bottom: 7px;
+  font-size: .8rem;
+  font-weight: 600;
+  color: var(--lr-text);
+}
+#login-page #login-form .lfp-field input {
+  height: 48px;
+  border: 1px solid rgba(20, 44, 32, .12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .7);
+  color: var(--lr-ink);
+  font-size: 16px;               /* no zoom on iOS */
+  box-shadow: none;
+  transition: border-color .15s, box-shadow .15s, background-color .15s;
+}
+#login-page #login-form .lfp-field input:hover { border-color: #cdd6d1; }
+#login-page #login-form .lfp-field input:focus { border-color: var(--lr-accent); background: #fff; box-shadow: 0 0 0 4px var(--lr-accent-ring); outline: none; }
+#login-page #login-form .lfp-field input::placeholder { color: #97a19c; }
+#login-page #login-form .lfp-field input[aria-invalid="true"] { border-color: var(--lr-danger); }
+#login-page #login-form .lfp-field input[aria-invalid="true"]:focus { box-shadow: 0 0 0 4px rgba(180, 55, 43, .14); }
+#login-page #login-form .lfp-field input:-webkit-autofill,
+#login-page #login-form .lfp-field input:-webkit-autofill:hover,
+#login-page #login-form .lfp-field input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--lr-ink);
+  box-shadow: 0 0 0 40px #fff inset;
+}
+#login-page #login-form .lfp-pass-lock { color: var(--lr-faint); }
+#login-page #login-form .login-pass-toggle { color: var(--lr-muted); border-radius: 9px; }
+#login-page #login-form .login-pass-toggle:hover { background: #f0f3f1; color: var(--lr-ink); }
+#login-page #login-form .login-pass-toggle:focus-visible { outline: 2px solid var(--lr-accent); outline-offset: 1px; }
+
+#login-page #login-caps-warning { margin: -8px 0 12px; font-size: .78rem; color: #8a5a12; }
+
+/* Remember me */
+/* The 44px tap target stays; the row only gives back the extra gap above it. */
+#login-page #login-form .lfp-row { margin: -8px 0 16px; }
+#login-page #login-form .lfp-remember { font-size: .82rem; color: var(--lr-text); }
+#login-page #login-form #login-remember-box { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid #c2cbc6 !important; }
+#login-page #login-form #login-saved-badge { color: var(--lr-muted); }
+
+/* Primary action */
+#login-page #login-form .lfp-btn-login {
+  height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--lr-accent);
+  color: #fff;
+  font-size: .93rem;
+  font-weight: 600;
+  box-shadow: 0 1px 1px rgba(20, 60, 38, .18), 0 8px 18px -8px rgba(45, 122, 79, .55);
+  transition: background .15s, box-shadow .15s, transform .15s;
+}
+#login-page #login-form .lfp-btn-login:hover:not(:disabled) { background: var(--lr-accent-hover); box-shadow: 0 1px 1px rgba(20, 60, 38, .2), 0 12px 24px -10px rgba(45, 122, 79, .6); }
+#login-page #login-form .lfp-btn-login:active:not(:disabled) { transform: translateY(1px); }
+#login-page #login-form .lfp-btn-login:focus-visible { outline: 3px solid var(--lr-accent-ring); outline-offset: 3px; }
+
+#login-page #login-form .lfp-forgot { margin-top: 12px; color: var(--lr-muted); font-size: .82rem; }
+#login-page #login-form .lfp-forgot:hover { color: var(--lr-accent); }
+
+/* Error state: one calm line above the fields */
+#login-page #login-form #login-error {
+  margin: 0 0 18px;
+  padding: 11px 14px;
+  border: 1px solid #f1d2cd;
+  border-inline-start: 3px solid var(--lr-danger);
+  border-radius: 10px;
+  background: #fdf3f1;
+  color: #8e2d22;
+  font-size: .82rem;
+  line-height: 1.6;
+}
+#login-page #login-form .lfp-unlock { color: var(--lr-accent); }
+
+/* Saved accounts (login-accounts.js): the empty header goes away with the logo. */
+#login-page #login-form[data-lac="list"] .lfp-header,
+#login-page #login-form[data-lac="pick"] .lfp-header { display: none; }
+#login-page #login-form[data-lac] { padding-top: 44px; }
+#login-page .lac-other { background: #f0f3f1; color: var(--lr-ink); }
+#login-page .lac-other:hover { background: #e6ebe8; }
+#login-page .lac-acc { border-color: var(--lr-line); border-radius: 14px; }
+#login-page .lac-acc:hover { background: #f8faf9; border-color: #cdd6d1; }
+#login-page .lac-gear { color: var(--lr-muted); }
+#login-page .lac-gear:hover { background: #f0f3f1; }
+#login-page .lac-av.is-lg { box-shadow: 0 0 0 5px #fff, 0 0 0 6px var(--lr-line), 0 18px 40px -16px rgba(16, 30, 23, .3); }
+
+/* ── The quote: flat bold text, bottom-left corner of the page (owner) ──── */
+#login-page .lfp-quote {
+  position: fixed;
+  left: max(40px, env(safe-area-inset-left, 0px));
+  bottom: 40px;
+  z-index: 1;
+  margin: 0;
+  text-align: left;
+  font-family: 'Outfit', Inter, system-ui, sans-serif;   /* Outfit ExtraBold, these letters only (index.html) */
+  font-weight: 800;
+  font-size: 2.5rem;
+  line-height: 1.04;
+  letter-spacing: -.03em;
+  color: var(--lr-ink);
+  pointer-events: none;
+  translate: calc(var(--mx) * 8px) calc(var(--my) * 5px);
+}
+#login-page .lfp-quote blockquote { margin: 0; display: flex; flex-direction: column; align-items: flex-start; }
+/* Flip (login-backdrop.js): a line turns away on its horizontal axis, its words change, it turns back in. */
+#login-page .lfp-quote blockquote { perspective: 700px; }
+#login-page .lfp-quote .lq-line { transform-origin: 50% 60%; transition: transform .32s cubic-bezier(.4, 0, .2, 1), opacity .32s ease; }
+#login-page .lfp-quote .lq-line.is-out { transform: rotateX(88deg); opacity: 0; }
+#login-page .lfp-quote .lq-line.is-in { transform: rotateX(-88deg); opacity: 0; transition: none; }
+#login-page .lfp-quote.is-cycled .lq-line > span { animation: none; }
+/* Arabic version: an Arabic face (Outfit has no Arabic letters), no negative tracking, lines stay at the left edge. */
+#login-page .lfp-quote.is-ar { font-family: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif; font-weight: 700; letter-spacing: 0; line-height: 1.25; }
+#login-page .lfp-quote.is-ar .lq-line { column-gap: .28em; }
+/* In right-to-left the lines' start is the right; keep them against the corner's left edge like the English. */
+#login-page .lfp-quote.is-ar blockquote { align-items: flex-end; }
+@media (max-width: 900px) { #login-page .lfp-quote.is-ar blockquote { align-items: center; } }
+#login-page .lfp-quote .lq-line { display: flex; column-gap: .24em; white-space: nowrap; }
+/* The brand green carries the second line. */
+#login-page .lfp-quote .lq-line:last-child { color: var(--lr-accent); }
+#login-page .lfp-quote .lq-line > span { display: inline-block; animation: lfp-word-in .7s cubic-bezier(.2, .7, .2, 1) both; }
+/* On load only: the words rise in one after another. */
+#login-page .lfp-quote .lq-line:first-child > span:nth-child(2) { animation-delay: .08s; }
+#login-page .lfp-quote .lq-line:last-child > span:nth-child(1) { animation-delay: .16s; }
+#login-page .lfp-quote .lq-line:last-child > span:nth-child(2) { animation-delay: .24s; }
+@keyframes lfp-word-in { from { opacity: 0; transform: translateY(10px); } }
+/* Small screens: under the card, in the flow, so it never covers the form. */
+@media (max-width: 900px) {
+  /* Phones / small tablets: neither the social links nor the slogan (owner). */
+  #login-page ul.lfp-social, #login-page figure.lfp-quote { display: none; }
+  #login-page .lfp-quote { position: static; translate: none; margin: 26px 0 0; font-size: 1.7rem; align-self: center; text-align: center; }
+  #login-page .lfp-quote blockquote { align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #login-page .lfp-quote { translate: none; }
+  #login-page .lfp-quote .lq-line > span { animation: none; }
+  /* A plain fade instead of the turn. */
+  #login-page .lfp-quote .lq-line.is-out, #login-page .lfp-quote .lq-line.is-in { transform: none; }
+}
+
+/* Official accounts: bottom-right corner, level with the quote's last line (owner). */
+#login-page .lfp-social {
+  position: fixed;
+  right: max(40px, env(safe-area-inset-right, 0px));
+  bottom: 44px;
+  z-index: 1;
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#login-page .lfp-social a {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(255, 255, 255, .85);
+  background: rgba(255, 255, 255, .5);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  border-radius: 50%;
+  color: var(--lr-muted);
+  transition: color .18s, background-color .18s, border-color .18s, transform .18s, box-shadow .18s;
+}
+#login-page .lfp-social a svg { width: 15px; height: 15px; display: block; }
+#login-page .lfp-social a:hover {
+  color: var(--lr-accent);
+  background: #fff;
+  border-color: var(--lr-line);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px -8px rgba(16, 30, 23, .3);
+}
+#login-page .lfp-social a:focus-visible { outline: 2px solid var(--lr-accent); outline-offset: 2px; color: var(--lr-accent); }
+#login-page .lfp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+#login-page .login-mark {
+  position: relative;
+  z-index: 1;
+  margin: auto 0 0;
+  padding-top: 28px;
+  color: var(--lr-faint);
+  font-size: .68rem;
+  letter-spacing: .22em;
+}
+
+/* ── Tablet / phone ─────────────────────────────────────────────────────── */
+@media (max-width: 520px) {
+  #login-page { padding: 68px 14px 20px; }
+  #login-page #login-form { padding: 30px 20px 22px; border-radius: 18px; }
+  #login-page #login-form-panel .lfp-title { font-size: 1.32rem; }
+  #login-page .lfp-lang { top: 14px; right: max(14px, env(safe-area-inset-right, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #login-page .lfp-social a, #login-page #login-form .lfp-btn-login { transition: none; }
+  #login-page .lfp-social a:hover { transform: none; }
+}
+
+/* ── Error line: eases open instead of pushing the card in one jump ────────── */
+#login-page #login-form #login-error { max-height: 220px; overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  /* Runs each time the line goes from display:none to shown. */
+  #login-page #login-form #login-error { animation: lr-err-in .42s cubic-bezier(.22, .8, .24, 1); }
+  @keyframes lr-err-in {
+    from { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; transform: translateY(-4px); }
+  }
+}
+
+/* ── Verification, «نسيت كلمة المرور», backup codes… before sign-in (auth-security.js) ──
+   They open over the sign-in page's own background: the overlay is transparent, the sign-in card fades away beneath
+   (`is-behind`), and their card is the same frosted glass. JS adds `on-login` only while the sign-in page is shown. */
+.sv-ov.is-page.on-login { background: transparent; }
+/* Clicks pass through the transparent overlay (only its card takes them), so the language switch and the social links
+   underneath keep working while a verification / reset page is open. */
+.sv-ov.is-page.on-login { pointer-events: none; }
+.sv-ov.is-page.on-login .sv-stack { pointer-events: auto; }
+#login-page.is-behind #login-form-panel { opacity: 0; visibility: hidden; transform: scale(.985); transition: opacity .22s ease, transform .22s ease, visibility 0s linear .22s; }
+@media (max-width: 900px) { #login-page.is-behind .lfp-quote { visibility: hidden; } }
+.sv-ov.is-page.on-login .sv-card {
+  background: rgba(255, 255, 255, .62);
+  border: 1px solid rgba(255, 255, 255, .85);
+  border-radius: 26px;
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 1px 2px rgba(16, 30, 23, .05), 0 34px 80px -30px rgba(16, 30, 23, .32);
+  color: #141a17;
+  animation: sv-glass-in .42s cubic-bezier(.22, .8, .24, 1);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sv-ov.is-page.on-login .sv-card { background: rgba(255, 255, 255, .94); }
+}
+@keyframes sv-glass-in { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: none; } }
+/* The logo left the cards for the background, here too. */
+.sv-ov.is-page.on-login .sv-brand { display: none; }
+.sv-ov.is-page.on-login .sv-title { color: #141a17; letter-spacing: -.015em; }
+.sv-ov.is-page.on-login .sv-sub, .sv-ov.is-page.on-login .sv-muted, .sv-ov.is-page.on-login .sv-hint { color: #5b6660; }
+.sv-ov.is-page.on-login .sv-otp-box,
+.sv-ov.is-page.on-login .sv-input {
+  background: rgba(255, 255, 255, .7);
+  border: 1px solid rgba(20, 44, 32, .14);
+  border-radius: 12px;
+  transition: border-color .15s, box-shadow .15s, background-color .15s, transform .15s;
+}
+.sv-ov.is-page.on-login .sv-otp-box:focus,
+.sv-ov.is-page.on-login .sv-input:focus { border-color: #2d7a4f; background: #fff; box-shadow: 0 0 0 4px rgba(45, 122, 79, .16); outline: none; }
+.sv-ov.is-page.on-login .sv-otp-box.is-filled { border-color: rgba(45, 122, 79, .45); background: #fff; }
+.sv-ov.is-page.on-login .sv-btn.is-primary {
+  border-radius: 12px;
+  background: #2d7a4f;
+  border-color: #2d7a4f;
+  box-shadow: 0 1px 1px rgba(20, 60, 38, .18), 0 8px 18px -8px rgba(45, 122, 79, .55);
+  transition: background .15s, box-shadow .15s, transform .15s;
+}
+.sv-ov.is-page.on-login .sv-btn.is-primary:hover:not(:disabled) { background: #256842; }
+.sv-ov.is-page.on-login .sv-btn.is-primary:active:not(:disabled) { transform: translateY(1px); }
+.sv-ov.is-page.on-login .sv-alt-row { border-radius: 12px; background: rgba(255, 255, 255, .6); }
+.sv-ov.is-page.on-login .sv-secure { color: #5b6660; }
+.sv-ov.is-page.on-login .sv-err:not([hidden]) { animation: lr-err-in .42s cubic-bezier(.22, .8, .24, 1); max-height: 220px; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  #login-page #login-form-panel, #login-page.is-behind #login-form-panel { transition: none; transform: none; }
+  .sv-ov.is-page.on-login .sv-card, .sv-ov.is-page.on-login .sv-err:not([hidden]) { animation: none; }
+}
+
+
+/* ═══ Night mood (owner): the whole page dark, the sign-in window bright and glowing ═══════════════════════
+   Everything OUTSIDE the card switches to the night palette here; the card itself (and the verification / reset
+   cards) keeps its light palette and gains a soft white-green glow, so it reads as the one lit object on the page. */
+#login-page {
+  background: radial-gradient(ellipse 80% 70% at 50% 42%, #13281c 0%, #0b1711 55%, #060d09 100%) !important;
+  color-scheme: dark;
+}
+/* Dots: faint light points on the dark page */
+#login-backdrop::before { background-image: radial-gradient(circle, rgba(214, 245, 226, .11) 1.05px, transparent 1.45px); }
+/* Washes become deep glows; the centre one lights the area behind the card */
+#login-backdrop .lbd-a { background: radial-gradient(closest-side, rgba(52, 160, 102, .22), rgba(52, 160, 102, .07) 55%, transparent); }
+#login-backdrop .lbd-b { background: radial-gradient(closest-side, rgba(70, 130, 160, .18), rgba(70, 130, 160, .06) 55%, transparent); }
+#login-backdrop .lbd-c { background: radial-gradient(closest-side, rgba(140, 230, 180, .16), transparent); }
+/* Icons: very dark (owner) — near-black green tiles, a faint lit edge, a calm green glyph; they sink into the night. */
+#login-backdrop .lbd-tile {
+  color: #5fae84;
+  background: linear-gradient(150deg, #1d3a2a 0%, #12261b 50%, #0b1811 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 0 1px rgba(120, 200, 155, .08), inset 0 -2px 3px rgba(0, 0, 0, .4),
+    1px 1px 0 #0c1912, 2px 2px 0 #0b1711, 3px 3px 0 #0a1510, 4px 4px 0 #09130e, 5px 5px 0 #08110d, 6px 6px 0 #070f0b,
+    10px 22px 34px -10px rgba(0, 0, 0, .75);
+}
+#login-backdrop .lbd-tile svg { filter: none; }
+/* The S mark: the same dark tile, its S in the calm green (the image's tile is darkened, its cut-out S shows the ground). */
+#login-backdrop .lbd-tile.is-logo { background: #5fae84; }
+#login-backdrop .lbd-tile.is-logo img { filter: brightness(.32) saturate(.7); }
+/* Counters: dark glass, light figures */
+#login-backdrop .lbd-chip {
+  background: rgba(18, 34, 26, .55);
+  border-color: rgba(255, 255, 255, .09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 18px 40px -18px rgba(0, 0, 0, .7);
+  color: #edf5f0;
+}
+#login-backdrop .lbd-chip-h, #login-backdrop .lbd-chip-sub { color: #9fb7a9; }
+#login-backdrop .lbd-chip-h svg, #login-backdrop .lbd-up { color: #6fe0a2; }
+#login-backdrop .lbd-steps i { background: rgba(255, 255, 255, .12); }
+#login-backdrop .lbd-steps i.is-on, #login-backdrop .lbd-live { background: #4fc685; }
+@keyframes lbd-tick { 0% { color: #6fe0a2; transform: translateY(3px); } 100% { color: #edf5f0; transform: none; } }
+/* Language switch: dark glass */
+#login-page .lfp-lang { background: rgba(18, 34, 26, .6); border-color: rgba(255, 255, 255, .1); box-shadow: 0 8px 20px -12px rgba(0, 0, 0, .6); }
+#login-page .lfp-lang button { color: #a7bcaf; }
+#login-page .lfp-lang button:hover { color: #fff; }
+#login-page .lfp-lang button[aria-pressed="true"] { background: rgba(255, 255, 255, .94); color: #141a17; }
+/* Quote: near-white + a brighter green that reads on the dark */
+#login-page .lfp-quote { color: #f0f6f2; }
+#login-page .lfp-quote .lq-line:last-child { color: #5fd394; }
+/* Social links + the mark */
+#login-page .lfp-social a { color: #b4c8bb; background: rgba(255, 255, 255, .05); border-color: rgba(255, 255, 255, .1); }
+#login-page .lfp-social a:hover, #login-page .lfp-social a:focus-visible { color: #fff; background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .2); box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .6); }
+#login-page .login-mark { color: rgba(214, 236, 223, .38); }
+
+/* ── The lit window ─────────────────────────────────────────────────────────── */
+#login-page #login-form,
+.sv-ov.is-page.on-login .sv-card {
+  /* Near-opaque: at .62 the dark page showed through and the window read grey, not lit. */
+  background: rgba(255, 255, 255, .985);
+  border-color: rgba(255, 255, 255, .95);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 1px rgba(255, 255, 255, .35),
+    0 0 42px rgba(170, 240, 200, .28),
+    0 0 120px rgba(120, 220, 165, .2),
+    0 40px 90px -30px rgba(0, 0, 0, .7);
+}
+/* A soft light behind the window that breathes slowly. */
+#login-page #login-form-panel::before {
+  content: '';
+  position: absolute;
+  inset: -70px -90px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(190, 250, 215, .22), rgba(120, 220, 165, .08) 60%, transparent);
+  pointer-events: none;
+  animation: lr-breathe 7s ease-in-out infinite alternate;
+}
+@keyframes lr-breathe { from { opacity: .7; transform: scale(.97); } to { opacity: 1; transform: scale(1.03); } }
+.sv-ov.is-page.on-login .sv-secure { color: rgba(220, 240, 228, .62); }
+@media (prefers-reduced-motion: reduce) { #login-page #login-form-panel::before { animation: none; } }

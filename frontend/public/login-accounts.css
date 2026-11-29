@@ -1,0 +1,146 @@
+/* Saved accounts on the sign-in page (login-accounts.js). The card itself is styled by
+   startup-experience.css; two-id selectors so these win over its rules. */
+
+/* ── Which parts of the card each view shows ─────────────────────────────── */
+#login-page #login-form { position: relative; }
+#login-page #login-form[data-lac="list"] .lfp-title,
+#login-page #login-form[data-lac="list"] .lfp-sub,
+#login-page #login-form[data-lac="list"] .lfp-field,
+#login-page #login-form[data-lac="list"] #login-caps-warning,
+#login-page #login-form[data-lac="list"] .lfp-row,
+#login-page #login-form[data-lac="list"] .lfp-btn-login,
+#login-page #login-form[data-lac="list"] .lfp-forgot,
+#login-page #login-form[data-lac="pick"] .lfp-title,
+#login-page #login-form[data-lac="pick"] .lfp-sub,
+#login-page #login-form[data-lac="pick"] .lfp-field:has(#login-user) { display: none !important; }
+#login-page #login-form[data-lac] .lfp-header { margin-bottom: 18px; padding-bottom: 0; border-bottom: 0; }
+#login-page #login-form[data-lac] .lfp-logo-wrap { margin-bottom: 0; }
+/* The password field's label is the hint above it in the picked view. */
+#login-page #login-form[data-lac="pick"] label[for="login-pass"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ── Avatar ──────────────────────────────────────────────────────────────── */
+.lac-av {
+  position: relative; display: inline-grid; place-items: center; flex: none;
+  border-radius: 50%; overflow: hidden;
+  background: hsl(var(--lac-h, 150) 32% 88%); color: hsl(var(--lac-h, 150) 38% 26%);
+  font-weight: 650; font-family: Inter, 'IBM Plex Sans Arabic', system-ui, sans-serif;
+}
+.lac-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* A loaded photo hides the initials (a transparent PNG would show them through). */
+.lac-av.has-img { background: #fff; }
+.lac-av.has-src .lac-av-ini, .lac-av.has-img .lac-av-ini { visibility: hidden; }
+.lac-av img { opacity: 0; transition: opacity .2s ease; }
+.lac-av.has-img img { opacity: 1; }
+.lac-av.is-lg { width: 128px; height: 128px; font-size: 2.4rem; box-shadow: 0 0 0 4px #fff, 0 0 0 5px #dfe7e2; }
+.lac-av.is-md { width: 76px; height: 76px; font-size: 1.5rem; }
+.lac-av.is-sm { width: 44px; height: 44px; font-size: .95rem; }
+
+/* ── Shared text ─────────────────────────────────────────────────────────── */
+.lac-name { font-size: 1.15rem; font-weight: 650; color: #0f2418; line-height: 1.3; overflow-wrap: anywhere; }
+.lac-user { font-size: .8rem; color: #6b7f72; font-family: Inter, system-ui, sans-serif; unicode-bidi: isolate; }
+.lac-hint { margin: 10px 0 0; font-size: .8rem; color: #5b6f63; line-height: 1.55; }
+
+/* ── One saved account: the big photo, name, «متابعة» ───────────────────── */
+.lac-hero { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; margin: 6px 0 22px; }
+.lac-hero .lac-av { margin-bottom: 14px; }
+.lac-hero .lac-name { font-size: 1.3rem; }
+.lac-continue {
+  display: block; width: 100%; height: 46px; border: 0; border-radius: 8px; cursor: pointer;
+  background: #2d7a4f; color: #fff; font: inherit; font-size: .95rem; font-weight: 600;
+  transition: background .15s;
+}
+.lac-continue:hover { background: #24663f; }
+.lac-continue:active { background: #1f5a37; }
+.lac-continue:focus-visible, .lac-acc:focus-visible, .lac-other:focus-visible, .lac-link:focus-visible,
+.lac-gear:focus-visible, .lac-remove:focus-visible, .lac-dlg-x:focus-visible { outline: 2px solid #2d7a4f; outline-offset: 2px; }
+
+/* ── Several saved accounts: one row each ───────────────────────────────── */
+.lac-title { margin: 0 0 12px; font-size: 1.05rem; font-weight: 650; color: #0f2418; text-align: center; }
+.lac-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lac-acc {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; min-height: 64px;
+  background: #fff; border: 1px solid #e1e8e3; border-radius: 10px; cursor: pointer;
+  font: inherit; text-align: start; color: inherit; transition: border-color .15s, background .15s;
+}
+.lac-acc:hover { border-color: #b9c6bd; background: #f7faf8; }
+/* Items shrink to their text so a Latin name still sits at the row's start in Arabic. */
+.lac-txt { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; flex: 1; }
+.lac-txt > * { max-width: 100%; }
+.lac-txt .lac-name { font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lac-txt .lac-user { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lac-chev { flex: none; color: #8a9a90; }
+[dir="rtl"] .lac-chev { transform: scaleX(-1); }
+
+/* ── Picked account: smaller photo, then the password ───────────────────── */
+.lac-picked { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; margin: 4px 0 18px; }
+.lac-picked .lac-av { margin-bottom: 10px; }
+
+/* ── Gear (top corner of the card) ──────────────────────────────────────── */
+.lac-gear {
+  position: absolute; top: 14px; inset-inline-end: 14px; width: 36px; height: 36px;
+  display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent;
+  color: #4b5f53; cursor: pointer; transition: background .15s, color .15s;
+}
+.lac-gear:hover { background: #eef3f0; color: #0f2418; }
+/* Only with the saved accounts on screen (it is a fixed child of the card, not part of the view). */
+#login-form:not([data-lac="list"]) > .lac-gear { display: none; }
+
+/* ── Under the card's last control ──────────────────────────────────────── */
+.lac-foot:empty { display: none; }
+.lac-foot { margin-top: 12px; text-align: center; font-size: .82rem; color: #5b6f63; }
+.lac-other {
+  display: block; width: 100%; height: 44px; border: 0; border-radius: 8px; cursor: pointer;
+  background: #eef2ef; color: #1f3327; font: inherit; font-size: .9rem; font-weight: 550;
+}
+.lac-other:hover { background: #e2e9e4; }
+.lac-link { border: 0; background: none; padding: 4px 2px; color: #2d7a4f; font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.lac-link:hover { color: #1f5a37; }
+#login-page #login-form[data-lac="list"] .lac-foot { margin-top: 10px; }
+
+/* ── «إزالة الحسابات من هذا المتصفح» window ─────────────────────────────── */
+/* ⚠ app-core's *{margin:0} cancels a native <dialog>'s centring. */
+.lac-dlg {
+  /* ⚠ Pinned from the TOP, not centred: centred, it moved down each time a removed row made it shorter (owner).
+     Horizontal centring stays (left/right 0 + auto side margins). */
+  position: fixed; inset: clamp(24px, 16vh, 160px) 0 auto 0; margin: 0 auto; height: fit-content;
+  max-height: calc(100% - clamp(24px, 16vh, 160px) - 24px); overflow-y: auto;
+  width: min(520px, calc(100% - 28px)); max-width: none; padding: 0; border: 0;
+  border-radius: 22px; background: #fff; color: #0f2418;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .35);
+  font-family: 'IBM Plex Sans Arabic', Inter, system-ui, sans-serif;
+}
+.lac-dlg[lang="en"] { font-family: Inter, 'IBM Plex Sans Arabic', system-ui, sans-serif; }
+.lac-dlg::backdrop { background: rgba(5, 14, 9, .55); }
+.lac-dlg-card { padding: 22px 24px 24px; }
+.lac-dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.lac-dlg-head h2 { margin: 0; font-size: 1.25rem; font-weight: 650; line-height: 1.35; }
+.lac-dlg-x { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #1f3327; cursor: pointer; }
+.lac-dlg-x:hover { background: #eef2ef; }
+.lac-dlg-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.lac-dlg-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #e1e8e3; border-radius: 14px; }
+.lac-remove {
+  flex: none; height: 36px; padding: 0 16px; border: 0; border-radius: 999px; cursor: pointer;
+  background: #eef2ef; color: #1f3327; font: inherit; font-size: .85rem; font-weight: 600;
+}
+.lac-remove:hover { background: #fbe9e9; color: #b42318; }
+.lac-dlg-empty { margin: 0; padding: 14px; text-align: center; color: #5b6f63; font-size: .88rem; }
+.lac-dlg-note { margin: 14px 0 0; font-size: .78rem; color: #5b6f63; line-height: 1.6; }
+
+@media (max-width: 480px) {
+  .lac-av.is-lg { width: 108px; height: 108px; font-size: 2rem; }
+  .lac-dlg-card { padding: 18px 16px 18px; }
+  .lac-dlg-head h2 { font-size: 1.08rem; }
+}
+/* Motion (login-accounts.js + SouliaAuth.smoothSwap): the card eases between views; here the rows of a list step
+   in one after another and the removal window rises in over a fading backdrop. */
+@media (prefers-reduced-motion: no-preference) {
+  .lac-list .lac-row { animation: lac-in .34s cubic-bezier(.22, .8, .24, 1) both; }
+  .lac-list .lac-row:nth-child(2) { animation-delay: .05s; }
+  .lac-list .lac-row:nth-child(3) { animation-delay: .1s; }
+  .lac-list .lac-row:nth-child(n+4) { animation-delay: .15s; }
+  @keyframes lac-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .lac-dlg[open] { animation: lac-dlg-in .28s cubic-bezier(.22, .8, .24, 1); }
+  .lac-dlg[open]::backdrop { animation: lac-fade .28s ease-out; }
+  @keyframes lac-dlg-in { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+  @keyframes lac-fade { from { opacity: 0; } }
+}

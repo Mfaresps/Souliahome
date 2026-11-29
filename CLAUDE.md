@@ -277,6 +277,106 @@ in index.html / login-space.css / auth-security.css). `#mobile-quote-bar` was re
   ⚠ The password VALUE uses the Latin face (Inter) in both languages — the Arabic font draws the mask dots
   large and heavy; Arabic placeholders keep the Arabic font via `::placeholder`.
 
+## Login Page — Saved Accounts «متابعة» (Nov 29, 2026)
+
+`frontend/public/login-accounts.js/.css` (`window.SouliaLoginAccounts`). Owner's concept (like «Continue as»):
+- **On opening**: a valid session → straight into the app (unchanged); no session + saved accounts on this device →
+  the saved-accounts view; none → the ordinary form. One account = big photo + name + «متابعة» + «استخدام حساب
+  آخر»; several = a row each («اختر حسابًا للمتابعة»).
+- ⚠ **«متابعة» never signs in** (owner's rule): it fills the username (field hidden, still in the DOM) and asks for the
+  PASSWORD; then the normal `doLogin()` — challenge, trusted-device token, source lock, unlock link all unchanged.
+- Storage `localStorage soulia_login_accounts` [{username, id, name, avatar, at}], max 6, newest first. Written by
+  `souliaFinishLogin` only after a successful sign-in WITH «تذكّرني»; without it the account is removed. `checkAuth`
+  refreshes name/photo of an account already saved (never adds). Never a password or token. A legacy `rem_user`
+  appears as an account. Photo: http(s) or same-origin path only (else initials); names are escaped.
+- Gear → «إزالة الحسابات من هذا المتصفح» (native `<dialog>`, owner's reference design): one row each + «إزالة»;
+  removal also forgets this device's trusted-device token for that account (`soulia_dt:<user>`) — the next sign-in
+  here is verified again. Last one removed → ordinary form.
+- Views = `data-lac` on `#login-form` (`list` | `pick` | none). ⚠ The script tag sits RIGHT AFTER the `#login-page`
+  markup, not at the end of the body: there the boot script showed the ordinary form first and it switched to
+  «متابعة» a moment later on every refresh. With no stored token it draws the view at load; `loadRememberedLogin` /
+  `doLogout` call `show()`, `applyLoginLang` calls `relabel()`. Test checks the view at the page's FIRST frame.
+- ⚠ **Draw once (owner: the photo flickered and reloaded twice)**: the page asked for a draw 3 times while opening
+  (script load, boot `show()`, the language) and each replaced the photo after the page was visible. `paint()` now
+  skips when `[view, picked, lang, list]` is unchanged, `show()` returns when the list is already shown, the
+  placeholder URL is the file's own copy (`placeholderAvatarUrl` is not defined yet at the first draw), and a photo
+  still loading shows only the coloured circle (`has-src`; initials only after an error), fading in on load.
+  Measured: 1 draw before the page shows, 1 photo load. Tests: no redraw after the page appears, same <img> element.
+- Tests: `test/browser/login-saved-accounts.cjs` (81 — also gear and switch stay put; also the view transition, the verification and reset pages over the background; open with/without saved accounts, no request until a password,
+  empty/wrong password, admin gets a challenge not a token, trusted token sent, lock + unlock link, remember on/off,
+  XSS name, `javascript:` photo, removal window, ar/en, 390). Security specs re-run: login-guard,
+  sign-in-verification, user-sessions, users-credentials, account-email(-gate), api-key, auth-permissions — 81/81.
+
+## Login Page — Bright Redesign (Nov 29, 2026)
+
+Owner's brief: bright white, cool neutrals (owner, same day: «no warm color» — greys lean slightly to the brand green), Soulia green as the only accent; logo out of the card into the
+background; the quote «Little details change everything»; a background that follows the mouse; official social
+icons. **Presentation only** — no id, field, handler, request or security rule changed.
+- `login-redesign.css` (loaded LAST, after login-space / startup-experience / login-accounts; `#login-page` + a second
+  id so it wins) and `login-backdrop.js`. ⚠ This supersedes the dark green field of «Login Page — One Centred Card»;
+  the older rules are still in those files, overridden, not deleted.
+- **Glass + 3D icons (owner, same day)**: the card is frosted glass (`backdrop-filter: blur(28px) saturate(170%)`, white
+  .62, bright hairline; solid white fallback via `@supports not`). The background = 3 colour washes + seven one-colour
+  (Soulia green) 3D tiles built by login-backdrop.js (box · tag · barcode · chart · bag · receipt · the S mark; tilted,
+  extruded with stacked box-shadows, slow float) + three glass counters: orders today, units in stock, a shipment
+  being tracked (4 steps). ⚠ Every figure is RANDOM — nothing is read before sign-in (it would leak data); the whole
+  backdrop is aria-hidden. ⚠ No courier marks (owner: «لا تستخدم شعار بوسطة») — no truck / pin icons. Counters hidden
+  below 1180px; phones keep two small icons. The S mark's S is a cut-out: its tile has a light ground + `scale(1.18)`.
+- index.html: `#login-backdrop` (the 3 wash shapes; icons + counters are added by the script) as the first child of
+  `#login-page`; `.lfp-quote` + `.lfp-social` after the form; the
+  quote's face = Google Fonts Outfit ExtraBold loaded with `text=` (only its letters, a few KB, non-blocking).
+- **The quote (owner, final)**: FLAT bold text — no 3D edge, no tilt (a 3D version was rejected) — fixed in the page's
+  bottom-LEFT corner, two lines «Little details» (ink) / «change everything» (brand green); the words rise in once on
+  load, then only a slight cursor shift. NOT shown ≤ 900px (owner). Markup sits before
+  `.login-mark` (outside the card panel). The cursor vars `--mx/--my` live on `#login-page` (not the backdrop) so it
+  follows too.
+- **No flicker on open (owner)**: ⚠ auth-security.js, login-accounts.js and login-backdrop.js load RIGHT AFTER the
+  `#login-page` markup (not at the end of the body) and auth-security applies the login language at once when
+  `#login-form-panel` exists. Measured before: the page showed English, left to right, with no icons for ~1.2 s, then
+  switched. The quote's Outfit loads with `display=block` (no visible swap). Test checks the FIRST frame.
+- **The quote flips (owner)**: every 5.2 s each line turns on its X axis (140 ms apart) between English and MSA Arabic
+  «التفاصيل الصغيرة / تصنع الفرق كله» (Cairo 700 — Outfit has no Arabic); `aria-label` stays the English line.
+  No flip under «reduce motion» or while the page is hidden.
+- **Dot-grid paper (owner)**: `#login-backdrop::before`, faint 1px dots every 22px, a hair of cursor depth.
+- **Smooth actions (owner: «أي أمر بأنميشن ناعم»)**: `SouliaAuth.smoothSwap(el, change, {rise|fade, skip})`
+  (auth-security.js) measures a card, applies the change, eases its height from old to new (WAAPI, 360 ms, box-sizing
+  pinned in the frames) and, with `rise`, steps the visible children in. Used by: saved-accounts view changes
+  (`setView` — «متابعة», «استخدام حساب آخر», «الحسابات المحفوظة (N)», «اختيار حساب آخر»), the language switch (`fade`),
+  and the verification card's redraws (`rise` only when method / alternatives / setup / done change — a countdown
+  redraw only eases height). The error line eases open (CSS animation on display:none → block, max-height). The
+  removal window rises in and fades out before closing; a removed row folds away. Nothing moves under «reduce motion».
+  ⚠ `closeManage()` closes once: a request while it fades is ignored (the first version re-entered itself forever).
+  ⚠ The removal window is pinned from the TOP (`inset: clamp(24px,16vh,160px) 0 auto 0`), not centred: centred, it
+  moved down 40px each time a removed row made it shorter (owner). Test checks its top stays put.
+- **Verification / «نسيت كلمة المرور» / backup codes before sign-in (owner)**: `openOverlay` adds `on-login` to the
+  overlay and `is-behind` to `#login-page` while the sign-in page is shown; the overlay is transparent over the same
+  background, the sign-in card fades away beneath, their card is the same glass, no logo. `closeOverlay` brings it back.
+- **Night mood (owner, latest — supersedes the light page above)**: the whole sign-in page is dark (radial #13281c →
+  #060d09), faint light dots, deep green glows; counters and the language switch are dark glass with light text; the
+  quote is near-white + #5fd394; social links light on dark. The 3D icons are VERY dark (owner): near-black green tiles,
+  a faint lit edge, a #5fae84 glyph; the S mark's image is darkened (`brightness(.32)`) over a green ground. The sign-in
+  window — and the verification / reset cards — stay bright: near-opaque white (.985; at .62 the dark showed through
+  and it read grey) with a white-green glow and a slow breathing light behind it (`#login-form-panel::before`, off
+  under «reduce motion»). Block at the end of login-redesign.css («Night mood»).
+- The title stays plain text «Welcome back / to SOULIA» (a word-tags version was tried and reverted by the owner).
+- **Language switch, fixed (owner: it jumped and vanished)**: a child of `#login-page` (not the card panel, which fades
+  and scales under a verification page and dragged the fixed switch with it), top-RIGHT in both languages with one
+  button order (`direction: ltr`). ⚠ physical `right/left` only in that rule — `inset-inline-*` written after them
+  cancelled the position and dropped the switch into the middle. The verification overlay lets clicks through
+  (`pointer-events: none`, card `auto`) so the switch works there and redraws that page in the chosen language.
+- **The gear (owner: it moved)**: a direct child of `#login-form`, outside `#lac-root` — that box rises (transform) during
+  a view change and became the absolute gear's positioning box, so it jumped ~60px for the animation's length.
+- **Social links (owner, final)**: small glass circles (32px, 15px icons) in the bottom-RIGHT corner, level with the
+  quote; NOT shown ≤ 900px (owner). Markup also before `.login-mark`. Phones keep one small icon (top corner) so nothing touches them.
+- Motion: CSS vars `--mx/--my` (−1…1) drive the individual `translate` property (the slow drift uses `transform`, so
+  they compose). One passive `pointermove` (mouse only) → rAF that STOPS once settled. Off on ≤760px, touch/coarse,
+  `prefers-reduced-motion`, hidden tab, and while the app is open. No `filter: blur()` (radial gradients instead).
+- Social links (from the store footer): instagram.com/souliahome · facebook.com/souliahome · tiktok.com/@souliahome ·
+  wa.me/201515164279 · soulia.store — `target=_blank rel="noopener noreferrer"`, each with a visually hidden name.
+- Tests: `test/browser/login-redesign.cjs` (62 — also flat quote bottom-left, social links bottom-right, nothing overlapping either, first frame, quote flip, dots, error entrance, plain title, fixed language switch; also 7 icons, no Bosta mark, glass card, nothing behind the card, counters filled, English labels; logo out of the card, contrast ≥ 4.5 / 3, the five links, same login
+  request, eye toggle, parallax follows then stops, frame p95 < 25ms, tablet/phone, reduce-motion). Screenshots in
+  `artifacts/login-redesign/`. `login-saved-accounts.cjs` 64/64 and `account-email.cjs` 37/37 still pass.
+
 ## Sign-in Sessions — «الجلسات والأجهزة» (Nov 27, 2026)
 
 Every successful sign-in is a row in raw collection `usersessions` (`auth/user-sessions.service.ts`, rules in
@@ -6734,6 +6834,8 @@ idea as «تجهيز بدون مسح» in the prep workspace.
 
 | Date | Change | Impact |
 |------|--------|--------|
+| Nov 29, 2026 | Sign-in page redesigned: bright white, logo as a faint background mark, mouse-following background, the quote «Little details change everything», official social icons; login logic unchanged | See "Login Page — Bright Redesign" above |
+| Nov 29, 2026 | Sign-in page shows the accounts saved on this device (photo + name, «متابعة» → password only), with a «إزالة الحسابات من هذا المتصفح» window; no saved account → the ordinary form | See "Login Page — Saved Accounts «متابعة»" above |
 | Nov 27, 2026 | Shopify edit window: «شحن مجاني» switch (customer pays no shipping; confirmed as shipping 0 with the original kept on the invoice record), and an extra discount larger than what Shopify left of the items is refused with a clear message instead of showing «−120» that changed nothing | See "Shopify Edit Window — «شحن مجاني»" above |
 | Nov 27, 2026 | Sign-in verification rebuilt: a Google code alone can no longer sign in (password → challenge), admins always verify a new device by Google, email code, approval from a trusted device (number match) or backup code; trusted devices for 30 days actually work now; admin security email; two-step password reset; open user list and open 2FA setup routes closed | See "Sign-in Verification — New Device, Trusted Devices, Email Codes, Reset" above |
 | Nov 26, 2026 | «مساعد SOULIA» gets an external assistant (Instinct): a system/external toggle, external questions emailed as `[ERP-CHAT] <chatId>` JSON with retries, replies via `POST /api/v1/assistant/replies` (scope `assistant-write`) drawn with their own badge; body-parser errors now 413/400 instead of 500 | See "«مساعد SOULIA» ⇄ External Assistant" above |

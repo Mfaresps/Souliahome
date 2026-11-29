@@ -151,21 +151,59 @@
     }
     page.querySelectorAll('.lfp-lang button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === l)));
     if (ov && !V?.busy && V && !userSignedIn()) renderVerify();
+    try { window.SouliaLoginAccounts?.relabel(); } catch (_) { /* ignore */ }
   }
   function initLoginLang() {
-    const panel = document.getElementById('login-form-panel');
+    // ⚠ The switch is a child of #login-page itself, NOT of the card panel: the panel fades and scales while a
+    // verification / reset page is open, and a scaled parent dragged the fixed switch into the card (it jumped,
+    // vanished and came back — owner).
+    const panel = document.getElementById('login-page');
     if (panel && !panel.querySelector('.lfp-lang')) {
       const sw = document.createElement('div');
       sw.className = 'lfp-lang';
       sw.setAttribute('role', 'group');
       sw.setAttribute('aria-label', 'Language / اللغة');
       sw.innerHTML = '<button type="button" data-lang="ar" lang="ar">العربية</button><button type="button" data-lang="en" lang="en">English</button>';
-      sw.addEventListener('click', (e) => { const b = e.target.closest('button[data-lang]'); if (b) applyLoginLang(b.dataset.lang); });
+      sw.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-lang]');
+        if (b) smoothSwap(document.getElementById('login-form'), () => applyLoginLang(b.dataset.lang), { fade: true });
+      });
       panel.prepend(sw);
     }
     applyLoginLang();
   }
   const userSignedIn = () => typeof currentUser !== 'undefined' && !!currentUser;
+
+  // ── Smooth change of a card (login card, verification card) ─────────────────
+  // Measures the card, applies the change, measures again and moves its height between the two (no jump). With
+  // `rise` the visible children rise in one after another (a new view); with `fade` they fade (same view, new text).
+  // Nothing moves under «reduce motion» or when the card is not on screen.
+  const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const EASE = 'cubic-bezier(.22, .8, .24, 1)';
+  function smoothSwap(el, change, opts = {}) {
+    if (!el || !el.animate || calmMotion.matches || !el.isConnected || !el.getClientRects().length) { change(); return; }
+    if (el._swapAnim) el._swapAnim.cancel();
+    const h0 = el.getBoundingClientRect().height;
+    change();
+    const h1 = el.getBoundingClientRect().height;
+    if (Math.abs(h1 - h0) > 1) {
+      const keep = el.style.overflow;
+      el.style.overflow = 'hidden';
+      // box-sizing in both frames: the measured heights include padding and border.
+      const anim = el.animate([{ boxSizing: 'border-box', height: h0 + 'px' }, { boxSizing: 'border-box', height: h1 + 'px' }], { duration: 360, easing: EASE });
+      el._swapAnim = anim;
+      const end = () => { el.style.overflow = keep; if (el._swapAnim === anim) el._swapAnim = null; };
+      anim.onfinish = end; anim.oncancel = end;
+    }
+    if (opts.rise || opts.fade) {
+      [...el.children].filter((c) => c.getClientRects().length && !(opts.skip && c.matches(opts.skip))).forEach((c, i) => {
+        c.animate(opts.rise
+          ? [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }]
+          : [{ opacity: 0.25 }, { opacity: 1 }],
+        { duration: opts.rise ? 340 : 260, delay: opts.rise ? 40 + i * 32 : 0, easing: EASE, fill: 'backwards' });
+      });
+    }
+  }
 
   // ── Shared overlay ──────────────────────────────────────────────────────────
   const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -182,6 +220,9 @@
     ov.lang = L();
     const secure = opts.secure === false || userSignedIn() ? '' : `<div class="sv-secure">${LOCK}<span>${E(T('اتصال آمن', 'Secure connection'))}</span></div>`;
     ov.innerHTML = `<div class="sv-stack"><div class="sv-card">${html}</div>${secure}</div>`;
+    // Before sign-in: shown over the sign-in page's own background (its card fades away beneath — login-redesign.css).
+    const lp = document.getElementById('login-page');
+    if (!userSignedIn() && lp && lp.style.display !== 'none') { ov.classList.add('on-login'); lp.classList.add('is-behind'); }
     ov._esc = (e) => { if (e.key === 'Escape' && onEsc) { e.preventDefault(); e.stopPropagation(); onEsc(); } };
     document.addEventListener('keydown', ov._esc, true);
     document.body.appendChild(ov);
@@ -190,6 +231,7 @@
   function closeOverlay() {
     if (!ov) return;
     document.removeEventListener('keydown', ov._esc, true);
+    document.getElementById('login-page')?.classList.remove('is-behind');
     ov.remove();
     ov = null;
   }
@@ -369,7 +411,17 @@
       ${alt}
       <div class="sv-foot"><button type="button" class="sv-link sv-back" data-act="back">${E(back)}</button></div>`;
     if (!ov || ov.id !== 'sv-verify') openOverlay('sv-verify', html, () => { if (!V?.busy) cancelVerify(); });
-    else { ov.dir = L() === 'en' ? 'ltr' : 'rtl'; ov.lang = L(); ov.querySelector('.sv-card').innerHTML = html; const s = ov.querySelector('.sv-secure span'); if (s) s.textContent = T('اتصال آمن', 'Secure connection'); }
+    else {
+      ov.dir = L() === 'en' ? 'ltr' : 'rtl'; ov.lang = L();
+      const card = ov.querySelector('.sv-card');
+      // A new view (method, alternative list, setup, a finished factor) rises in; any other redraw only eases height.
+      const key = [V.method, V.showAlt, V.setup, !!V.setupData, V.done.length, V.dead, L()].join('|');
+      const changed = key !== ov._viewKey;
+      ov._viewKey = key;
+      smoothSwap(card, () => { card.innerHTML = html; }, { rise: changed });
+      const s = ov.querySelector('.sv-secure span'); if (s) s.textContent = T('اتصال آمن', 'Secure connection');
+    }
+    if (ov && ov.id === 'sv-verify' && !ov._viewKey) ov._viewKey = [V.method, V.showAlt, V.setup, !!V.setupData, V.done.length, V.dead, L()].join('|');
     bindVerify();
   }
 
@@ -1293,6 +1345,9 @@
     verify, forgotPassword, deviceTokenFor, saveDeviceToken, forgetDeviceToken, currentDeviceToken,
     renderSecurityCard, openApproval: (id) => checkApprovals(id), checkApprovals, adminReset2fa, stepUp,
     loginText, loginError, applyLoginLang, solvePow, captchaToken, unlockStart, openLoginAlert: (id) => checkLoginAlerts(id),
+    smoothSwap,
   };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initLoginLang); else initLoginLang();
+  // Loaded right after the sign-in markup (index.html): set the page's language and direction NOW, before it is shown.
+  if (document.getElementById('login-form-panel') || document.readyState !== 'loading') initLoginLang();
+  else document.addEventListener('DOMContentLoaded', initLoginLang);
 })();
