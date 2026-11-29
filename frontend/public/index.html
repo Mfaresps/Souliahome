@@ -4034,6 +4034,16 @@ body.dark-mode .inv-cust-history-item .amt{color:#4ade80}
 #inv-detail-content .inv-items-tbl .col-qty{width:40px;text-align:center}
 #inv-detail-content .inv-items-tbl .col-price,#inv-detail-content .inv-items-tbl .col-total{width:92px;text-align:end;white-space:nowrap}
 #inv-detail-content .inv-items-tbl .col-piece-identity{width:74px}
+/* Piece identity under the product name in the invoice window (a 74px column wrapped «U-000…» letter by letter
+   over the product name). The code stays on one line; several pieces / badges wrap as whole chips. */
+#inv-detail-content .inv-line-piece{margin-top:4px}
+#inv-detail-content .inv-line-piece .invoice-piece-identities{justify-content:flex-start}
+#inv-detail-content .inv-line-piece .ivi-open-details{min-height:24px;padding:2px 6px;gap:6px;border:1px solid var(--border,#e2e8f0);border-radius:6px;background:var(--bg-alt,#f8fafc);font-weight:500}
+#inv-detail-content .inv-line-piece .ivi-open-details code{white-space:nowrap;overflow-wrap:normal;font-size:10.5px;color:var(--text,#0f172a)}
+#inv-detail-content .inv-line-piece .ivi-open-details svg{width:14px;height:14px}
+#inv-detail-content .inv-line-piece .ivi-open-details{max-width:100%}
+/* A narrow phone: the code may break at its hyphens («U-000220-» / «2202-0»), never inside a number. */
+@media (max-width:480px){#inv-detail-content .inv-line-piece .ivi-open-details svg{display:none}#inv-detail-content .inv-line-piece .ivi-open-details{padding:2px 5px}#inv-detail-content .inv-line-piece .ivi-open-details code{font-size:10px;white-space:normal;word-break:keep-all;overflow-wrap:normal}}
 #inv-detail-content .inv-items-tbl .col-product{overflow-wrap:anywhere}
 #inv-detail-content .inv-items-tbl .col-product>div,#inv-detail-content .inv-items-tbl .col-product>div>div{min-width:0}
 #inv-detail-content .inv-items-tbl .col-product .inv-item-thumb{width:30px;height:30px}
@@ -65951,11 +65961,10 @@ function showInvoiceDetail(id, highlightCommentId, revalidatedForOpen = false) {
     _statusText = t('ivStatusAwaitingCollection');
   }
   const itemsRows = (tx.items || []).map((it, i) => `${(() => { const b = _bundleStartsAt(tx, tx.items, i); return b ? `
-    <tr class="inv-bundle-head"><td colspan="${hasPieceColumn ? 6 : 5}">${_bundleLabelHtml(b)}<span class="bdl-meta">${esc(t('bdlParts', { n: fmtN(b.parts) }))} · <bdi>${fmtJ(b.total)}</bdi></span></td></tr>` : ''; })()}
+    <tr class="inv-bundle-head"><td colspan="5">${_bundleLabelHtml(b)}<span class="bdl-meta">${esc(t('bdlParts', { n: fmtN(b.parts) }))} · <bdi>${fmtJ(b.total)}</bdi></span></td></tr>` : ''; })()}
     <tr${it.bundleGroupId ? ' class="is-bundle-part"' : ''}>
       <td class="col-num">${i + 1}</td>
-      <td class="col-product"><div style="display:flex;align-items:center;gap:8px">${productThumbHtml(it.imageUrl, it.name, 'inv-item-thumb')}<div>${esc(it.name || '')}${it.code ? `<div class="col-code">${esc(it.code)}</div>` : ''}${invoiceUnitBarcodeButton(tx, it, isPurchase, isReturn)}</div></div></td>
-      ${hasPieceColumn ? `<td class="col-piece-identity">${window.InvoiceUnitIdentities?.placeholder(tx, it) || ''}</td>` : ''}
+      <td class="col-product"><div style="display:flex;align-items:center;gap:8px">${productThumbHtml(it.imageUrl, it.name, 'inv-item-thumb')}<div>${esc(it.name || '')}${it.code ? `<div class="col-code">${esc(it.code)}</div>` : ''}${invoiceUnitBarcodeButton(tx, it, isPurchase, isReturn)}</div></div>${hasPieceColumn ? `<div class="inv-line-piece" title="${currentLang === 'en' ? 'Piece identity' : 'هوية القطعة'}">${window.InvoiceUnitIdentities?.placeholder(tx, it) || ''}</div>` : ''}</td>
       <td class="col-qty">${fmtN(it.qty)}</td>
       <td class="col-price">${fmtJ(it.price)}${_bundlePriceHtml(it)}</td>
       <td class="col-total">${fmtJ(it.total)}</td>
@@ -66051,7 +66060,6 @@ function showInvoiceDetail(id, highlightCommentId, revalidatedForOpen = false) {
               <tr>
                 <th class="col-num">#</th>
                 <th>${t('product')}</th>
-                ${hasPieceColumn ? `<th class="col-piece-identity">${currentLang === 'en' ? 'Piece identity' : 'هوية القطعة'}</th>` : ''}
                 <th class="col-qty">${t('qty')}</th>
                 <th class="col-price">${t('ivmPrice')}</th>
                 <th class="col-total">${t('total')}</th>
@@ -123436,7 +123444,7 @@ function _spRenderHistoryTab() {
 <link rel="stylesheet" href="/bosta-pickup.css?v=20261024-add-orders">
 <link rel="stylesheet" href="/customer-service-layout.css">
 <script src="/bosta-pickup.js?v=20261114-join-pickup"></script>
-<script src="/pickup-daily-shipping.js?v=20261123-due-quiet"></script>
+<script src="/pickup-daily-shipping.js?v=20261129-bosta-deleted"></script>
 <script src="/awb-preview.js?v=20261024"></script>
 <script src="/pickup-ready-return.js?v=20261029-permissions"></script>
 <script src="/notification-settings.js?v=20261122-shopify-postpone"></script>

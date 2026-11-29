@@ -100,6 +100,20 @@ Owner's rules: a right password on a device that is not trusted is not enough fo
   revert-checked: dropping the employee rule fails 2). Compiled API loads. **Not clicked through in a browser /
   not tried with real SMTP.**
 
+## Follow-up Deposit Wording Follows the Deposit (Nov 29, 2026)
+
+#3307: a deposit receipt closed the confirmation trail as «العميل أكد الطلب — تم تسجيل ديبوزت بانتظار المراجعة»; the
+receipt was then withdrawn and the order switched to «الشحن بدون عربون», but the trail kept saying a deposit was
+recorded. `FollowUpsService.refreshDepositOutcome(order, by)` keeps a CONFIRMED trail's `resolution` equal to
+`depositOutcomeOf(order)` (`DEPOSIT_OUTCOME`: pending · approved · «الشحن بدون عربون» · «لا يوجد عربون مسجّل» —
+⚠ stored values, never rename) and adds a system line under the old entry («تحديث العربون: سُحب إيصال العربون، ويُشحن
+الطلب بدون عربون — بواسطة X»; rejected / refunded / approved wordings in `depositChangeText`). Only trails whose
+resolution is one of those four are touched; the old entry stays as history. Called after receipt withdraw, reject,
+refund (deposit-receipts.service `refreshFollowUpDeposit`), after `closeConfirmationForDeposit` (so pending → approved
+updates too) and after `setShipWithoutDeposit`, which also closes a still-open confirmation trail as confirmed
+(«الشحن بدون عربون»). `reconcileDepositOutcomes` repairs old trails once at startup (not on the minute cron). Never throws.
+Tests: 5 cases in `followup-order-outcome.spec.ts` (the 2 `_fuRenderCommentThread` cases there fail before this too).
+
 ## Invite an Employee by Email — «دعوة موظف» (Nov 28, 2026)
 
 `backend/src/invitations/` (raw `userinvitations`) + frontend `user-invites.js/.css` (`window.SouliaInvites`,
@@ -2341,6 +2355,11 @@ own is approved in the same call); amount edit admin-only.
   column collapses to zero width, NOT `display:none`: the bundle heading row spans 6 columns, and removing one made a
   phantom column that squeezed the product names into the prices. Measured: 920 → 750px for a 3-line bundle invoice.
   `test/browser/invoice-window-compact.cjs` (7; revert-checked: without the fixed layout the phone check fails).
+- **Piece identity in this window (Nov 29, 2026)**: the separate 74px «هوية القطعة» column wrapped «U-000220-2202-0»
+  letter by letter over the product name (#3296). The window has no such column now: the code sits under the product
+  (`.inv-line-piece`, full product-cell width, one line; ≤480px drops the scan icon). The bundle heading spans 5 columns.
+  The full invoice page keeps its own column. ⚠ `InvoiceUnitIdentities.placeholder` renders only for a 24-hex `_id` —
+  test fixtures need a real-looking id. Test: 6 more checks in `invoice-window-compact.cjs` (ar/en, dark, 390).
 - **Shopify sync on the invoice page** (`mountShopifyOrderSync`, shopify-sync.js/.css `?v=20261114-compact`): was a
   full-width bordered card at the TOP of the page; now one small line at the END of the side column (icon · Shopify ·
   status · time, full text in `title`) with an icon-only button for «معاينة المزامنة / إعادة المحاولة». Admins only, as before.

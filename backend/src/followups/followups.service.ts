@@ -30,6 +30,39 @@ export const DONE_STATUSES = [
 ];
 
 /**
+ * The deposit wording a confirmation trail carries in `resolution` (stored — never rename one; old
+ * trails carry the first two). `refreshDepositOutcome` moves a trail between these as the deposit changes.
+ */
+export const DEPOSIT_OUTCOME = {
+  pending: 'تم تسجيل ديبوزت بانتظار المراجعة',
+  approved: 'تم تسجيل ديبوزت معتمد',
+  withoutDeposit: 'الشحن بدون عربون',
+  none: 'لا يوجد عربون مسجّل',
+} as const;
+
+/** What the order's deposit says now: an approved or pending receipt, ship without deposit, or nothing. */
+export function depositOutcomeOf(order: any): string {
+  const active = (order?.depositReceipts || []).filter((r: any) => ['معلق', 'معتمد'].includes(r.status) && Number(r.amount) > 0);
+  if (active.some((r: any) => r.status === 'معتمد')) return DEPOSIT_OUTCOME.approved;
+  if (active.length) return DEPOSIT_OUTCOME.pending;
+  return order?.shipWithoutDeposit === true ? DEPOSIT_OUTCOME.withoutDeposit : DEPOSIT_OUTCOME.none;
+}
+
+/** The update line under the old entry, in formal Arabic: what happened to the receipt, then what holds now. */
+export function depositChangeText(desired: string, receipts: any[] = []): string {
+  if (desired === DEPOSIT_OUTCOME.approved) return 'اعتُمد الديبوزت';
+  if (desired === DEPOSIT_OUTCOME.pending) return 'سُجّل ديبوزت بانتظار المراجعة';
+  const when = (r: any) => Date.parse(r.withdrawnAt || r.refundedAt || r.reviewedAt || '') || 0;
+  const last = (receipts || []).filter((r: any) => ['مسحوب', 'مرفوض', 'مُسترد'].includes(r.status))
+    .sort((a: any, b: any) => when(b) - when(a))[0];
+  const why = last?.status === 'مسحوب' ? 'سُحب إيصال العربون'
+    : last?.status === 'مرفوض' ? 'رُفض إيصال العربون'
+      : last?.status === 'مُسترد' ? 'رُدّ العربون إلى العميل' : '';
+  if (desired === DEPOSIT_OUTCOME.withoutDeposit) return why ? `${why}، ويُشحن الطلب بدون عربون` : 'يُشحن الطلب بدون عربون';
+  return why ? `${why}، ولا يوجد عربون مسجّل على الطلب حاليًا` : 'لا يوجد عربون مسجّل على الطلب حاليًا';
+}
+
+/**
  * Reason + status stamped on follow-ups the system opens by itself when a
  * shipment hits a delivery problem. The VALUES are Arabic because that is what
  * every other follow-up stores — the frontend maps them to English at render
@@ -566,6 +599,7 @@ export class FollowUpsService implements OnModuleInit {
     }
     await this.reconcileCancelledOrders();
     await this.reconcileDepositConfirmations();
+    await this.reconcileDepositOutcomes();
     await this.reconcileCustomerCancellations();
   }
 
@@ -577,7 +611,78 @@ export class FollowUpsService implements OnModuleInit {
     if (!receipts.length) return;
     await this.closeForOrder({ shopifyOrderIds: [String(order._id), order.shopifyId], orderRef: order.ref },
       'confirmed', receipts.some((r: any) => r.status === 'معتمد')
-        ? 'تم تسجيل ديبوزت معتمد' : 'تم تسجيل ديبوزت بانتظار المراجعة', by, true);
+        ? DEPOSIT_OUTCOME.approved : DEPOSIT_OUTCOME.pending, by, true);
+    // A trail closed earlier by a deposit now approved must not keep saying «awaiting review».
+    await this.refreshDepositOutcome(order, by);
+  }
+
+  /**
+   * Keeps a confirmation trail's deposit wording true after the deposit changes (Nov 29, 2026).
+   * A trail closed by «تم تسجيل ديبوزت بانتظار المراجعة» used to keep saying so after the receipt
+   * was withdrawn, rejected or refunded and the order was switched to ship without a deposit (#3307).
+   * Only a trail whose resolution is one of the deposit wordings below is touched; the earlier
+   * system entry stays as history and an update line is added under it. Never throws.
+   */
+  async refreshDepositOutcome(order: any, by = ''): Promise<void> {
+    if (!order || order.cancelled || order.status === 'rejected') return;
+    const receipts: any[] = order.depositReceipts || [];
+    const desired = depositOutcomeOf(order);
+    const managed = Object.values(DEPOSIT_OUTCOME);
+    const shopifyIds = [String(order._id || ''), String(order.shopifyId || '')].filter(Boolean);
+    const ref = String(order.ref || '').replace(/^#/, '').trim();
+    const links: Record<string, unknown>[] = [];
+    if (shopifyIds.length) links.push({ shopifyOrderId: { $in: shopifyIds } });
+    if (ref) links.push({ orderRef: { $in: [ref, '#' + ref] }, shopifyOrderId: { $in: ['', null] } });
+    if (!links.length) return;
+    const text = 'تحديث العربون: ' + depositChangeText(desired, receipts) + (by ? ` — بواسطة ${by}` : '');
+    const at = new Date();
+    try {
+      const result = await this.model.updateMany({
+        $or: links, orderOutcome: 'confirmed', cancelled: { $ne: true },
+        resolution: { $in: managed.filter(v => v !== desired) },
+      }, {
+        $set: { resolution: desired },
+        $push: { comments: { authorId: 'system', authorName: 'النظام', text, kind: 'decision', edited: false,
+          createdAt: at, updatedAt: at } },
+      }).exec();
+      if (result.modifiedCount) this.presence.emitEvent('followup:changed', { action: 'update' });
+    } catch (err: any) {
+      this.logger.error(`Deposit outcome refresh failed for ${ref || shopifyIds[0]}: ${err.message}`);
+    }
+    // Shipping without a deposit IS a confirmation (owner's rule): close a trail still open.
+    if (desired === DEPOSIT_OUTCOME.withoutDeposit) {
+      await this.closeForOrder({ shopifyOrderIds: shopifyIds, orderRef: order.ref }, 'confirmed', desired, by, true);
+    }
+  }
+
+  /** Repairs trails whose deposit wording went stale before refreshDepositOutcome existed. */
+  async reconcileDepositOutcomes(): Promise<void> {
+    try {
+      const stale = await this.model.find({ orderOutcome: 'confirmed', cancelled: { $ne: true },
+        resolution: { $in: Object.values(DEPOSIT_OUTCOME) } }).select('orderRef shopifyOrderId resolution').lean().exec();
+      if (!stale.length) return;
+      for (let offset = 0; offset < stale.length; offset += 200) {
+        const batch = stale.slice(offset, offset + 200);
+        const ids = [...new Set(batch.map(f => String(f.shopifyOrderId || '')).filter(Boolean))];
+        const refs = [...new Set(batch.map(f => String(f.orderRef || '').replace(/^#/, '').trim()).filter(Boolean))];
+        const orders = await this.model.db.collection('shopifyorders').find({
+          cancelled: { $ne: true }, status: { $ne: 'rejected' },
+          $or: [{ _id: { $in: ids.filter(id => Types.ObjectId.isValid(id)).map(id => new Types.ObjectId(id)) } },
+            { shopifyId: { $in: ids } }, { ref: { $in: refs.flatMap(r => [r, '#' + r]) } }],
+        }, { projection: { _id: 1, ref: 1, shopifyId: 1, status: 1, cancelled: 1, shipWithoutDeposit: 1,
+          'depositReceipts.status': 1, 'depositReceipts.amount': 1, 'depositReceipts.withdrawnAt': 1,
+          'depositReceipts.reviewedAt': 1, 'depositReceipts.refundedAt': 1 } }).toArray();
+        for (const order of orders) {
+          // Only when the trail disagrees with the order (the update filter re-checks it).
+          const resolutions = batch.filter(f => String(f.shopifyOrderId || '') === String(order._id)
+            || String(f.shopifyOrderId || '') === String(order.shopifyId || '')
+            || String(f.orderRef || '').replace(/^#/, '') === String(order.ref || '').replace(/^#/, '')).map(f => f.resolution);
+          if (resolutions.some(r => r !== depositOutcomeOf(order))) await this.refreshDepositOutcome(order);
+        }
+      }
+    } catch (err: any) {
+      this.logger.error(`Deposit outcome reconciliation failed: ${err.message}`);
+    }
   }
 
   /** Repairs existing trails and retries closure if a receipt event could not be saved. */

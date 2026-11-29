@@ -7130,7 +7130,7 @@ export class TransactionsService implements ClassificationInit {
           throw new ConflictException('تم تغيير المجموعة أو إرجاعها بالفعل بواسطة موظف آخر. تم تحديث القائمة؛ راجع مكان الطلبات الحالي.');
         }
         if (orders.length !== validIds.length || orders.some(o => o.shippedAt || o.deliveredAt ||
-          (o.bostaStatus && !['CREATED', 'VALIDATION_ERROR'].includes(o.bostaStatus)))) {
+          (o.bostaStatus && !['CREATED', 'VALIDATION_ERROR', 'DELETED'].includes(o.bostaStatus)))) {
           throw new BadRequestException('Some orders are no longer awaiting courier pickup. Refresh and try again.');
         }
         const target = await this.transactionModel.findOne({ type: 'مبيعات', pickupRef: prepRef.trim(),

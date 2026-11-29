@@ -39,10 +39,75 @@ describe('Order outcomes close follow-up trails', () => {
     expect(query.$or).toContainEqual({ shopifyOrderId: { $in: ['local1', 'remote1'] } });
     expect(update.$set).toMatchObject({ status: 'تمت عملية التأكيد', orderOutcome: 'confirmed', deferredUntil: null });
     expect(update.$set.resolution).toBe(status === 'معلق' ? 'تم تسجيل ديبوزت بانتظار المراجعة' : 'تم تسجيل ديبوزت معتمد');
-    exec.mockResolvedValueOnce({ modifiedCount: 0 });
+    exec.mockResolvedValue({ modifiedCount: 0 });
     service.presence.emitEvent.mockClear();
     await service.closeConfirmationForDeposit(order);
     expect(service.presence.emitEvent).not.toHaveBeenCalled();
+  });
+
+  describe('deposit wording follows the deposit (#3307)', () => {
+    const base = { _id: 'local1', shopifyId: 'remote1', ref: '3307', status: 'pending' };
+
+    it('withdrawn receipt + ship without deposit: update line, never «awaiting review»', async () => {
+      const { service } = fixture();
+      await service.refreshDepositOutcome({ ...base, shipWithoutDeposit: true,
+        depositReceipts: [{ status: 'مسحوب', amount: 500, withdrawnAt: '2026-11-28T18:10:00Z' }] }, 'Malak Abbas');
+      const [query, update] = service.model.updateMany.mock.calls[0];
+      expect(query).toMatchObject({ orderOutcome: 'confirmed', cancelled: { $ne: true } });
+      expect(query.resolution.$in).toEqual(expect.arrayContaining(['تم تسجيل ديبوزت بانتظار المراجعة', 'تم تسجيل ديبوزت معتمد']));
+      expect(query.resolution.$in).not.toContain('الشحن بدون عربون');
+      expect(query.$or).toContainEqual({ shopifyOrderId: { $in: ['local1', 'remote1'] } });
+      expect(update.$set).toEqual({ resolution: 'الشحن بدون عربون' });
+      expect(update.$push.comments).toMatchObject({ authorId: 'system', kind: 'decision',
+        text: 'تحديث العربون: سُحب إيصال العربون، ويُشحن الطلب بدون عربون — بواسطة Malak Abbas' });
+      // A trail still open is closed as confirmed (shipping without a deposit IS a confirmation).
+      const [closeQuery, closeUpdate] = service.model.updateMany.mock.calls[1];
+      expect(closeQuery).toMatchObject({ orderOutcome: { $in: ['', null] }, reason: 'عملية تأكيد الطلب' });
+      expect(closeUpdate.$set).toMatchObject({ status: 'تمت عملية التأكيد', resolution: 'الشحن بدون عربون' });
+    });
+
+    it('rejected receipt with no other choice: «no deposit», trail not closed', async () => {
+      const { service } = fixture();
+      await service.refreshDepositOutcome({ ...base, depositReceipts: [{ status: 'مرفوض', amount: 500, reviewedAt: '2026-11-28T18:00:00Z' }] }, 'Admin');
+      expect(service.model.updateMany).toHaveBeenCalledTimes(1);
+      const [, update] = service.model.updateMany.mock.calls[0];
+      expect(update.$set.resolution).toBe('لا يوجد عربون مسجّل');
+      expect(update.$push.comments.text).toBe('تحديث العربون: رُفض إيصال العربون، ولا يوجد عربون مسجّل على الطلب حاليًا — بواسطة Admin');
+    });
+
+    it('a pending deposit later approved: the trail says approved', async () => {
+      const { service } = fixture();
+      await service.refreshDepositOutcome({ ...base, depositReceipts: [{ status: 'معتمد', amount: 500 }] });
+      const [query, update] = service.model.updateMany.mock.calls[0];
+      expect(query.resolution.$in).toContain('تم تسجيل ديبوزت بانتظار المراجعة');
+      expect(query.resolution.$in).not.toContain('تم تسجيل ديبوزت معتمد');
+      expect(update.$set.resolution).toBe('تم تسجيل ديبوزت معتمد');
+      expect(update.$push.comments.text).toBe('تحديث العربون: اعتُمد الديبوزت');
+    });
+
+    it('a cancelled order is left alone', async () => {
+      const { service } = fixture();
+      await service.refreshDepositOutcome({ ...base, cancelled: true, depositReceipts: [] });
+      expect(service.model.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('repairs a stale trail once at startup, and only where it disagrees', async () => {
+      const { service } = fixture();
+      service.model.find = jest.fn(() => ({ select: () => ({ lean: () => ({ exec: async () => [
+        { shopifyOrderId: 'local1', orderRef: '3307', resolution: 'تم تسجيل ديبوزت بانتظار المراجعة' },
+        { shopifyOrderId: 'local2', orderRef: '3308', resolution: 'تم تسجيل ديبوزت معتمد' },
+      ] }) }) }));
+      const find = jest.fn(() => ({ toArray: async () => [
+        { _id: 'local1', ref: '3307', status: 'pending', shipWithoutDeposit: true, depositReceipts: [{ status: 'مسحوب', amount: 500 }] },
+        { _id: 'local2', ref: '3308', status: 'pending', depositReceipts: [{ status: 'معتمد', amount: 300 }] },
+      ] }));
+      service.model.db = { collection: jest.fn(() => ({ find })) };
+      await service.reconcileDepositOutcomes();
+      const updates = service.model.updateMany.mock.calls.filter(([q]: any[]) => q.orderOutcome === 'confirmed');
+      expect(updates).toHaveLength(1);
+      expect(updates[0][0].$or).toContainEqual({ shopifyOrderId: { $in: ['local1'] } });
+      expect(updates[0][1].$set.resolution).toBe('الشحن بدون عربون');
+    });
   });
 
   it.each([

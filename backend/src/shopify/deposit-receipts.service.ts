@@ -968,8 +968,21 @@ export class DepositReceiptsService {
     if (!res.modifiedCount) throw new BadRequestException('تمت مراجعة الإيصال قبل سحبه');
     if (r.status === 'مسودة') await this.releaseDraftIdentity(receiptId);
     await this.deleteImage(r.imageKey);
-    if (r.status === 'معلق') this.emit(orderId, receiptId, 'محذوف');
+    if (r.status === 'معلق') {
+      this.emit(orderId, receiptId, 'محذوف');
+      await this.refreshFollowUpDeposit(orderId, actor.name || actor.username);
+    }
     return { success: true };
+  }
+
+  /** The confirmation trail must not keep saying «deposit recorded» once the receipt is gone (#3307). Never throws. */
+  private async refreshFollowUpDeposit(orderId: string, by = ''): Promise<void> {
+    try {
+      const order = await this.orderModel.findById(orderId).lean().exec();
+      if (order) await this.followUpsService?.refreshDepositOutcome(order, by);
+    } catch (err) {
+      this.logger.error(`Follow-up deposit refresh failed for order ${orderId}: ${(err as Error).message}`);
+    }
   }
 
   // ── Manager side ─────────────────────────────────────────────────────────────────────────
@@ -1101,6 +1114,7 @@ export class DepositReceiptsService {
       ).exec();
     }
     this.emit(orderId, receiptId, 'مرفوض');
+    await this.refreshFollowUpDeposit(orderId, admin.name || admin.username);
     await notifyApproval(this.notifications, 'approval:receipt:' + receiptId + ':rejected', saved.ref, 'shopify:' + orderId, { actorName: r.submittedBy, actionKey: 'deposit', status: 'rejected', receiptId }, r.submittedById);
     return { success: true };
   }
@@ -1115,6 +1129,7 @@ export class DepositReceiptsService {
     if (!admin.isAdmin) throw new ForbiddenException('رد العربون للمدير فقط');
     const res = await this.refundOne(orderId, receiptId, admin.name || admin.username, reason);
     await this.refreshDerived(orderId);
+    await this.refreshFollowUpDeposit(orderId, admin.name || admin.username);
     return { success: true, ...res };
   }
 

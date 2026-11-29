@@ -2779,6 +2779,9 @@ export class ShopifyService {
       depositDecisionHistory: updated.depositDecisionHistory,
     };
     this.emit('shopify:shipping-choice-changed', change);
+    // The confirmation trail follows the choice: «الشحن بدون عربون» (or back to «no deposit»). Never awaited on failure.
+    await this.followUpsService?.refreshDepositOutcome(updated.toObject ? updated.toObject() : updated, by)
+      .catch((err: any) => this.logger.error(`Follow-up deposit refresh failed for ${updated.ref}: ${err?.message}`));
     return { success: true, ...change };
   }
 

@@ -122,7 +122,8 @@ function _puDailyAwaitingPickup(order) {
   if (order?._shippedHistory) return false;
   const code = String(order.bostaStatus || '').trim();
   if (code === 'CREATED') return true;
-  if (code && code !== 'VALIDATION_ERROR') return false;
+  // A shipment deleted at Bosta never reached the courier: the parcel is still here.
+  if (code && code !== 'VALIDATION_ERROR' && code !== 'DELETED') return false;
   return ['Pending', 'Preparing', 'Ready', 'Picked-Up'].includes(_puDisplayStatus(order));
 }
 function _puDailyShippingGroups(orders, stage = 'all') {

@@ -50,7 +50,10 @@ html[dir="rtl"] .jn-field input[dir="ltr"]::placeholder{text-align:right}
 /* The address is LTR (starts on the left), so the lock always sits on the physical right. */
 .jn-locked i{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#8a978f;display:flex}
 .jn-pass{position:relative}
-.jn-pass input{padding-inline-end:44px}
+/* ⚠ The input is dir="ltr" (Latin face), so its own inline-end is always the RIGHT, while the eye follows
+   the PAGE direction (left in Arabic). Reserve the eye's room on the physical side it actually sits on. */
+.jn-pass input{padding-right:44px;padding-left:12px}
+html[dir="rtl"] .jn-pass input{padding-left:44px;padding-right:12px}
 .jn-eye{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);width:38px;height:38px;border:0;background:none;color:#6b7a72;
   border-radius:6px;cursor:pointer;display:grid;place-items:center}
 .jn-eye:hover{color:#14201a;background:#f1f4f2}

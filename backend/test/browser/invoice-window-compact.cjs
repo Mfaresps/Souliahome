@@ -20,6 +20,12 @@ const tx = { _id: 'tx-1', type: 'مبيعات', ref: '3148', client: 'طلب ت�
   bundleSnapshot: { verified: true, groups: [{ groupId: 'g1', title: 'طقم سلال Terra Red (3 مقاسات)', quantity: 1, allocatedTotal: 2900, components: [] }] } };
 const plain = { ...tx, _id: 'tx-2', ref: '3149', items: [{ productId: 'p9', code: 'Code 02', name: 'Geo Basket', qty: 2, price: 1872, total: 3744 }], bundleSnapshot: null,
   itemsTotal: 3744, total: 3864, deposit: 500, remaining: 3364, depMethod: 'Instapay', notes: '', discount: 0 };
+// #3296: one line with one scanned piece — its code used to wrap letter by letter over the product name.
+const PIECED_ID = '6a0000000000000000003296';
+const pieced = { ...plain, _id: PIECED_ID, ref: '3296', client: 'Shereen hussein', items: [{ productId: 'p10', code: 'Code 33', name: 'Oriva Dining Set (15 pieces)', qty: 1, price: 2180, total: 2180, lineId: 'l1' }],
+  itemsTotal: 2180, total: 2180, deposit: 500, remaining: 1680 };
+const identities = { transactionId: PIECED_ID, lines: [{ lineId: 'l1', sku: 'Code 33', skippedCount: 0,
+  current: [{ unitId: 'un1', manualCode: 'U-000220-2202-0', barcode: 'UQR1', active: true, orderStatus: 'prepared', status: 'picking', matchesProduct: true }], history: [] }] };
 
 (async () => {
   const browser = await puppeteer.launch({ headless: true, pipe: true });
@@ -39,6 +45,8 @@ const plain = { ...tx, _id: 'tx-2', ref: '3149', items: [{ productId: 'p9', code
       if (url.pathname === '/config.js') return request.respond({ status: 200, contentType: 'text/javascript', body: 'window.BACKEND_URL="http://soulia.test/api";' });
       const m = /\/api\/transactions\/(tx-\d)$/.exec(url.pathname);
       if (m) return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(m[1] === 'tx-1' ? tx : plain) });
+      if (url.pathname === '/api/transactions/' + PIECED_ID) return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(pieced) });
+      if (url.pathname === '/api/inventory-units/orders/' + PIECED_ID + '/identities') return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(identities) });
       if (request.resourceType() === 'script') return request.respond({ status: 200, contentType: 'text/javascript', body: 'window.Chart=class{static register(){} destroy(){}};window.XLSX={utils:{}};window.io=()=>({on(){},emit(){},disconnect(){}});' });
       return request.respond({ status: 200, contentType: request.resourceType() === 'stylesheet' ? 'text/css' : 'application/json', body: request.resourceType() === 'stylesheet' ? '' : '[]' });
     });
@@ -47,7 +55,7 @@ const plain = { ...tx, _id: 'tx-2', ref: '3149', items: [{ productId: 'p9', code
       currentUser = { _id: 'u-admin', role: 'admin', perms: [], name: 'Souliahome' };
       transactions = d.txs; products = d.txs[0].items.map(i => ({ _id: i.productId, code: i.code, name: i.name, sellPrice: i.listPrice }));
       [...document.body.children].forEach(el => { if (el.id !== 'modal-overlay' && el.id !== 'inv-detail-overlay' && !['STYLE','SCRIPT','LINK'].includes(el.tagName)) el.style.display = 'none'; });
-    }, { txs: [tx, plain] });
+    }, { txs: [tx, plain, pieced] });
 
     const shoot = async (id, lang, width, dark, name) => {
       await page.setViewport({ width, height: 1000 });
@@ -87,6 +95,22 @@ const plain = { ...tx, _id: 'tx-2', ref: '3149', items: [{ productId: 'p9', code
       const el = await page.$('#inv-detail-content');
       if (el) await el.screenshot({ path: path.join(output, name + '.png') });
       ok(r.tableOverflow <= 1 && !r.cellSpill && r.nameW >= 110, `${name}: items table fits, product column ${r.nameW}px, nothing spills into its neighbour`);
+    }
+    for (const [lang, w, dark] of [['en', 1440, false], ['ar', 1440, true], ['ar', 390, false]]) {
+      const r = await shoot(PIECED_ID, lang, w, dark, 'pieced');
+      const piece = await page.evaluate(() => {
+        const code = document.querySelector('#inv-detail-content .inv-line-piece code');
+        const name = document.querySelector('#inv-detail-content td.col-product');
+        if (!code) return null;
+        const c = code.getBoundingClientRect(), n = name.getBoundingClientRect();
+        return { text: code.textContent, h: Math.round(c.height), inside: c.left >= n.left - 1 && c.right <= n.right + 1,
+          column: !!document.querySelector('#inv-detail-content .col-piece-identity') };
+      });
+      const el = await page.$('#inv-detail-content');
+      if (el) await el.screenshot({ path: path.join(output, `piece-${lang}-${w}${dark ? '-dark' : ''}.png`) });
+      ok(piece && piece.text === 'U-000220-2202-0' && piece.h <= 18 && piece.inside && !piece.column,
+        `piece code on one line under the product (${lang} ${w}${dark ? ' dark' : ''}): ${JSON.stringify(piece)}`);
+      ok(r.tableOverflow <= 1 && !r.cellSpill, `piece invoice ${lang} ${w}: nothing spills into a neighbouring cell`);
     }
     const sync = await page.evaluate(async () => {
       currentLang = 'ar'; document.documentElement.dir = 'rtl'; document.body.classList.remove('dark-mode');

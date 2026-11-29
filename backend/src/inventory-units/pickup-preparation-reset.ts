@@ -15,7 +15,7 @@ export async function resetPickupPreparation(transactions: Model<any>, ids: stri
         ...(sourceRef !== undefined ? { cancelled: { $ne: true }, archived: { $ne: true } } : {}),
         pickupStatus: { $in: sourceRef !== undefined ? ['Ready', 'Picked-Up'] : context ? ['Pending', 'Ready', 'Picked-Up', 'Preparing'] : ['Ready', 'Picked-Up', 'Preparing'] } }).session(session).lean();
       if (sourceRef !== undefined && (orders.length !== ids.length || orders.some(o =>
-        (o.pickupRef || `noref-${o._id}`) !== sourceRef || (o.bostaStatus && !['CREATED', 'VALIDATION_ERROR'].includes(o.bostaStatus))))) {
+        (o.pickupRef || `noref-${o._id}`) !== sourceRef || (o.bostaStatus && !['CREATED', 'VALIDATION_ERROR', 'DELETED'].includes(o.bostaStatus))))) {
         throw new ConflictException('تغيّرت حالة الطلب أو مجموعته. حدّث القائمة وحاول مرة أخرى.');
       }
       if (!orders.length) return;

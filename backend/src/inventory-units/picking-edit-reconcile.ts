@@ -97,7 +97,7 @@ export async function reconcilePickingAfterEdit(connection: Connection, saleId: 
   const sale: any = await transactions.findOne({ _id: new Types.ObjectId(saleId) });
   if (!sale || sale.type !== 'مبيعات' || sale.cancelled || sale.archived) return null;
   if (!['Preparing', 'Ready'].includes(String(sale.pickupStatus || '')) || sale.shippedAt || sale.deliveredAt) return null;
-  if (sale.bostaStatus && !['CREATED', 'VALIDATION_ERROR'].includes(String(sale.bostaStatus))) return null;
+  if (sale.bostaStatus && !['CREATED', 'VALIDATION_ERROR', 'DELETED'].includes(String(sale.bostaStatus))) return null;
   const diff = diffOrderLines(beforeItems || [], sale.items || []);
   if (!diff.removed.length && !diff.added.length && !diff.changed.length) return null;
 
