@@ -115,15 +115,6 @@ with no amount. Reproduced with `test/manual/receipt-ocr.cjs`; three rules each 
 Result on the real screenshot: 200 / Instapay / confident, 1.5 s. Tests: fixture 20 in
 `deposit-receipts-ocr.json` (+2 synthetic cases in the parser spec, +1 in `receipt-instapay.spec.ts`).
 
-## InstaPay Receipt OCR: the Arabic Screen Read by the English Model (Dec 1, 2026)
-
-`parseInstapayLayout` no longer requires the «Powered by / transaction successful» branding: the Arabic
-InstaPay screen («تمت العملية بنجاح», no footer) is accepted when the amount band carries the orange EGP
-(«200EGp») AND an @instapay handle is on the page. `CURRENCY_BEFORE` also accepts «ce» as a misread EGP
-(only after a figure). `detectVault`: a standalone «انستاباي» line AFTER the sender's @…pay address is the
-destination (OCR drops the «إلى» before it). Fixture + cases in `receipt-instapay.spec.ts` /
-`deposit-receipt-parser.spec.ts` (105).
-
 ## Bosta Fees: «المتوقعة» Until the Wallet Deducts Them (Dec 1, 2026)
 
 `BostaPricing.feesSource` = `'wallet'` (parsed from `wallet.cashCycle` — what Bosta actually deducted) or `'log'`
