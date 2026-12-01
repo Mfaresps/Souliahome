@@ -90,8 +90,13 @@ export function verifiedInstapayReference(readings: Array<{ text: string; confid
 export function parseInstapayLayout(page: OcrPage, layout: InstapayLayout): (ParsedReceipt & { screenshotTime?: string }) | null {
   const lines = instapayLines(page);
   const text = page.text || '';
-  if (!/\bpowered\b|transaction\s+(?:successful|was successful)|approved\s+transaction/i.test(text)) return null;
   const amountLines = lines.filter(l => l.bbox!.y0 < layout.amountBottom && l.bbox!.y1 > layout.amountTop);
+  // Branding confirms the template. The Arabic InstaPay screen («تمت العملية بنجاح», no «Powered by»
+  // footer) shows the English model nothing it can read — except the figure with its orange EGP
+  // («200EGp») and the sender's @instapay address, which together are the same confirmation.
+  const branded = /\bpowered\b|transaction\s+(?:successful|was successful)|approved\s+transaction/i.test(text);
+  const currencyBand = amountLines.some(l => /\d[\s¢€]*e[gco]p/i.test(normalizeOcrText(l.text)));
+  if (!branded && !(currencyBand && new RegExp(HANDLE.source, 'i').test(text))) return null;
   const figures = amountLines.flatMap(l => {
     const clean = normalizeOcrText(l.text);
     const matches = [...clean.matchAll(/(?<![\d.])(\d{1,7}(?:\.\d{1,2})?)(?![\d.])/g)];

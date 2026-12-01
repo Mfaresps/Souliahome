@@ -98,9 +98,10 @@ const TRANSFER_LABEL_AMOUNT = new RegExp(`(?:transfer\\s*amount|amount\\s*(?:tra
 
 // `EGP` and its observed misreadings. «م0 500» is EGP rendered in orange and read as Arabic.
 // «500 cp» / «600 tcp» / «500 cece» (Nov 2026, InstaPay → wallet): the orange EGP read badly.
+// «200 ce» (Dec 2026, Arabic InstaPay screen read by the English model): the same orange EGP.
 // Accepted only directly after the figure, never as a free-standing word.
 const CURRENCY_AFTER = new RegExp(`(?:^|[^A-Za-z])(?:egp|ecp|eop|ep)\\s*${NUM}(?![\\d])`, 'i');
-const CURRENCY_BEFORE = new RegExp(`(?<![\\d.])${NUM}\\s*(?:[¢€]\\s*){0,2}(?:[e€][gco]p|ep|cp|tcp|cece)\\b`, 'i');
+const CURRENCY_BEFORE = new RegExp(`(?<![\\d.])${NUM}\\s*(?:[¢€]\\s*){0,2}(?:[e€][gco]p|ep|cp|tcp|cece|ce)\\b`, 'i');
 const CURRENCY_MEEM = new RegExp(`م\\d\\s+${NUM}(?![\\d])`);
 // «مدع 1,000» — the orange EGP read by the Arabic model, before the figure in RTL order.
 const CURRENCY_MDA = new RegExp(`(?:^|\\s)مدع\\s+${NUM}(?![\\d.])`);
@@ -261,6 +262,13 @@ function detectVault(text: string, hasTransferSentence: boolean): { method: Rece
     if (/send\s*money/i.test(text)) return { method: 'Instapay', pattern: 'instapay' };
     // Sender AND receiver handles both read → the destination is an Instapay address.
     if (handles.length >= 2) return { method: 'Instapay', pattern: 'instapay' };
+    // The Arabic screen heads its recipient card «إلى انستاباي»; OCR often drops the «إلى» (an icon
+    // sits before it) and leaves «انستاباي» alone on its line. The sender card never names the rail
+    // (it shows the bank), so a standalone rail name AFTER the sender's address is the destination.
+    const senderAt = recipientLines.findIndex(line => /@\s*\w*pay\b/i.test(line.replace(/\s*@[\s@]*/g, '@')));
+    if (senderAt >= 0 && recipientLines.slice(senderAt + 1).some(line => /^(?:[إا]ل[يى]\s+)?[إا]نستا\s*با[يى][.!،]?$/.test(line))) {
+      return { method: 'Instapay', pattern: 'instapay' };
+    }
     // A censored sender need not have a readable handle. A labelled recipient does.
     const to = recipientLines.findIndex(line => /^(?:to|إلى|الى)(?:\s|[:：]|$)/i.test(line));
     if (to >= 0) {
