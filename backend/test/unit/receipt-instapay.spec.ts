@@ -39,7 +39,16 @@ describe('InstaPay relative receipt anchors', () => {
   });
 
   it('requires receipt branding as well as image anchors', () => {
-    expect(parseInstapayLayout(page(normal().slice(1)), layout)).toBeNull();
+    const unbranded = normal().slice(1); unbranded[0] = line('1,000', 240);
+    expect(parseInstapayLayout(page(unbranded), layout)).toBeNull();
+    expect(parseInstapayLayout(page(normal().slice(1).filter(l => !l.text.includes('@'))), layout)).toBeNull();
+  });
+
+  it('reads the Arabic screen, where the English model sees only «200EGp» and the sender address', () => {
+    // Dec 2026: «تمت العملية بنجاح», no «Powered by» footer — nothing English for the branding gate.
+    const lines = [line('alhiy dlnell ani', 100), line('200EGp', 240), line('Jgaall inal gholl', 320),
+      line('amrsender@instapay', 500), line('Sshliwil Jj', 820), line('01008835575', 900)];
+    expect(parseInstapayLayout(page(lines), layout)).toMatchObject({ amount: 200, senderHandle: 'amrsender@instapay' });
   });
 
   it('keeps absent details empty and never treats a recipient phone as a reference', () => {

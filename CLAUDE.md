@@ -100,6 +100,30 @@ Owner's rules: a right password on a device that is not trusted is not enough fo
   revert-checked: dropping the employee rule fails 2). Compiled API loads. **Not clicked through in a browser /
   not tried with real SMTP.**
 
+## Deposit Receipt OCR — the Arabic InstaPay Screen (Dec 1, 2026)
+
+A 200 EGP InstaPay receipt (Arabic UI, new design: «تمت العملية بنجاح», no «Powered by IPN» footer) came back
+with no amount. Reproduced with `test/manual/receipt-ocr.cjs`; three rules each dropped the figure:
+- The precise InstaPay reader (`parseInstapayLayout`) had read «200» at 96% from the orange-EGP band, then
+  refused the receipt because its gate wanted English branding («Transaction Successful» / «Powered by»).
+  Now a figure with EGP in the amount band («200EGp») + an `@instapay` address is the same confirmation.
+- The Arabic pass reads «200 EGP» as «م2006» (the documented glued-«م» garble, refused on purpose); the
+  English pass reads it as «200 ce» — «ce» joined the accepted orange-EGP misreadings (`CURRENCY_BEFORE`).
+- The recipient card is headed «إلى انستاباي»; OCR drops the «إلى» (an icon sits before it), so the vault
+  rule never saw «إلى انستاباي» on one line. A standalone «انستاباي» line AFTER the sender's address now
+  means Instapay (`detectVault`; the sender card shows the bank, never the rail).
+Result on the real screenshot: 200 / Instapay / confident, 1.5 s. Tests: fixture 20 in
+`deposit-receipts-ocr.json` (+2 synthetic cases in the parser spec, +1 in `receipt-instapay.spec.ts`).
+
+## InstaPay Receipt OCR: the Arabic Screen Read by the English Model (Dec 1, 2026)
+
+`parseInstapayLayout` no longer requires the «Powered by / transaction successful» branding: the Arabic
+InstaPay screen («تمت العملية بنجاح», no footer) is accepted when the amount band carries the orange EGP
+(«200EGp») AND an @instapay handle is on the page. `CURRENCY_BEFORE` also accepts «ce» as a misread EGP
+(only after a figure). `detectVault`: a standalone «انستاباي» line AFTER the sender's @…pay address is the
+destination (OCR drops the «إلى» before it). Fixture + cases in `receipt-instapay.spec.ts` /
+`deposit-receipt-parser.spec.ts` (105).
+
 ## Bosta Fees: «المتوقعة» Until the Wallet Deducts Them (Dec 1, 2026)
 
 `BostaPricing.feesSource` = `'wallet'` (parsed from `wallet.cashCycle` — what Bosta actually deducted) or `'log'`
@@ -6843,6 +6867,7 @@ idea as «تجهيز بدون مسح» in the prep workspace.
 
 | Date | Change | Impact |
 |------|--------|--------|
+| Dec 1, 2026 | Deposit-receipt OCR reads the Arabic InstaPay screen: the precise reader no longer needs English branding, «ce» accepted as the orange EGP, a standalone «انستاباي» after the sender = Instapay | See "Deposit Receipt OCR — the Arabic InstaPay Screen" above |
 | Nov 29, 2026 | Sign-in page redesigned: bright white, logo as a faint background mark, mouse-following background, the quote «Little details change everything», official social icons; login logic unchanged | See "Login Page — Bright Redesign" above |
 | Nov 29, 2026 | Sign-in page shows the accounts saved on this device (photo + name, «متابعة» → password only), with a «إزالة الحسابات من هذا المتصفح» window; no saved account → the ordinary form | See "Login Page — Saved Accounts «متابعة»" above |
 | Nov 27, 2026 | Shopify edit window: «شحن مجاني» switch (customer pays no shipping; confirmed as shipping 0 with the original kept on the invoice record), and an extra discount larger than what Shopify left of the items is refused with a clear message instead of showing «−120» that changed nothing | See "Shopify Edit Window — «شحن مجاني»" above |

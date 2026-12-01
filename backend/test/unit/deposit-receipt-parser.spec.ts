@@ -41,6 +41,7 @@ describe('real receipts — amount and vault', () => {
     [17, 3000, W, 'USSD — one pass reverses the line order'],
     [18, 400, W, 'USSD over the home screen, «ثم تحوبل» misread'],
     [19, 1020, W, 'USSD; the other pass read «00»'],
+    [20, 200, 'Instapay', 'Arabic Instapay screen (Dec 2026); «م2006» in the Arabic pass, «200 ce» in the English one'],
   ];
   it.each(CASES)('#%i → %p / %p (%s)', (i, amount, vault) => {
     const r = both(i);
@@ -59,7 +60,7 @@ describe('real receipts — amount and vault', () => {
   it('never makes a wrong suggestion across the whole set', () => {
     const expected: Record<number, number | null> = {
       3: 2000, 4: 500, 5: 400, 6: 500, 7: null, 8: 500, 9: 500, 10: null, 11: null,
-      12: 1250, 13: 120, 14: 800, 15: 500, 16: 2000, 17: 3000, 18: 400, 19: 1020,
+      12: 1250, 13: 120, 14: 800, 15: 500, 16: 2000, 17: 3000, 18: 400, 19: 1020, 20: 200,
     };
     for (const [i, amount] of Object.entries(expected)) {
       const r = both(Number(i));
@@ -249,7 +250,14 @@ describe('rules on synthetic text', () => {
     expect(parseReceiptText('ثم تحويل 2000 جنيه لرقم 01008835575 مصاريف\nالخدمة 1 جنيه . اطلب 9#* و')).toMatchObject({ amount: 2000, method: W, pattern: 'ussd' });
   });
 
-  it.each(['600 tcp', '500 cece'])('reads the orange-EGP misreading %s right after the figure', text => {
+  it('a standalone «انستاباي» after the sender address is the destination; before it, it is not', () => {
+    const screen = (order: string[]) => parseReceiptText(['تمت العملية بنجاح', '200 EGP', ...order, '01008835575'].join('\n'));
+    expect(screen(['customer7@instapay', 'انستاباي', 'محمد ف***'])).toMatchObject({ amount: 200, method: 'Instapay', pattern: 'instapay' });
+    expect(screen(['انستاباي', 'محمد ف***'])).toMatchObject({ amount: 200, method: '' });
+    expect(screen(['customer7@instapay', 'إلى المحفظة', 'انستاباي'])).toMatchObject({ amount: 200, method: W });
+  });
+
+  it.each(['600 tcp', '500 cece', '200 ce'])('reads the orange-EGP misreading %s right after the figure', text => {
     expect(parseReceiptText(`Your transaction was successful\n${text}\nnancy@instapay\nMobile Wallet`).amount).toBe(Number(text.split(' ')[0]));
   });
   it('«تحويل اموال» marks the Vodafone Cash app receipt', () => {
