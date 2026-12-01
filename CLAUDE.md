@@ -100,6 +100,15 @@ Owner's rules: a right password on a device that is not trusted is not enough fo
   revert-checked: dropping the employee rule fails 2). Compiled API loads. **Not clicked through in a browser /
   not tried with real SMTP.**
 
+## Bosta Fees: «المتوقعة» Until the Wallet Deducts Them (Dec 1, 2026)
+
+`BostaPricing.feesSource` = `'wallet'` (parsed from `wallet.cashCycle` — what Bosta actually deducted) or `'log'`
+(the shipment log's closing price, which can still change). Stored on the settlement as `fees.source`. The review
+row, the statement's «مقارنة بالتعريفة» section and the approve dialog read «رسوم بوسطة المتوقعة» + a note («لم تخصم
+بوسطة الرسوم من المحفظة بعد») while the source is `log`, and «ما أخذته بوسطة» once it is `wallet` (`_csFeesTaken`;
+rows written before the field: settled → took, else expected). Display only — the settlement maths is unchanged.
+Tests: 2 cases in `bosta-pricing.spec.ts` (24).
+
 ## Follow-up Deposit Wording Follows the Deposit (Nov 29, 2026)
 
 #3307: a deposit receipt closed the confirmation trail as «العميل أكد الطلب — تم تسجيل ديبوزت بانتظار المراجعة»; the

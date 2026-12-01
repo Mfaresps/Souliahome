@@ -86714,6 +86714,7 @@ Object.assign(TRANSLATIONS, {
   csBatchNote:{ar:'تحويل مجمع · دخل الخزنة بالصافي مرة واحدة',en:'Grouped transfer · credited to the vault once, net of fees'},
   csBatchOrder:{ar:'حصة الطلب ضمن التحويل المجمع',en:'Order share in the grouped transfer'},
   csWalletEffect:{ar:'صافي الطلب في محفظة بوسطة',en:'Order net in Bosta wallet'},
+  csWalletEffectExp:{ar:'الصافي المتوقع في محفظة بوسطة',en:'Expected net in Bosta wallet'},
   csSt_wallet:{ar:'في محفظة بوسطة',en:'In Bosta wallet'},
   csWalletNote:{ar:'التحصيل ومستحقات الشحن في محفظة بوسطة. موعد التحويل تقديري؛ لا يدخل مبلغ إلى الخزنة حتى تأكيد القيمة الفعلية ورقم فاتورة السحب.',en:'Collections and shipping fees are held in Bosta wallet. The transfer date is an estimate; no vault credit is posted until the actual amount and cashout invoice number are confirmed.'},
   csResWallet:{ar:'{n} طلب في محفظة بوسطة بانتظار مطابقة التحويل البنكي',en:'{n} orders in Bosta wallet awaiting bank transfer reconciliation'},
@@ -86758,6 +86759,8 @@ Object.assign(TRANSLATIONS, {
   csSecCompare:{ar:'مقارنة بالتعريفة',en:'Versus the tariff'},
   csTariffOnInvoice:{ar:'التعريفة على الفاتورة',en:'Tariff on the invoice'},
   csBostaTook:{ar:'ما أخذته بوسطة',en:'What Bosta took'},
+  csBostaExpected:{ar:'رسوم بوسطة المتوقعة',en:'Expected Bosta fees'},
+  csNotInWalletYet:{ar:'لم تخصم بوسطة الرسوم من المحفظة بعد، والرقم من سجل الشحنة وقد يتغير.',en:'Bosta has not deducted the fees from the wallet yet; this figure is from the shipment log and may change.'},
   csOver:{ar:'زيادة على الشحن',en:'Shipping overcharge'},
   csSaving:{ar:'وفر شحن',en:'Shipping saving'},
   csMatch:{ar:'مطابق',en:'Matches'},
@@ -86804,6 +86807,7 @@ Object.assign(TRANSLATIONS, {
   csClose:{ar:'إغلاق',en:'Close'},
   csApproveTitle:{ar:'اعتماد تسوية #{r}',en:'Approve settlement #{r}'},
   csApproveWhy:{ar:'أخذت بوسطة {f} والتعريفة {b}، زيادة {v} فوق حد {l}.',en:'Bosta took {f} against a {b} tariff — {v} over the {l} limit.'},
+  csApproveWhyExp:{ar:'رسوم بوسطة المتوقعة {f} والتعريفة {b}، أي زيادة {v} فوق حد {l}.',en:'Expected Bosta fees are {f} against a {b} tariff — {v} over the {l} limit.'},
   csApproveNote:{ar:'الاعتماد يتجاوز حد السعر فقط. أي تعارض آخر يُبقي الطلب في المراجعة.',en:'Approval overrides the price limit only. Any other conflict keeps it in review.'},
   csDisputeTitle:{ar:'نزاع مع بوسطة · #{r}',en:'Dispute with Bosta · #{r}'},
   csDisputePh:{ar:'مثلاً: الوزن المسجل عند بوسطة أكبر من الحقيقي',en:'e.g. Bosta recorded a heavier weight than the parcel'},
@@ -87088,13 +87092,21 @@ function renderCsTab() {
   _csSetBadge(c.review);
 }
 
+// Bosta's fee is a fact only once its wallet deducted it; before that it is the shipment log's price.
+// Rows written before `fees.source` existed: a settled one keeps «took», anything else is expected.
+function _csFeesTaken(cs) {
+  const src = cs?.fees?.source;
+  return src ? src === 'wallet' : cs?.status === 'settled';
+}
+
 function _csReviewRowHtml(r) {
   const cs = r.carrierSettlement || {};
+  const taken = _csFeesTaken(cs);
   const why = cs.reason === 'variance-over-limit'
-    ? `${t('csBostaTook')} ${_csN(cs.fees?.priceAfterVat)} · ${t('csTariffOnInvoice')} ${_csN(cs.billedShip)} · <b class="cs-up">${_csS(cs.variance)}</b>`
+    ? `${t(taken ? 'csBostaTook' : 'csBostaExpected')} ${_csN(cs.fees?.priceAfterVat)} · ${t('csTariffOnInvoice')} ${_csN(cs.billedShip)} · <b class="cs-up">${_csS(cs.variance)}</b>`
     : esc(_csReasonLabel(cs.reason));
   const chg = (cs.priceChanges || []).find(c => c.sizeBefore && c.sizeAfter && c.sizeBefore !== c.sizeAfter);
-  const sub = [chg ? t('csChgSize', { r: _csRoleLabel(chg.byRole), a: chg.sizeBefore, b: chg.sizeAfter }) : '', cs.reason === 'variance-over-limit' ? `${t(cs.phase === 'wallet' ? 'csWalletEffect' : 'csWillBook')} ${_csMoney(cs.net)}` : ''].filter(Boolean).map(esc).join(' · ');
+  const sub = [chg ? t('csChgSize', { r: _csRoleLabel(chg.byRole), a: chg.sizeBefore, b: chg.sizeAfter }) : '', cs.reason === 'variance-over-limit' ? `${t(cs.phase === 'wallet' ? (taken ? 'csWalletEffect' : 'csWalletEffectExp') : 'csWillBook')} ${_csMoney(cs.net)}` : ''].filter(Boolean).map(esc).join(' · ');
   const canDecide = _csCan('approve');
   return `<div class="cs-rq">
     <div class="cs-rq-why"><span class="cs-ref">#${esc(r.ref || '')}</span> · ${why}${sub ? `<small>${sub}</small>` : ''}</div>
@@ -87305,7 +87317,8 @@ function _csStatementHtml(tx) {
       : `<div class="cs-ln is-tot cs-down"><span>${esc(t('csSaving'))}</span>${_csN(-v)}</div>`;
     feesSec += `<div class="cs-sec"><div class="cs-sec-l">${esc(t('csSecCompare'))}</div>
       <div class="cs-ln"><span>${esc(t('csTariffOnInvoice'))}</span>${_csN(cs.billedShip)}</div>
-      <div class="cs-ln"><span>${esc(t('csBostaTook'))}</span>${_csN(pav)}</div>${cmpLine}</div>`;
+      <div class="cs-ln"><span>${esc(t(_csFeesTaken(cs) ? 'csBostaTook' : 'csBostaExpected'))}</span>${_csN(pav)}</div>${cmpLine}
+      ${_csFeesTaken(cs) ? '' : `<div class="cs-sub">${esc(t('csNotInWalletYet'))}</div>`}</div>`;
     if ((cs.priceChanges || []).length) {
       feesSec += `<div class="cs-sec"><div class="cs-sec-l">${esc(t('csSecWhy'))}</div>${cs.priceChanges.map(c => `<div class="cs-chg"><span class="cs-d">${esc(_csDateTime(c.at))}</span><span>${esc(c.sizeBefore && c.sizeAfter && c.sizeBefore !== c.sizeAfter ? t('csChgSize', { r: _csRoleLabel(c.byRole), a: c.sizeBefore, b: c.sizeAfter }) : t('csChgPrice', { r: _csRoleLabel(c.byRole) }))}</span><span>${c.priceBefore != null ? _csN(c.priceBefore) + ' → ' : ''}${_csN(c.priceAfter)}</span></div>`).join('')}</div>`;
     }
@@ -87364,11 +87377,12 @@ function openCsApprove(id) {
   const cs = tx.carrierSettlement || {};
   _csAp = { id: String(id), vault: cs.vaultMethod || settings?.autoSettleVaultMethod || 'تحويل بنكي', busy: false };
   const why = cs.reason === 'variance-over-limit'
-    ? t('csApproveWhy', { f: _csMoney(cs.fees?.priceAfterVat), b: _csMoney(cs.billedShip), v: _csMoney(cs.variance), l: fmtN(cs.limitUsed) })
+    ? t(_csFeesTaken(cs) ? 'csApproveWhy' : 'csApproveWhyExp', { f: _csMoney(cs.fees?.priceAfterVat), b: _csMoney(cs.billedShip), v: _csMoney(cs.variance), l: fmtN(cs.limitUsed) })
     : _csReasonLabel(cs.reason);
   openModal(`<div class="cs-dlg-h"><h3>${esc(t('csApproveTitle', { r: tx.ref || '' }))}</h3><button class="modal-x" onclick="closeModal()" aria-label="${escHtml(t('close'))}">&times;</button></div>
     <div class="cs-dlg-b" id="cs-ap-body">
       <div class="cs-callout${cs.reason === 'variance-over-limit' ? '' : ' is-bad'}">${esc(why)}</div>
+      ${cs.reason === 'variance-over-limit' && !_csFeesTaken(cs) ? `<div class="cs-sub">${esc(t('csNotInWalletYet'))}</div>` : ''}
       <div class="cs-sec"><div class="cs-sec-l">${esc(t('csPvVault'))}</div>${_csVaultCardsHtml(_csAp.vault, '_csApPick')}</div>
       <div class="cs-ln is-hero"><span>${esc(t('csWillBook'))}</span>${_csS(cs.net)}</div>
       <div class="cs-sub">${esc(t('csApproveNote'))}</div>

@@ -40,6 +40,8 @@ export interface BostaPricing {
   deliveredAt: string;
   isDelivered: boolean;
   priceChanges: BostaPriceChange[];
+  /** 'wallet' = what Bosta actually deducted (cashCycle); 'log' = the shipment's price before any deduction. */
+  feesSource: 'wallet' | 'log';
 }
 
 export const r2 = (n: number): number => Math.round((Number(n) || 0) * 100) / 100;
@@ -102,6 +104,7 @@ export function parseBostaPricing(raw: any): BostaPricing | null {
     deliveredAt: String(d.state?.deliveryTime || deliveredEv?.date || ''),
     isDelivered: Number(stateCode) === 45 || String(d.state?.value || '').toLowerCase() === 'delivered',
     priceChanges: changes,
+    feesSource: 'log',
   };
 }
 
@@ -121,9 +124,9 @@ export function parseBostaSettlementPricing(raw: any): BostaPricing | null {
     sizeEffectCost: null, insurance: num(cc.insurance_fees), vatRate: null, sizeName: String(cc.size || ''),
     cod: r2(cod ?? d.cod ?? 0), deliveredAt: String(d.state?.deliveryTime || ''),
     isDelivered: Number(state) === 45 || String(d.state?.value || '').toLowerCase() === 'delivered',
-    priceChanges: [],
+    priceChanges: [], feesSource: 'wallet',
   };
-  return { ...(parsed || fallback), priceAfterVat: r2(fees), cod: r2(cod ?? parsed?.cod ?? d.cod ?? 0) };
+  return { ...(parsed || fallback), priceAfterVat: r2(fees), cod: r2(cod ?? parsed?.cod ?? d.cod ?? 0), feesSource: 'wallet' };
 }
 
 export type SettleOutcome = 'settle' | 'review' | 'skip';

@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import {
   parseBostaPricing,
+  parseBostaSettlementPricing,
   decideSettlement,
   BostaPricing,
 } from '../../src/shared/bosta-pricing.util';
@@ -19,11 +20,23 @@ const FIXTURE = JSON.parse(
 
 const priced = (over: Partial<BostaPricing> = {}): BostaPricing => ({
   priceAfterVat: 114, priceBeforeVat: 100, shippingFee: 95, sizeEffectCost: 5, insurance: 5, vatRate: 0.14,
-  sizeName: 'Large', cod: 510, deliveredAt: '2026-09-30T10:26:48.754Z', isDelivered: true, priceChanges: [], ...over,
+  sizeName: 'Large', cod: 510, deliveredAt: '2026-09-30T10:26:48.754Z', isDelivered: true, priceChanges: [], feesSource: 'log', ...over,
 });
 
 const input = (over: any = {}) => ({
   remaining: 510, billedShip: 120, pricing: priced(), hasOpenConflict: false, hasPriorCollection: false, reviewLimit: 20, ...over,
+});
+
+describe('fee source — expected (log) vs deducted (wallet)', () => {
+  it('a shipment log price is only expected', () => {
+    expect(parseBostaPricing(FIXTURE)!.feesSource).toBe('log');
+    expect(parseBostaSettlementPricing({ ...FIXTURE, wallet: { cashCycle: null } })!.feesSource).toBe('log');
+  });
+  it('the wallet deduction is what Bosta took', () => {
+    const p = parseBostaSettlementPricing({ ...FIXTURE, wallet: { cashCycle: { bosta_fees: 165.25, cod: 510 } } })!;
+    expect(p.feesSource).toBe('wallet');
+    expect(p.priceAfterVat).toBe(165.25);
+  });
 });
 
 describe('parseBostaPricing — the real #2638 payload', () => {

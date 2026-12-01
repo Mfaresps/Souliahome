@@ -147,6 +147,7 @@ export class CarrierAutoSettleService {
       fees: p ? {
         priceAfterVat: p.priceAfterVat, priceBeforeVat: p.priceBeforeVat, shippingFee: p.shippingFee,
         sizeEffectCost: p.sizeEffectCost, insurance: p.insurance, vatRate: p.vatRate, sizeName: p.sizeName,
+        source: p.feesSource,
       } : null,
       priceChanges: p ? p.priceChanges : [],
       variance: d ? d.variance : 0,
