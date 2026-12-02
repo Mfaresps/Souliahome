@@ -294,6 +294,12 @@ describe('Actual warehouse management script in Chromium', () => {
     const batchNumbers = await page.$$eval('#iu-previews .iu-cover-batch-number', els => els.map(el => el.textContent));
     expect(new Set(coverCodes).size).toBe(2);
     expect(batchNumbers).toEqual(['A381ED3A', 'B4D9A711']);
+    // The label window prints itself (popup.print()); headless Chrome then refuses a PDF of that same page.
+    // Here the opener records the print request instead of opening the system dialog.
+    await page.evaluate(() => {
+      const open = window.open; (window as any).__labelPrints = 0;
+      window.open = function (...args: any[]) { const w = open.apply(window, args as any); if (w) (w as any).print = () => { (window as any).__labelPrints++; }; return w; } as any;
+    });
     const target = browser.waitForTarget(target => target.type() === 'page' && target.url() === 'about:blank');
     await clickPrint(); const popup = await (await target).page();
     await page.waitForFunction(() => !!document.querySelector('#iu-preview-section .iu-print-success'));
@@ -304,6 +310,7 @@ describe('Actual warehouse management script in Chromium', () => {
     expect(await popup!.$$eval('.iu-label', els => els.map(el => el.classList.contains('iu-label-batch-cover') ? `cover:${el.querySelector('.iu-cover-name')!.textContent}` : el.querySelector('.iu-label-sku strong')!.textContent))).toEqual(order);
     const pdf = Buffer.from(await popup!.pdf({ preferCSSPageSize: true })).toString('latin1');
     expect((pdf.match(/\/Type \/Page\b/g) || []).length).toBe(32);
+    expect(await page.evaluate(() => (window as any).__labelPrints)).toBe(1);
     expect(calls.find(call => call.path.endsWith('/requests')).data.unitIds).toHaveLength(30);
     await popup!.close();
   }, 15000);
@@ -330,8 +337,10 @@ describe('Actual warehouse management script in Chromium', () => {
     expect(await page.$eval('#iu-label-audit', el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({ path: resolve(auditArtifacts, 'mobile.png') });
     await page.setViewport({ width: 1440, height: 1000 });
-    await page.click('#iu-line-next');
-    await page.waitForFunction(() => document.querySelector('#iu-line-units-meta')!.textContent!.includes('page 2'));
+    // Since Nov 16, 2026 the window loads the whole product (≤500 pieces) into one list: no page buttons,
+    // the piece from the second API page is in it, and the audit keeps both checks.
+    expect(await page.$eval('#iu-line-next', el => (el as HTMLElement).hidden)).toBe(true);
+    expect(await page.$eval('#iu-line-units-meta', el => el.textContent)).toContain('120 pieces');
     expect(await page.$eval('#iu-label-audit', el => el.textContent)).toContain('2 checked');
     await page.click('#iu-audit-preview');
     await page.waitForSelector('#iu-preview-section[open]');
@@ -357,20 +366,19 @@ describe('Actual warehouse management script in Chromium', () => {
     expect(await page.$eval('#iu-audit-feedback', el => el.textContent)).toContain('تم فحص الملصق');
     await page.screenshot({ path: resolve(auditArtifacts, 'arabic.png') });
   }, 15000);
-  it('opens the shared scanner only on demand and validates without purchasing or printing', async () => {
-    expect(await page.$('[data-scan-input]')).toBeNull(); await page.click('#iu-open-scanner');
-    await page.type('[data-scan-input]', labels[0].barcode); await page.keyboard.press('Enter');
-    await page.waitForFunction(() => document.querySelector('[data-scan-message]')!.textContent!.includes('Piece identified'));
-    expect(calls.filter(call => call.path.endsWith('/scans/validate'))).toHaveLength(1);
-    expect(calls.some(call => call.path.endsWith('/requests') || call.path.includes('/convert'))).toBe(false);
-    expect(await page.$('[data-scan-video]:not([hidden])')).toBeNull();
+  // The page had its own «open scanner» button; scanning moved to the header scanner (covered by
+  // inventory-scanning-ui / global-search-scanner-ui). The page itself must not scan, buy or print.
+  it('mounts no scanner of its own and validates, purchases or prints nothing by itself', async () => {
+    expect(await page.$('[data-scan-input]')).toBeNull();
+    expect(await page.$('[data-scan-video]')).toBeNull();
+    expect(calls.some(call => call.path.endsWith('/scans/validate') || call.path.endsWith('/requests') || call.path.includes('/convert'))).toBe(false);
   });
   it('separates SKU/products from individual units, uses no implicit label size and has no mobile overflow', async () => {
     for (const width of [320, 360, 768, 1280]) {
       await page.setViewport({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
-    expect(await page.$eval('#iu-size', el => (el as HTMLSelectElement).value)).toBe('');
+    expect(await page.$eval('#iu-size', el => (el as HTMLSelectElement).value)).toBe('50x25'); // pre-selected paper (Oct 20, 2026)
     expect(await page.$eval('#iu-products', el => el.textContent)).toContain('SKU-1');
     expect(await page.$$eval('#iu-units code', els => els.map(el => el.textContent))).toContain(labels[0].unitId);
   });
@@ -394,7 +402,7 @@ describe('Actual warehouse management script in Chromium', () => {
     configMissing = true; await page.evaluate(() => window.renderBarcodeManagement());
     expect(await page.$eval('#iu-error-title', el => el.textContent)).toBe('Barcode service unavailable');
     expect((await page.$eval('#iu-error-detail', el => el.textContent))?.toLowerCase()).toContain('rebuild and restart');
-    for (const selector of ['#iu-query', '#iu-status', '#iu-size', '#iu-open-scanner', '#iu-select-page', '#iu-preview', '#iu-print', '#iu-next']) {
+    for (const selector of ['#iu-query', '#iu-status', '#iu-size', '#iu-select-page', '#iu-preview', '#iu-print', '#iu-next']) {
       expect(await page.$eval(selector, el => (el as HTMLButtonElement).disabled)).toBe(true);
     }
     expect(await page.$eval('#iu-stat-units', el => el.textContent)).toBe('—');
@@ -402,7 +410,7 @@ describe('Actual warehouse management script in Chromium', () => {
     expect(await page.$eval('#iu-error', el => (el as HTMLElement).hidden)).toBe(true);
     expect(await page.$eval('#iu-connection', el => el.textContent)).toBe('Connected');
     expect(await page.$eval('#iu-stat-units', el => el.textContent)).toBe('2');
-    expect(await page.$eval('#iu-size', el => (el as HTMLSelectElement).value)).toBe('');
+    expect(await page.$eval('#iu-size', el => (el as HTMLSelectElement).value)).toBe('50x25'); // pre-selected paper (Oct 20, 2026)
   });
   it('keeps failed data requests distinct from empty stock and recovers without losing the search', async () => {
     listFailure = true; await page.type('#iu-query', 'Cotton');
@@ -549,13 +557,14 @@ describe('Actual warehouse management script in Chromium', () => {
   it('blocks overflowing labels, unsafe text and mismatched barcode identities', async () => {
     labels[0].productName = 'W'.repeat(600);
     await page.click('#iu-select-page'); await page.select('#iu-size', '60x40'); await page.click('#iu-preview');
-    await page.waitForFunction(() => document.querySelector('#iu-message')!.textContent!.includes('overflows'));
+    // The batch cover (Nov 2026) meets the long name first («too long for the batch cover»); either refusal blocks printing.
+    await page.waitForFunction(() => /overflows|too long/.test(document.querySelector('#iu-message')!.textContent!));
     expect(await page.$eval('#iu-print', el => (el as HTMLButtonElement).disabled)).toBe(true);
     expect(await page.evaluate(() => window.InventoryUnitLabels.labelHtml({ unitId: '507f1f77bcf86cd799439031', barcode: 'SU-507F1F77BCF86CD799439031', productName: '<img src=x onerror=alert(1)>', sku: 'A', svg: '<svg/>' }, { widthMm: 60, heightMm: 40, qrMm: 23 }))).toContain('&lt;img');
-    await expect(page.evaluate(() => window.InventoryUnitLabels.labelHtml({ unitId: 'wrong', barcode: 'SKU-1' }, {}))).rejects.toThrow('Invalid backend label identity');
+    await expect(page.evaluate(() => window.InventoryUnitLabels.labelHtml({ unitId: 'wrong', barcode: 'SKU-1' }, {}))).rejects.toThrow('Invalid label identity');
   });
   it('shows empty, permission-denied and translated mobile states', async () => {
-    await page.type('#iu-query', 'missing'); await page.waitForFunction(() => document.querySelector('#iu-units')!.textContent!.includes('No tracked units'));
+    await page.type('#iu-query', 'missing'); await page.waitForFunction(() => document.querySelector('#iu-units')!.textContent!.includes('No matching pieces'));
     await page.evaluate(() => { currentLang = 'ar'; return window.renderBarcodeManagement(); });
     expect(await page.$eval('h1', el => el.textContent)).toBe('إدارة المخازن');
     deny = true; await page.evaluate(() => window.renderBarcodeManagement());
@@ -570,10 +579,14 @@ describe('Actual warehouse management script in Chromium', () => {
   it('requires explicit receipt opt-in, custody and location without generating any unit identity', async () => {
     await page.evaluate(() => { const form = document.createElement('div'); form.id = 'receipt-fields'; form.innerHTML = (window as any).purchaseReceiptFields(); document.body.append(form); });
     expect(await page.evaluate(() => (window as any).readPurchaseReceiptTracking())).toBeNull();
+    // Since Nov 15, 2026 the one box «Received in good condition · create barcodes» IS the confirmation of
+    // physical receipt and sound condition; the reference is optional and the warehouse defaults to MAIN.
     await page.click('#conv-track-units');
-    await expect(page.evaluate(() => (window as any).readPurchaseReceiptTracking())).rejects.toThrow('Confirm physical receipt');
-    await page.type('#conv-unit-warehouse', 'COUNTED-LOCATION'); await page.type('#conv-unit-reason', 'Signed receipt'); await page.click('#conv-unit-possession');
-    expect(await page.evaluate(() => (window as any).readPurchaseReceiptTracking())).toEqual({ warehouseCode: 'COUNTED-LOCATION', reason: 'Signed receipt', physicalPossessionConfirmed: true });
+    expect(await page.evaluate(() => (window as any).readPurchaseReceiptTracking())).toEqual({ warehouseCode: 'MAIN', reason: '', physicalPossessionConfirmed: true, inspectionPassed: true });
+    await page.type('#conv-unit-reason', 'Signed receipt');
+    expect(await page.evaluate(() => (window as any).readPurchaseReceiptTracking())).toMatchObject({ reason: 'Signed receipt', physicalPossessionConfirmed: true, inspectionPassed: true });
+    await page.click('#conv-track-units'); // unticking withdraws it again
+    expect(await page.evaluate(() => (window as any).readPurchaseReceiptTracking())).toBeNull();
     expect(await page.evaluate(() => { receiver = false; return (window as any).purchaseReceiptFields(); })).toBe('');
     expect(calls.some(call => call.path.includes('/convert'))).toBe(false);
   });
@@ -590,11 +603,13 @@ describe('Actual warehouse management script in Chromium', () => {
       (window as any).navigateTo = () => (window as any).renderBarcodeManagement();
       await (window as any).showPurchaseReceiptSummary('receipt-order');
     }, transactionId);
-    expect(await page.$eval('#receipt-summary', el => el.textContent)).toContain('Print requests do not prove physical printing');
+    // The summary counts print requests separately («Labels sent to print»), never as proof of printing.
+    expect(await page.$eval('#receipt-summary', el => el.textContent)).toContain('Labels sent to print');
     await page.click('#receipt-summary .btn-primary');
     await page.waitForFunction(() => document.querySelector('#iu-invoice-detail')!.textContent!.includes('900011'));
     expect(page.url()).toContain('#warehouse-management/receipt/' + transactionId);
-    await page.waitForFunction(() => document.querySelector('[data-unit-id]'));
+    // The invoice opens on its product lines, each selectable for printing now or later (Nov 16, 2026).
+    await page.waitForFunction(() => document.querySelectorAll('[data-select-line]').length > 0);
     expect(calls.some(call => call.path.endsWith('/requests'))).toBe(false);
   });
   it('implements option A with atomic product selection, cross-invoice persistence and exact line queries', async () => {
@@ -616,20 +631,24 @@ describe('Actual warehouse management script in Chromium', () => {
     await page.select('#iu-size', '60x40'); await page.click('#iu-preview');
     try { await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('#iu-print')!.disabled, { timeout: 3000 }); }
     catch { throw new Error('Preview did not become printable: ' + await page.$eval('#page-barcodes', e => e.textContent)); }
-    expect(await page.$$('.iu-label')).toHaveLength(26);
+    // A batch cover now opens each product group (3 here); the 26 piece labels are unchanged.
+    expect(await page.$$('.iu-label:not(.iu-label-batch-cover)')).toHaveLength(26);
+    expect(await page.$$('.iu-label.iu-label-batch-cover')).toHaveLength(3);
   }, 20000);
   it('registers missing identities with physical evidence without clearing the existing batch', async () => {
     await invoiceWorkspace();
     await page.click('[data-select-line="0"]'); await page.waitForFunction(() => document.querySelector('#iu-stat-selected')!.textContent === '20');
     await page.click('[data-register-line="2"]');
     expect(await page.$eval('#iu-register-form [name=physicalQuantity]', e => (e as HTMLInputElement).value)).toBe('');
-    await page.type('[name=physicalQuantity]', '5'); await page.type('[name=warehouseCode]', 'Main shelf'); await page.type('[name=reason]', 'Verified supplier receipt'); await page.click('[name=physicalPossessionConfirmed]');
+    await page.type('[name=physicalQuantity]', '5'); await page.type('[name=reason]', 'Verified supplier receipt');
+    // The warehouse is a list of real warehouses, pre-set to the invoice's own (multi-warehouse, Nov 2026).
+    expect(await page.$eval('#iu-register-form [name=warehouseCode]', e => [e.tagName, (e as HTMLSelectElement).value])).toEqual(['SELECT', 'MAIN']); await page.click('[name=physicalPossessionConfirmed]');
     await page.click('#iu-register-form button[type=submit]');
     await page.waitForFunction(() => !(document.querySelector('#iu-register-dialog') as HTMLDialogElement).open);
     await page.waitForFunction(() => document.querySelector('[data-select-line="2"]') && !(document.querySelector('[data-select-line="2"]') as HTMLInputElement).disabled);
     expect(await page.$eval('#iu-stat-selected', e => e.textContent)).toBe('20');
     const sent = calls.find(c => c.path.endsWith('/identify'));
-    expect(sent.data).toMatchObject({ physicalQuantity: 5, warehouseCode: 'Main shelf', expectedQuantity: 5, physicalPossessionConfirmed: true });
+    expect(sent.data).toMatchObject({ physicalQuantity: 5, warehouseCode: 'MAIN', expectedQuantity: 5, physicalPossessionConfirmed: true });
     await page.click('[data-select-line="2"]'); await page.waitForFunction(() => document.querySelector('#iu-stat-selected')!.textContent === '25');
   });
   it('places both identity choices on the product and passes its line to QR linking', async () => {
@@ -702,7 +721,9 @@ describe('Actual warehouse management script in Chromium', () => {
     await page.click('#iu-size-picker summary'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Escape');
     expect(await page.$eval('#iu-size-picker', e => (e as HTMLDetailsElement).open)).toBe(false);
     await page.click('#iu-preview'); await page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('#iu-print')!.disabled);
-    expect(await page.$$('.iu-preview-sheet')).toHaveLength(20);
+    // One batch cover sheet before the product's 20 label sheets.
+    expect(await page.$$eval('.iu-preview-sheet', els => els.filter(e => !e.querySelector('.iu-label-batch-cover')).length)).toBe(20);
+    expect(await page.$$eval('.iu-preview-sheet', els => els.filter(e => e.querySelector('.iu-label-batch-cover')).length)).toBe(1);
     await page.screenshot({ path: resolve(folder, 'label-preview.png') });
     const original = await page.$eval('.iu-label', e => e.getBoundingClientRect().width);
     await page.select('#iu-preview-zoom', '150');
