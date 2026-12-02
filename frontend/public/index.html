@@ -26147,7 +26147,7 @@ let vaultUnlocked = false;
 let reportCharts = {};
 let currentLang = 'ar';
 
-const PERMS = ['dashboard','assistant','transaction','inventory','movements','clients','products','suppliers','expenses','complaints','approvals','reports','reports-kpis','reports-charts','reports-discounts','reports-orderaudit','reports-cancellations','reports-shipping','reports-export','carrier-import','vault','users','settings','shopify-orders','shopify-prepare-ship','shopify-reassign','shopify-cancel','shopify-cancel-request','shopify-deposit-upload','shopify-deposit-no-image','shopify-deposit-no-image-otp','shopify-edit-direct','shopify-bundle-discount-override','shopify-free-shipping','csp-view','csp-create','csp-edit','csp-delete','csp-manage-folders','csp-analytics','csp-export','csp-import','delivery-manual-confirm','delivery-view-audit','purchase-create','purchase-view','purchase-edit-price','categories-view','categories-create','categories-edit','categories-delete','categories-assign-products','categories-link-suppliers',
+const PERMS = ['dashboard','assistant','transaction','inventory','movements','clients','products','suppliers','expenses','complaints','approvals','reports','reports-kpis','reports-charts','reports-discounts','reports-orderaudit','reports-cancellations','reports-shipping','reports-export','carrier-import','vault','users','settings','shopify-orders','shopify-prepare-ship','shopify-reassign','shopify-cancel','shopify-cancel-request','shopify-deposit-upload','shopify-deposit-no-image','shopify-deposit-no-image-otp','shopify-edit-direct','shopify-bundle-discount-override','shopify-free-shipping','shopify-followup-board','csp-view','csp-create','csp-edit','csp-delete','csp-manage-folders','csp-analytics','csp-export','csp-import','delivery-manual-confirm','delivery-view-audit','purchase-create','purchase-view','purchase-edit-price','categories-view','categories-create','categories-edit','categories-delete','categories-assign-products','categories-link-suppliers',
   // Supplier account — six read tabs + six money actions. See supPerm() for the legacy alias rule.
   'products-supplier-view','products-analytics','products-specs-view','products-specs-manage','approvals-history','approvals-otp-log','data-export','clients-browse','movements-filters','sales-collect','movements-browse','movements-collections','inventory-log-browse','customers-phone-view','delivery-issues-follow','delivery-issues-close','products-cost-view','products-edit-otp','products-price-sell','categories-edit-otp','pickup-orders','pickup-orders-prepare','pickup-orders-move','pickup-orders-cancel','pickup-orders-bosta','pickup-orders-bosta-cancel',
   'suppliers-tab-invoices','suppliers-tab-pos','suppliers-tab-sreturns','suppliers-tab-payments','suppliers-tab-ledger','suppliers-tab-activity',
@@ -26191,7 +26191,7 @@ const PERMS_AR = {dashboard:'الرئيسية',assistant:'مساعد SOULIA',tra
   'shopify-prepare-ship':'شوبيفاي - تحضير وشحن الطلبات (Prep & Ship)',
   'shopify-reassign':'شوبيفاي - إدارة إسناد الطلبات للموظفين (Assignee)',
   'reports-kpis':'التقارير - مؤشرات الأداء','reports-charts':'التقارير - المبيعات والمشتريات','reports-discounts':'التقارير - أكواد الخصم','reports-orderaudit':'التقارير - تحليل الطلبات','reports-cancellations':'التقارير - الإلغاءات','reports-shipping':'التقارير - تحليل الشحن','reports-export':'التقارير - تصدير Excel/PDF','carrier-import':'تحصيل من ملف شركة الشحن',
-  vault:'الخزنة',users:'المستخدمون',settings:'الإعدادات','shopify-orders':'أوردرات Shopify','shopify-cancel':'شوبيفاي - إلغاء أوردر مباشرة','shopify-cancel-request':'شوبيفاي - طلب إلغاء أوردر (بموافقة مدير)','shopify-edit-direct':'شوبيفاي - تعديل مباشر بدون موافقة المدير (مع تطبيق حد الخصم)','shopify-bundle-discount-override':'شوبيفاي - تطبيق خصم على أجزاء الباقة (استثناء بسبب مكتوب)','shopify-deposit-upload':'شوبيفاي - رفع إيصال تحويل العربون (الاعتماد للمدير فقط)','shopify-deposit-no-image':'شوبيفاي - إضافة عربون بدون صورة تحويل (مباشرة)','shopify-deposit-no-image-otp':'شوبيفاي - إضافة عربون بدون صورة تحويل (بكود OTP من المدير)','shopify-free-shipping':'شوبيفاي - طلب شحن مجاني (بموافقة المدير)','csp-view':'دليل خدمة العملاء - عرض','csp-create':'دليل خدمة العملاء - إضافة بطاقات','csp-edit':'دليل خدمة العملاء - تعديل بطاقات','csp-delete':'دليل خدمة العملاء - حذف بطاقات','csp-manage-folders':'دليل خدمة العملاء - إدارة الفولدرات','csp-analytics':'دليل خدمة العملاء - الإحصائيات','csp-export':'دليل خدمة العملاء - تصدير','csp-import':'دليل خدمة العملاء - استيراد','delivery-manual-confirm':'تأكيد التسليم يدوياً','delivery-view-audit':'عرض سجل تدقيق التسليم','purchase-create':'المشتريات - إنشاء عملية شراء','purchase-view':'المشتريات - عرض فواتير الشراء','purchase-edit-price':'المشتريات - تعديل سعر الشراء',
+  vault:'الخزنة',users:'المستخدمون',settings:'الإعدادات','shopify-orders':'أوردرات Shopify','shopify-cancel':'شوبيفاي - إلغاء أوردر مباشرة','shopify-cancel-request':'شوبيفاي - طلب إلغاء أوردر (بموافقة مدير)','shopify-edit-direct':'شوبيفاي - تعديل مباشر بدون موافقة المدير (مع تطبيق حد الخصم)','shopify-bundle-discount-override':'شوبيفاي - تطبيق خصم على أجزاء الباقة (استثناء بسبب مكتوب)','shopify-deposit-upload':'شوبيفاي - رفع إيصال تحويل العربون (الاعتماد للمدير فقط)','shopify-deposit-no-image':'شوبيفاي - إضافة عربون بدون صورة تحويل (مباشرة)','shopify-deposit-no-image-otp':'شوبيفاي - إضافة عربون بدون صورة تحويل (بكود OTP من المدير)','shopify-free-shipping':'شوبيفاي - طلب شحن مجاني (بموافقة المدير)','shopify-followup-board':'شوبيفاي - لوحة المتابعة','csp-view':'دليل خدمة العملاء - عرض','csp-create':'دليل خدمة العملاء - إضافة بطاقات','csp-edit':'دليل خدمة العملاء - تعديل بطاقات','csp-delete':'دليل خدمة العملاء - حذف بطاقات','csp-manage-folders':'دليل خدمة العملاء - إدارة الفولدرات','csp-analytics':'دليل خدمة العملاء - الإحصائيات','csp-export':'دليل خدمة العملاء - تصدير','csp-import':'دليل خدمة العملاء - استيراد','delivery-manual-confirm':'تأكيد التسليم يدوياً','delivery-view-audit':'عرض سجل تدقيق التسليم','purchase-create':'المشتريات - إنشاء عملية شراء','purchase-view':'المشتريات - عرض فواتير الشراء','purchase-edit-price':'المشتريات - تعديل سعر الشراء',
   'categories-view':'التصنيفات - عرض','categories-create':'التصنيفات - إضافة تصنيف/مجموعة','categories-edit':'التصنيفات - تعديل تصنيف/مجموعة','categories-delete':'التصنيفات - حذف تصنيف/مجموعة','categories-assign-products':'التصنيفات - ربط الأصناف بالمجموعات','categories-link-suppliers':'التصنيفات - ربط الموردين بالمجموعات',
   'suppliers-tab-invoices':'حساب المورد - عرض الفواتير','suppliers-tab-pos':'حساب المورد - عرض أوامر الشراء','suppliers-tab-sreturns':'حساب المورد - عرض مرتجعات الموردين','suppliers-tab-payments':'حساب المورد - عرض سجل المدفوعات','suppliers-tab-ledger':'حساب المورد - عرض سجل المديونية','suppliers-tab-activity':'حساب المورد - عرض سجل النشاط',
   'suppliers-pay':'حساب المورد - سداد دفعة للمورد','suppliers-deposit':'حساب المورد - دفع عربون / خصم على الحساب','suppliers-ledger-adjust':'حساب المورد - تسوية سجل المديونية','suppliers-write-off':'حساب المورد - إقفال متبقي الفاتورة','suppliers-reverse':'حساب المورد - التراجع عن دفعة','suppliers-returns':'حساب المورد - إنشاء وإدارة مرتجعات الموردين',
@@ -35259,6 +35259,9 @@ function detectVaultPulse() {
 
 function isAdmin() { return currentUser && currentUser.role === 'admin'; }
 function hasPerm(p) { if (isAdmin()) return true; return currentUser && currentUser.perms && currentUser.perms.includes(p); }
+/* «لوحة المتابعة» (#shopify-orders/follow-up) has its own permission (Dec 2, 2026); it used to
+   open for anyone holding `complaints`. Adding a follow-up from the board still needs `complaints`. */
+function canSeeShopifyFollowupBoard() { return hasPerm('shopify-followup-board'); }
 /* Products & delivery issues (Nov 25, 2026) — mirrors shared/cost-visibility.util.ts, the
    products controller PUT and the failed-delivery routes. */
 /* Shopify page reports (Nov 26, 2026) — ⚠ mirrors backend shared/shopify-report-access.util.ts.
@@ -41639,7 +41642,7 @@ function onPageEnter(page) {
       _initShopifySubnav();
       const _spParts = location.hash.slice(1).split('?')[0].split('/');
       const _spSubTab = _spParts[1] === 'deposits' && _spParts[2] === 'log' ? 'deposit-log' : (_spParts[1] || 'orders');
-      const _spActiveTab = _spSubTab === 'follow-up' && hasPerm('complaints') ? 'follow-up' : ((_spSubTab === 'perf' || _spSubTab === 'deposits' || _spSubTab === 'deposit-log') && isAdmin()) ? _spSubTab : 'orders';
+      const _spActiveTab = _spSubTab === 'follow-up' && canSeeShopifyFollowupBoard() ? 'follow-up' : ((_spSubTab === 'perf' || _spSubTab === 'deposits' || _spSubTab === 'deposit-log') && isAdmin()) ? _spSubTab : 'orders';
       _spSubnavTab = _spActiveTab;
       if (_spActiveTab === 'orders' || _spActiveTab === 'deposits') {
         loadShopifyOrders({ navigation: true });
@@ -112681,7 +112684,7 @@ function _spStepSubnav(delta) {
 function _initShopifySubnav() {
   const followupTab = qs('#sp-subnav-follow-up');
   if (followupTab) {
-    followupTab.hidden = !hasPerm('complaints');
+    followupTab.hidden = !canSeeShopifyFollowupBoard();
     followupTab.style.display = followupTab.hidden ? 'none' : '';
     followupTab.querySelector('span').textContent = currentLang === 'en' ? 'Follow-up board' : 'لوحة المتابعة';
   }
@@ -112721,7 +112724,7 @@ let _spSubnavTab = 'orders';
 
 function switchShopifySubnav(tab, skipHash) {
   if (!['orders', 'deposits', 'deposit-log', 'perf', 'follow-up'].includes(tab)) return;
-  if (tab === 'follow-up' && !hasPerm('complaints')) return;
+  if (tab === 'follow-up' && !canSeeShopifyFollowupBoard()) return;
   if ((tab === 'perf' || tab === 'deposits' || tab === 'deposit-log') && !isAdmin()) return;
   const previousTab = _spSubnavTab;
   _spSubnavTab = tab;

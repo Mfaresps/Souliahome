@@ -10,6 +10,17 @@ import { UserSchema } from '../../src/users/schemas/user.schema';
 const query = (value: unknown) => ({ lean: () => ({ exec: async () => value }), exec: async () => value });
 
 describe('Access roles', () => {
+  test('the Shopify follow-up board has its own permission (Dec 2, 2026)', () => {
+    expect(ACCESS_ROLE_PERMISSIONS.has('shopify-followup-board')).toBe(true);
+    expect(normalizeRolePermissions(['shopify-followup-board'])).toEqual(['shopify-followup-board','shopify-orders']);
+    expect(() => validateRolePermissionTier('viewer',['shopify-followup-board'])).not.toThrow();
+    // The board reads the follow-up list; writing a follow-up still needs complaints.
+    expect(managedRoleRequiredPermissions('/api/followups','GET')).toEqual(['complaints','shopify-followup-board']);
+    expect(managedRoleRequiredPermissions('/api/followups/abc/comments','POST')).toEqual(['complaints']);
+    const html = fs.readFileSync(path.resolve(__dirname,'../../../frontend/public/index.html'),'utf8');
+    expect(html).toContain("function canSeeShopifyFollowupBoard() { return hasPerm('shopify-followup-board'); }");
+    expect(html).not.toMatch(/'follow-up' && !?hasPerm\('complaints'\)/);
+  });
   test('managed role fields have concrete Mongoose schema types at runtime', () => {
     expect(UserSchema.path('roleId').instance).toBe('String');
     expect(UserSchema.path('roleAssignedAt').instance).toBe('Date');

@@ -100,6 +100,16 @@ Owner's rules: a right password on a device that is not trusted is not enough fo
   revert-checked: dropping the employee rule fails 2). Compiled API loads. **Not clicked through in a browser /
   not tried with real SMTP.**
 
+## «لوحة متابعة Shopify» Has Its Own Permission — `shopify-followup-board` (Dec 2, 2026)
+
+The `#shopify-orders/follow-up` tab opened for anyone holding `complaints`. Now it needs
+`shopify-followup-board` (Roles page ← الطلبات, «لوحة متابعة Shopify»; implies `shopify-orders`;
+allowed for viewers). Frontend: `canSeeShopifyFollowupBoard()` (beside `hasPerm`) gates the tab,
+`switchShopifySubnav` and the deep link. ⚠ Adding a follow-up from the board still needs `complaints`.
+Managed roles: `GET /followups` = complaints OR the board key; writes stay `complaints`.
+One-time migration `migratePermsDec02`: roles/accounts holding complaints + shopify-orders get it;
+default roles sales + customer-service carry it. Test: 1 case in `access-roles.spec.ts`.
+
 ## Deposit Receipt OCR — the Arabic InstaPay Screen (Dec 1, 2026)
 
 A 200 EGP InstaPay receipt (Arabic UI, new design: «تمت العملية بنجاح», no «Powered by IPN» footer) came back
