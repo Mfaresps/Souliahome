@@ -12,6 +12,9 @@ describe('Coordinated backup restore with existing inventory tracking', () => {
   let filename: string;
   const productId = new Types.ObjectId(), unitId = new Types.ObjectId(), actorId = new Types.ObjectId();
   const prelabelId = new Types.ObjectId(), prelabelBatchId = new Types.ObjectId();
+  // The real U-code counter (UnitManualCodesService.counterId). A restore must bring it back under this
+  // ObjectId — a text-keyed copy restarted every code at 0 (Nov 11, 2026).
+  const unitCodeCounterId = new Types.ObjectId('000000000000000000000001');
   const raw = (name: string) => mongo.connection.collection(name);
   const editBackup = (edit: (backup: any) => void) => {
     const file = join(directory, filename), backup = JSON.parse(readFileSync(file, 'utf8'));
@@ -43,7 +46,7 @@ describe('Coordinated backup restore with existing inventory tracking', () => {
     await raw('inventoryunitoperations').insertOne({ _id: 'stable-operation-key' as any, kind: 'register' });
     await raw('inventoryunitprelabelbatches').insertOne({ _id: prelabelBatchId, productId: String(productId), quantity: 1, createdByUserId: String(actorId) });
     await raw('inventoryunitprelabels').insertOne({ _id: prelabelId, batchId: String(prelabelBatchId), productId: String(productId), ordinal: 1, state: 'unused', createdByUserId: String(actorId) });
-    await raw('inventoryunitcodecounters').insertOne({ _id: 'manual-unit-code' as any, sequence: 42 });
+    await raw('inventoryunitcodecounters').insertOne({ _id: unitCodeCounterId, sequence: 42 });
     const result = await service.createBackup();
     expect(result.success).toBe(true); filename = result.filename;
     await raw('products').updateOne({ _id: productId }, { $set: { name: 'Current product' } });
@@ -65,7 +68,7 @@ describe('Coordinated backup restore with existing inventory tracking', () => {
     expect((await settings.findOne())!.vaultCash).toBe(100);
     expect((await settings.findOne())!.r2ReceiptsMax).toBe(500);
     expect((await raw('transactions').findOne({}))!.items[0]).toMatchObject({ lineId: 'stable-line', unitIds: [String(unitId)], purchaseOrderLineIndex: 0 });
-    expect(await raw('inventoryunitcodecounters').findOne({ _id: 'manual-unit-code' as any })).toMatchObject({ sequence: 42 });
+    expect(await raw('inventoryunitcodecounters').findOne({ _id: unitCodeCounterId })).toMatchObject({ sequence: 42 });
     expect(await raw('inventoryunitoperations').findOne({ _id: 'stable-operation-key' as any })).toBeTruthy();
     expect(await raw('inventoryunits').findOne({ _id: unitId })).toBeTruthy();
     expect(await raw('inventoryunitprelabelbatches').findOne({ _id: prelabelBatchId })).toBeTruthy();

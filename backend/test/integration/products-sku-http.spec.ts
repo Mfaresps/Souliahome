@@ -12,7 +12,7 @@ describe('Product SKU HTTP permissions and validation', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({ controllers: [ProductsController], providers: [
       { provide: ProductsService, useValue: Object.fromEntries(
-        ['create', 'update', 'importProducts', 'bulkUpdate', 'remove', 'bulkDelete', 'batchDeleteByCodes',
+        ['findById', 'create', 'update', 'importProducts', 'bulkUpdate', 'remove', 'bulkDelete', 'batchDeleteByCodes',
           'requestProductEdit', 'approveProductEdit', 'rejectProductEdit', 'syncProductRefs'].map(key =>
           [key, (...args: any[]) => (f.service as any)[key](...args)])) },
       { provide: ProductAnalyticsService, useValue: {} },
@@ -23,7 +23,12 @@ describe('Product SKU HTTP permissions and validation', () => {
       if (!user) throw new UnauthorizedException();
       req.user = { userId: 'authenticated-id', name: 'Authenticated Actor', username: 'actor',
         role: user === 'admin' ? 'admin' : user === 'viewer' ? 'viewer' : 'staff',
-        perms: user === 'manager' ? ['products-sku-manage'] : user === 'cost-editor' ? ['purchase-edit-price'] : [] };
+        // Since Nov 25, 2026 editing a product needs «products» (the route) + «products-edit», and
+        // a sale price «products-price-sell». Each user holds those so a case tests the rule it
+        // names (SKU authority, purchase price), not the general edit permission.
+        perms: user === 'manager' ? ['products', 'products-edit', 'products-sku-manage']
+          : user === 'cost-editor' ? ['products', 'products-edit', 'purchase-edit-price']
+          : user === 'staff' ? ['products', 'products-edit', 'products-price-sell'] : [] };
       return true;
     } }).compile();
     app = module.createNestApplication(); app.useLogger(false);
