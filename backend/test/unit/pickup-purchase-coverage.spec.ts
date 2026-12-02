@@ -12,10 +12,13 @@ function fixture(registeredQuantity: number) {
   svc.units = { findOne: () => ({ session: async () => unit }), countDocuments: jest.fn()
     .mockReturnValueOnce({ session: async () => 0 }).mockReturnValue({ session: async () => registeredQuantity }) };
   svc.lockProduct = jest.fn().mockResolvedValue({ code: 'Code 38' });
-  svc.connection = { collection: () => ({
-    findOneAndUpdate: async (filter: any) => filter.type === 'مشتريات' ? activePurchase()
-      : ({ _id: 'a'.repeat(24), warehouseCode: 'MAIN', items: [{ lineId: 'sale-line', code: 'Code 38', qty: 1 }] }),
-    findOne: async () => activePurchase(),
+  const sale = { _id: 'a'.repeat(24), warehouseCode: 'MAIN', items: [{ lineId: 'sale-line', code: 'Code 38', qty: 1 }] };
+  svc.connection = { collection: (name: string) => ({
+    findOneAndUpdate: async (filter: any) => filter.type === 'مشتريات' ? activePurchase() : sale,
+    // Since Nov 14, 2026 a scan first checks that the piece's product is in the order («wrong product» first):
+    // it reads the product and the order. Any other read here is the source purchase invoice.
+    findOne: async (filter: any) => name === 'products' ? { code: 'Code 38' }
+      : name === 'transactions' && String(filter?._id) === sale._id ? sale : activePurchase(),
   }) };
   svc.event = jest.fn(); svc.manualCodes = { codeFor: async () => 'U-0000-0083-6' };
   const scan = () => svc.pickUnitInSession('a'.repeat(24), {

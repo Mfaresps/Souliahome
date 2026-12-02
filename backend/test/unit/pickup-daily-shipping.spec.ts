@@ -5,6 +5,9 @@ import { runInNewContext } from '../pickup-authorized-context';
 const html = readFileSync(resolve(__dirname, '../../../frontend/public/index.html'), 'utf8');
 const source = readFileSync(resolve(__dirname, '../../../frontend/public/pickup-daily-shipping.js'), 'utf8');
 const grab = (name: string) => html.match(new RegExp(`(?:async )?function ${name}\\([^]*?\\n\\}`))![0];
+// «Return group» first warns about Bosta labels already printed (shipped helper in pickup-ready-return.js).
+const readyReturnWarning = readFileSync(resolve(__dirname, '../../../frontend/public/pickup-ready-return.js'), 'utf8')
+  .match(/function _puPrintedBostaWarning\([^]*?\n\}/)![0];
 function fixture() {
   const context: any = { currentLang: 'en', document: {}, _puReturnGroupBusy: false, qsa: () => [],
     _bostaPickupRequestsKnown: true, _bostaPickupRequests: [], _bostaPickupRequestsState: 'ready',
@@ -122,8 +125,9 @@ it('shows confirmed, pending and uncovered pickup counts without counting duplic
   expect(result).toContain('Pickup awaiting confirmation');
   expect(result).toContain('No pickup request recorded');
   expect(result).toContain('Pickup request rejected');
-  expect(result.match(/1\/4/g)).toHaveLength(4);
-  expect(result).toContain('2026-10-22');
+  // Coverage reads «1 of 4» / «1 من 4» (was «1/4», which read backwards in Arabic).
+  expect(result.match(/1 of 4/g)).toHaveLength(4);
+  expect(result).toContain('Thursday 22 October'); // the scheduled day, written out (2026-10-22)
 });
 
 it('never reports no pickup requested while request history is unavailable', () => {
@@ -165,9 +169,9 @@ it('keeps pickup schedule and coverage in the group while compact cards omit rep
   c._bostaPickupRequests = [{ status: 'created', orderIds: ['a'], scheduledDate: '2026-10-22' }];
   const group = c._puDailyPickupHtml([order('a')]);
   const card = c._puDailyPickupHtml([order('a')], true);
-  expect(group).toContain('Scheduled pickup'); expect(group).toContain('1/1');
+  expect(group).toContain('Scheduled pickup'); expect(group).toContain('1 of 1');
   expect(card).toContain('Pickup request sent to Bosta');
-  expect(card).not.toContain('Scheduled pickup'); expect(card).not.toContain('1/1');
+  expect(card).not.toContain('Scheduled pickup'); expect(card).not.toContain('1 of 1');
 });
 
 it('keeps registered shipments and confirmed pickup requests Ready until the courier collects them', () => {
@@ -245,7 +249,7 @@ it('Return group moves only that Ready ticket and persists its return to Prepari
     });
     return { updated: body.ids.length };
   });
-  runInNewContext(grab('puCreatePrepGroup') + '\n' + grab('puGroupUndoReadyToPrep'), c);
+  runInNewContext(grab('puCreatePrepGroup') + '\n' + grab('puGroupUndoReadyToPrep') + '\n' + readyReturnWarning, c);
   await c.puGroupUndoReadyToPrep('REAL-A');
   expect(c.api.mock.calls.map(([url]) => url)).toEqual(['/transactions/pickup-orders/return-to-preparing']);
   expect(c.loadPickupOrders).toHaveBeenCalledTimes(1);
@@ -265,7 +269,7 @@ function returnFixture() {
   c.api = jest.fn(async () => ({updated:1}));
   const button = {disabled:false,setAttribute:jest.fn()};
   c.qsa = () => [button];
-  runInNewContext(grab('puGroupUndoReadyToPrep'), c);
+  runInNewContext(grab('puGroupUndoReadyToPrep') + '\n' + readyReturnWarning, c);
   return {c,button};
 }
 
