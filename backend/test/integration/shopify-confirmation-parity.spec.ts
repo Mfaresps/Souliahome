@@ -7,7 +7,8 @@ import { TransactionsService } from '../../src/transactions/transactions.service
 
 describe('Shopify confirmation definition across browser and Mongo aggregates', () => {
   let mongo: Awaited<ReturnType<typeof trackingMongo>>;
-  const browser: any = { _spFollowUpsFor: () => [], _fuIsSettled: () => true, _payMethodLabel: (value: string) => value };
+  // window: _spkBucket asks window._spConfirmDeferralActive when the deferral script is loaded (Nov 25, 2026).
+  const browser: any = { _spFollowUpsFor: () => [], _fuIsSettled: () => true, _payMethodLabel: (value: string) => value, window: {} };
   beforeAll(async () => {
     mongo = await trackingMongo(false);
     const html = readFileSync(resolve(__dirname, '../../../frontend/public/index.html'), 'utf8');

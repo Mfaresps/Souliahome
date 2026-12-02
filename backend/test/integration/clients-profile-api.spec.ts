@@ -64,14 +64,14 @@ describe('clients API — real MongoDB', () => {
     expect(JSON.stringify(p)).not.toContain('NEVER_RETURN_RAW_DATA');
     const byOrder: any = await (await request('/order-profile?id=' + orderId)).json();
     expect(byOrder.key).toBe(p.key);
-    const list: any = await (await request('')).json();
+    const list: any = (await (await request('')).json()).rows;
     expect(list).toHaveLength(1); expect(list[0].history).toBeUndefined();
   });
   it('opens a profile at the first Shopify order without an invoice and reuses it for manual sales and conversion', async () => {
     const orderId = new mongoose.Types.ObjectId();
     await models.ShopifyOrder.create({ _id: orderId, shopifyId: 'first-site-order', ref: 'site-1', client: 'عميل جديد', phone,
       rawData: { customer: { id: 'first-customer', email: 'first@example.com' } }, status: 'pending', total: 1000, items: [] });
-    let list: any = await (await request('')).json();
+    let list: any = (await (await request('')).json()).rows;
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ key: 's:first-customer', stats: { orders: 1, invoices: 0, unregisteredOrders: 1 }, money: { total: 0 } });
     const savedKey = list[0].key;
@@ -80,7 +80,7 @@ describe('clients API — real MongoDB', () => {
 
     // A separate manually saved sale for the same phone joins the same customer.
     await models.Transaction.collection.insertOne(sale(new mongoose.Types.ObjectId()));
-    list = await (await request('')).json();
+    list = (await (await request('')).json()).rows;
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ key: savedKey, stats: { orders: 2, invoices: 1, unregisteredOrders: 1 } });
 
@@ -116,7 +116,7 @@ describe('clients API — real MongoDB', () => {
     expect(p.history[0]).toMatchObject({ source: 'shopify', paid: 500.25, outcome: 'active' });
     expect(p.money.paid).toBe(500.25);
     expect(JSON.stringify(p)).not.toMatch(/PRIVATE_RECEIPT|PRIVATE_PHONE|depositReceipts/);
-    const list: any = await (await request('')).json();
+    const list: any = (await (await request('')).json()).rows;
     expect(list[0].money.paid).toBe(500.25);
     await models.Transaction.collection.insertOne(sale(new mongoose.Types.ObjectId(),
       { shopifyOrderId: 'deposit-order', deposit: 500.25 }));
@@ -127,7 +127,7 @@ describe('clients API — real MongoDB', () => {
   });
   it('includes a customer immediately after their first manual sale, even without a previous website order', async () => {
     await models.Transaction.collection.insertOne(sale(new mongoose.Types.ObjectId(), { client: 'عميل يدوي جديد' }));
-    const list: any = await (await request('')).json();
+    const list: any = (await (await request('')).json()).rows;
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ key, name: 'عميل يدوي جديد', stats: { orders: 1, invoices: 1, unregisteredOrders: 0 } });
     expect((await request('/profile?key=' + encodeURIComponent(key))).status).toBe(200);
@@ -149,7 +149,7 @@ describe('clients API — real MongoDB', () => {
     await models.ClientContact.create({ key, email: 'private@example.com' });
     await models.ShopifyOrder.collection.insertMany(['a', 'b'].map(id => ({ _id: new mongoose.Types.ObjectId(), shopifyId: id,
       client: id, phone, shopifyCustomerId: id })));
-    const list: any = await (await request('')).json();
+    const list: any = (await (await request('')).json()).rows;
     expect(list).toHaveLength(2); expect(list.every((p: any) => p.email !== 'private@example.com')).toBe(true);
     expect((await request('/profile?key=' + encodeURIComponent(key))).status).toBe(404);
   });
@@ -163,7 +163,7 @@ describe('clients API — real MongoDB', () => {
   it('provides distinct named profile links, resolves older names, and opens the customer from an invoice', async () => {
     const first = new mongoose.Types.ObjectId(), second = new mongoose.Types.ObjectId();
     await models.Transaction.collection.insertMany([sale(first), sale(second, { phone: '01112345678' })]);
-    const list: any = await (await request('')).json();
+    const list: any = (await (await request('')).json()).rows;
     expect(list[0].code).not.toBe(list[1].code);
     expect(list[0].code).toMatch(/^CL-[A-F\d]{20}$/);
     expect(decodeURIComponent(list[0].profilePath)).toContain('منى~CL-');
@@ -178,7 +178,7 @@ describe('clients API — real MongoDB', () => {
   });
   it('keeps an old coded link usable when a legacy phone gains a Shopify customer identity', async () => {
     await models.Transaction.collection.insertOne(sale(new mongoose.Types.ObjectId()));
-    const before: any = await (await request('')).json();
+    const before: any = (await (await request('')).json()).rows;
     const token = decodeURIComponent(before[0].profilePath.split('/').pop());
     await models.ShopifyOrder.collection.insertOne({ _id: new mongoose.Types.ObjectId(), shopifyId: 'new', phone, client: 'منى', shopifyCustomerId: 'stable-customer' });
     const p: any = await (await request('/profile?key=' + encodeURIComponent(token))).json();
@@ -244,7 +244,7 @@ describe('clients API — real MongoDB', () => {
     const byReturn: any = await (await request('/order-profile?source=transaction&id=exchange-return')).json();
     const byReplacement: any = await (await request('/order-profile?source=transaction&id=' + replacement)).json();
     expect(byReturn.key).toBe(p.key); expect(byReplacement.key).toBe(p.key);
-    const list: any = await (await request('')).json();
+    const list: any = (await (await request('')).json()).rows;
     expect(list).toHaveLength(2);
     expect(list.every((r: any) => r.returns === undefined)).toBe(true);
   });
