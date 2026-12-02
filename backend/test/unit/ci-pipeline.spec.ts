@@ -57,6 +57,9 @@ describe('ci/run-tests.sh never reaches the live database', () => {
     expect(sh).toMatch(/trap cleanup EXIT/);
     expect(sh).toContain('docker rm -fv');
   });
+  it('runs Jest behind an init process (Chromium helpers would pile up as zombies under Node as PID 1)', () => {
+    expect(code).toMatch(/docker run --rm --init /);
+  });
   it('is stored with LF line endings (a CRLF shell script fails on Linux)', () => {
     expect(sh).not.toContain('\r');
   });

@@ -21,11 +21,15 @@ const jestBin = require.resolve('jest/bin/jest');
 
 function runJest(args, outFile) {
   try { fs.unlinkSync(outFile); } catch (_) { /* not there yet */ }
-  const res = spawnSync(process.execPath, [jestBin, '--runInBand', '--forceExit', '--json', `--outputFile=${outFile}`, ...args], {
+  // --testTimeout: the build server is shared with the live site and slower than a developer machine; the default
+  // 5 s also applies to beforeEach/afterAll hooks, where a browser spec opens Chromium. Explicit timeouts written in
+  // a spec still apply, so a real hang still fails.
+  const res = spawnSync(process.execPath, [jestBin, '--runInBand', '--forceExit', '--testTimeout=20000', '--json', `--outputFile=${outFile}`, ...args], {
     cwd: backendDir, stdio: 'inherit', env: process.env,
   });
   let report = null;
   try { report = JSON.parse(fs.readFileSync(outFile, 'utf8')); } catch (_) { /* Jest died before writing */ }
+  if (!report && res.signal) console.error(`\n✗ Jest was killed by ${res.signal} (out of memory is the usual cause).`);
   return { code: res.status == null ? 1 : res.status, report };
 }
 

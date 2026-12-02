@@ -53,7 +53,11 @@ start_replica_set "$NAME-db27017" 27017 souliaTest
 start_replica_set "$NAME-db27018" 27018 souliaDev
 
 echo "=== jest ==="
+echo "host: $(nproc 2>/dev/null || echo '?') CPUs · memory (MB):"; free -m 2>/dev/null || true
 # SHOPIFY_SYNC_TEST_MONGO turns on the Shopify outbound-sync suite (skipped without a database).
-docker run --rm --network "container:$NAME-db27017" --shm-size=1g \
+# --init: Node does not reap orphaned processes when it is PID 1, and every browser spec leaves Chromium
+# helper processes behind. Without an init process they pile up as zombies until Chromium can no longer start
+# a page (every later browser spec then times out in its hooks, and Jest finally dies).
+docker run --rm --init --network "container:$NAME-db27017" --shm-size=1g \
   -e SHOPIFY_SYNC_TEST_MONGO="mongodb://127.0.0.1:27018/soulia_ci_shopify_sync?replicaSet=souliaDev" \
   "$IMAGE"
