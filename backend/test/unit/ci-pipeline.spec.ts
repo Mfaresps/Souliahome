@@ -31,6 +31,18 @@ describe('deploy pipelines run the tests first', () => {
   });
 });
 
+describe('ci/Jenkins.tests.groovy tests a branch and deploys nothing', () => {
+  const src = read('ci/Jenkins.tests.groovy');
+  it('runs the tests in its own clone, never in the live copy', () => {
+    expect(src).toContain('sh ci/run-tests.sh');
+    expect(src).toContain('git clone');
+    expect(src).not.toContain("stage('Deploy')");
+    expect(src).not.toMatch(/docker compose|docker-compose/);
+    expect(src).not.toMatch(/cd \/opt\/Souliahome/);
+    expect(src).not.toMatch(/reset --hard|git (fetch|pull|checkout)/);
+  });
+});
+
 describe('ci/run-tests.sh never reaches the live database', () => {
   const sh = read('ci/run-tests.sh');
   const code = sh.split('\n').filter(l => !l.trim().startsWith('#')).join('\n');
