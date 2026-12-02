@@ -71,7 +71,7 @@ describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
     const Complaints = mongo.connection.models.Complaint || mongo.connection.model('Complaint',ComplaintSchema);
     await Complaints.createCollection();
     const complaints = new ComplaintsService(Complaints as any,vault);
-    let complaint:any=await complaints.create({transactionId:saleId,phone:'01000000000',description:'Defective piece',items:[{lineIndex:0,qty:1}],operationKey:String(oid())},'Test operator',actor.userId);
+    let complaint:any=await complaints.create({transactionId:saleId,phone:'01000000000',categoryGroup:'مشكلة في المنتج',description:'Defective piece',items:[{lineIndex:0,qty:1,issueType:'damaged',issueDescription:'The piece arrived broken'}],operationKey:String(oid())},'Test operator',actor.userId);
     complaint=await complaints.workflow(String(complaint._id),{action:'plan',solution:'return',note:'Approved return',dueAt:new Date(Date.now()+86400000).toISOString(),operationKey:String(oid()),expectedRevision:0},actor);
     const row=await service.create({...request('return','defect'),complaintId:String(complaint._id),expectedComplaintRevision:complaint.workflow.revision},actor);
     expect(row.workflow.complaintIds).toContain(String(complaint._id));
@@ -155,7 +155,7 @@ describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
   it('posts complaint compensation to the real vault and expense ledger once, blocking independent reversals', async () => {
     const Complaints=mongo.connection.models.Complaint||mongo.connection.model('Complaint',ComplaintSchema);
     const complaints=new ComplaintsService(Complaints as any,vault);
-    let c:any=await complaints.create({transactionId:saleId,phone:'01000000000',description:'Service compensation',operationKey:String(oid())},'Test operator',actor.userId);
+    let c:any=await complaints.create({transactionId:saleId,phone:'01000000000',categoryGroup:'مشكلة في الخدمة',description:'Service compensation',operationKey:String(oid())},'Test operator',actor.userId);
     c=await complaints.workflow(String(c._id),{action:'plan',solution:'compensation',amount:100,confirmed:true,note:'Agreed compensation',dueAt:new Date(Date.now()+86400000).toISOString(),operationKey:String(oid()),expectedRevision:0},actor);
     const body:any={action:'payment',method:'كاش',reference:'PAY-100',confirmed:true,note:'Actual transfer',operationKey:String(oid()),expectedRevision:c.workflow.revision};
     await complaints.workflow(String(c._id),body,actor);await complaints.workflow(String(c._id),body,actor);
