@@ -130,6 +130,9 @@ describe('KPI الخصومات يقرأ الحقل الصحيح', () => {
 
   it('لا يقرأ الخادم manualDiscount في أي تجميع', () => {
     // لو صار يُقرأ يوماً، يجب مراجعة هذا الملف كله: سيتضاعف الخصم اليدوي.
-    expect((tx.match(/manualDiscount/g) || []).length).toBe(0);
+    // The list-row projection (SUMMARY_FIELDS) names the field so the list can SHOW it; it sums nothing.
+    const withoutProjection = tx.replace(/SUMMARY_FIELDS = \[[\s\S]*?\];/, '');
+    expect(withoutProjection).not.toBe(tx);
+    expect((withoutProjection.match(/manualDiscount/g) || []).length).toBe(0);
   });
 });

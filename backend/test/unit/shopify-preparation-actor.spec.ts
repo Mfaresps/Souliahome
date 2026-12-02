@@ -23,6 +23,8 @@ describe('Shopify preparation actor', () => {
     service.shopifyOrderModel = {
       findById: jest.fn().mockResolvedValue(order),
       findOneAndUpdate: jest.fn(() => ({ exec: jest.fn().mockResolvedValue(order) })),
+      // The approval is undone with updateOne when the sale cannot be written (approveOrder rollback).
+      updateOne: jest.fn(() => ({ exec: jest.fn().mockResolvedValue({}) })),
     };
     service.txModel = { create: jest.fn(async data => ({ ...data, _id: 'tx-id' })) };
     service.settingsService = { getSettings: jest.fn().mockResolvedValue({}) };
@@ -30,6 +32,8 @@ describe('Shopify preparation actor', () => {
       getInventory: jest.fn().mockResolvedValue([{ _id: 'product-id', code: '40', current: 2 }]),
       assertWarehouseSale: jest.fn(),
       settleOfferRemovalsOrThrow: jest.fn((items: any[]) => ({ items, added: [] })),
+      // Nov 14, 2026: the server records which smart bundle a sale used (none here).
+      smartBundlesFor: jest.fn(async () => []),
     };
     service.inventoryMovementsService = { record: jest.fn() };
     service.depositReceipts = { discardDrafts: jest.fn() };

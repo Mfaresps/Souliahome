@@ -40,6 +40,8 @@ function setup() {
     findOneAndUpdate: jest.fn(async (filter, update) => apply(filter, update)), updateOne: jest.fn(async (filter, update) => apply(filter, update)) };
   service.txModel = { findById: jest.fn(async () => clone(tx)) };
   service.transactionsService = { acquireEditLock: jest.fn(), releaseEditLock: jest.fn(),
+    // Nov 14, 2026: the bundle / Shopify-total checks run before a request is stored (preflightSaleEdit).
+    preflightSaleEdit: jest.fn(async () => {}),
     update: jest.fn(async (_id, patch) => { Object.assign(tx, patch); return clone(tx); }) };
   service.settingsService = { getSettings: jest.fn(async () => ({ otpEnabled: true, highValueDiscountLimit: 200 })) };
   service.discountOtpService = { assertOtpForTransaction: jest.fn(async () => {
@@ -148,7 +150,7 @@ it('uses the existing invoice service only after approval of confirmed-order edi
   const result = await service.submitConfirmedOrderEdit('t1', { notes: 'Customer requested delivery tomorrow' }, staff);
   expect(tx.notes).toBeUndefined(); expect(service.transactionsService.update).not.toHaveBeenCalled();
   await service.decideOrderEdit('o1', result.requestId, true, admin);
-  expect(service.transactionsService.update).toHaveBeenCalledWith('t1', { notes: 'Customer requested delivery tomorrow' }, staff.name, admin.name, 'admin', admin.name, []);
+  expect(service.transactionsService.update).toHaveBeenCalledWith('t1', { notes: 'Customer requested delivery tomorrow' }, staff.name, admin.name, 'admin', admin.name, [], admin.id); // + the editor's id (prep-edit notice)
   expect(tx.notes).toBe('Customer requested delivery tomorrow'); expect(order.editRequest.status).toBe('معتمد');
   expect(service.transactionsService.releaseEditLock).toHaveBeenCalledWith('t1');
 });
@@ -157,7 +159,7 @@ it('delegates confirmed edits while retaining staff shipping restrictions and OT
   const { service, order } = setup(); order.status = 'approved';
   await expect(service.submitConfirmedOrderEdit('t1', { discount: 300 }, direct)).rejects.toThrow('OTP required');
   await service.submitConfirmedOrderEdit('t1', { notes: 'Direct edit' }, direct);
-  expect(service.transactionsService.update).toHaveBeenCalledWith('t1', { notes: 'Direct edit' }, staff.name, staff.name, 'staff', staff.name, direct.perms);
+  expect(service.transactionsService.update).toHaveBeenCalledWith('t1', { notes: 'Direct edit' }, staff.name, staff.name, 'staff', staff.name, direct.perms, direct.id);
 });
 
 it('rejects confirmed edits whose invoice changed during review', async () => {
@@ -207,7 +209,8 @@ it('sends both legacy edit endpoints through the authenticated approval workflow
 
 it('formats approval and rejection notifications for staff in both languages', () => {
   expect(eligible({ role: 'staff' }, { ...DEFAULTS, enabled: true }, 'orderEdit')).toBe(true);
-  expect(notificationTitle('orderEdit', { status: 'approved' }, 'en')).toBe('✅ Order Edit Approved · SOULIA');
+  // Push titles carry no «· SOULIA» suffix since Oct 13, 2026 (the app name is the notification's sender).
+  expect(notificationTitle('orderEdit', { status: 'approved' }, 'en')).toBe('✅ Order Edit Approved');
   expect(notificationBody('orderEdit', '2820', { actorName: 'Manager', status: 'rejected' }, 'en')).toBe('Order #2820 · Edit rejected · Manager');
   expect(notificationBody('orderEdit', '2820', { actorName: 'المدير', status: 'approved' }, 'ar')).toBe('الطلب #2820 · تم قبول التعديل · المدير');
   expect(notificationBody('otp', '2820', { actorName: 'Ahmed', actionKey: 'discount', amount: 300 }, 'en')).toBe('Ahmed · Discount request · #2820 · Discount: EGP 300 · OTP: {OTP}');
