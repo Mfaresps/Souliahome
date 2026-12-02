@@ -16,7 +16,12 @@ function fixture(transactions: any[], pickupOrders: any[] = []) {
     _puDirtyCards: new Set(), _pwBarcodePickStates: new Map(), window: {},
     _rtFetchTx: jest.fn(), _rtRefreshUI: jest.fn(), _rtToastEvent: jest.fn(),
     currentPage: 'movements', t: String, esc: String, setTimeout: jest.fn(), clearTimeout: jest.fn(),
+    // Nov 23, 2026: the loader also starts the separate «تم الشحن» history read.
+    _puLoadShippedHistory: jest.fn(),
   };
+  // The loader reads through `takeStartupRouteData` (index.html): a startup-prefetched response
+  // for the first navigation, else a plain `api()` call. Nothing is prefetched in this sandbox.
+  c.takeStartupRouteData = (...args: any[]) => c.api(...args);
   runInNewContext(groupsSource + '\n' + liveSource, c);
   return c;
 }
@@ -101,7 +106,10 @@ it('mirrors confirmed Ready transitions without waiting for a socket or a backgr
     api: jest.fn().mockResolvedValue({ updated: 1, pickupRef: 'RUN' }), toast: jest.fn(), fmtN: String,
     closePuConfirmModal: jest.fn(), _puMarkLanding: jest.fn(), renderPickupBoard: jest.fn(),
   });
-  runInNewContext(html.slice(html.indexOf('async function puConfirmMoveToReady('), html.indexOf('// ── SVG icon helpers')), c);
+  // The slice starts at the `_puConfirmExpected` / `_puConfirmSkippedIds` / `_puConfirmSkippedNotice`
+  // helpers (Nov 23, 2026: «نقل للجاهز» leaves out orders the courier already has — callers expect
+  // `ids − skipped`), which `puConfirmMoveToReady` reads before applying the move locally.
+  runInNewContext(html.slice(html.indexOf('function _puConfirmExpected('), html.indexOf('// ── SVG icon helpers')), c);
   await c.puConfirmMoveToReady();
   expect(c.transactions[0]).toMatchObject({ pickupStatus: 'Ready', pickupRef: 'RUN', pickupDate: '2026-10-29' });
   expect(c.transactions[1].pickupStatus).toBe('Preparing');

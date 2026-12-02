@@ -17,12 +17,19 @@ function fixture(rows: any[] = []) {
     renderPickupRuns: jest.fn(), renderReadyToShipTable: jest.fn(), buildSidebar: jest.fn(),
     api: jest.fn(), refreshBostaPickupRequests: jest.fn(() => new Promise(() => {})),
     _puSyncShippedBostaStatuses: jest.fn(), _pwBarcodePickStates: new Map(),
+    // Nov 23, 2026 («A shipped day keeps its parcel count»): the loader starts a separate
+    // `/pickup-orders/shipped-history` read; it is not the primary request this spec counts.
+    _puLoadShippedHistory: jest.fn(),
     _rtFetchTx: jest.fn(), _rtRefreshUI: jest.fn(), _rtToastEvent: jest.fn(), toast: jest.fn(),
     _pucoGetGroup: jest.fn(), _pucoRenderOrders: jest.fn(), _pucoUpdateProgress: jest.fn(), closePuCardOrdersModal: jest.fn(),
     document: { querySelectorAll: () => [column], activeElement: null },
     qs: (selector: string) => selector === '#pu-load-state' ? state : null,
     window: {}, setTimeout, clearTimeout, Date, t: (key: string) => key, esc: (value: string) => value,
   };
+  // The loader reads through `takeStartupRouteData` (index.html): a response prefetched at
+  // startup is handed to the first navigation, otherwise it is a plain `api()` call. Nothing is
+  // prefetched in this sandbox, so every read reaches the mocked `api`.
+  context.takeStartupRouteData = (...args: any[]) => context.api(...args);
   runInNewContext(source, context);
   return { context, render, state, column };
 }
@@ -132,7 +139,12 @@ it('retains displayed data on refresh failure and offers retry after initial fai
   await c.loadPickupOrders();
   expect(state.innerHTML).toContain('loadFailedRetry');
   c.api.mockResolvedValueOnce([order()]); await c.loadPickupOrders();
+  // A list fetched less than 1.5 s ago, with no write or live change since, is answered from
+  // memory (`loadPickupOrders`; see «Live events started a request storm»). Let that window pass
+  // so the third call is a real refresh that fails.
+  jest.advanceTimersByTime(1600);
   c.api.mockRejectedValueOnce(Error('offline')); await c.loadPickupOrders();
+  expect(c.api).toHaveBeenCalledTimes(3);
   expect(c._pickupOrders).toHaveLength(1);
   expect(state.hidden).toBe(true);
 });

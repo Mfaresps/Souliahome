@@ -20366,6 +20366,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 </div>
 
 <!-- Complaints -->
+
 <div class="page" id="page-complaints" data-loading-style="shimmer">
 
 <div class="cs-sticky-head">
@@ -22315,6 +22316,10 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2l1.5 5h9L18 2"/><path d="M3.5 7h17l-1.2 13.2a2 2 0 01-2 1.8H6.7a2 2 0 01-2-1.8L3.5 7z"/></svg>
       <span data-i18n="spTabOrders">الأوردرات</span>
     </button>
+    <button type="button" class="mov-main-tab" id="sp-subnav-follow-up" role="tab" aria-selected="false" tabindex="-1" aria-controls="sp-followup-content" onclick="switchShopifySubnav('follow-up')" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 11h18M7 15h3M14 15h3"/></svg>
+      <span data-i18n="spTabFollowupBoard">لوحة المتابعة</span>
+    </button>
     <!-- Deposit receipts awaiting a manager. Admin-only: approving books money into the vault. -->
     <button type="button" class="mov-main-tab" id="sp-subnav-deposits" role="tab" aria-selected="false" tabindex="-1" aria-controls="sp-deposits-tab-content" onclick="switchShopifySubnav('deposits')" hidden style="display:none" data-i18n-title="spDepTabHint" title="عربونات قيد المراجعة">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.8"/><path d="M21 15l-5-5L5 21"/></svg>
@@ -22414,6 +22419,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
   <!-- Deposit receipts awaiting review (admin-only) — renderSpDepositReview() -->
   <div id="sp-deposits-tab-content" style="display:none"></div>
   <div id="sp-deposit-log-content" style="display:none"></div>
+  <section id="sp-followup-content" style="display:none" role="tabpanel" aria-labelledby="sp-subnav-follow-up" aria-hidden="true" data-loading-style="shimmer"><div id="weekly-board" class="weekly-board"></div></section>
 
   <!-- Customer Service Performance Dashboard (admin-only) -->
   <div id="sp-perf-dashboard-content" style="display:none;max-width:980px;margin:0 auto">
@@ -30743,6 +30749,7 @@ const TRANSLATIONS = {
   spCompactReport:{ar:'تقرير الطلبات',en:'Orders report'},
   spLastRefresh:{ar:'آخر تحديث {time}',en:'Last updated {time}'},
   spTabOrders:{ar:'الطلبات',en:'Orders'},
+  spTabFollowupBoard:{ar:'لوحة المتابعة',en:'Follow-up board'},
 
   /* Toolbar: search / date filter / columns / status filters */
   spSearchPlaceholder:{ar:'بحث…',en:'Search…'},
@@ -32805,6 +32812,7 @@ function applyLang() {
   // زرار الخصوصية أيقونة بس — نصّه في title/aria-label، فبيتعاد بناؤه بعد الكنس
   try { applyPrivacyMode(); } catch(_) {}
   buildSidebar();
+  if (currentPage === 'shopify-orders' && _spSubnavTab === 'follow-up') try { window.renderWeeklyFollowup?.(); } catch(_) {}
   if (currentPage === 'users' || currentPage === 'roles') {
     syncUsersWorkspaceTab(currentPage);
     if (currentPage === 'roles') window.rbacOpen?.();
@@ -40953,6 +40961,7 @@ function _pageSlug(page) { return page === 'complaint-detail' && window._complai
 /** Slug from the URL → internal page id (accepts both current and legacy slugs). */
 function _pageIdFromSlug(slug) { return slug === 'supplier-labels' ? 'barcodes' : _SLUG_TO_PAGE_ID[slug] || slug; }
 function _canonicalWarehouseHash(hash) {
+  if (/^#follow-up-board(?:\/|$)/.test(hash)) return '#shopify-orders/follow-up';
   if (hash === '#warehouse-layout') return '#warehouse-management/layout';
   if (/^#barcodes(?:\/|$)/.test(hash)) return hash.replace(/^#barcodes/, '#warehouse-management');
   if (/^#supplier-labels(?:\/|$)/.test(hash)) return hash.replace(/^#supplier-labels/, '#warehouse-management/supplier-labels');
@@ -41062,6 +41071,10 @@ function _navCancelPending(page) {
   if (page !== 'settings') _pendingLazySettings = null;
 }
 function navigateTo(page, updateHash = true) {
+  if (page === 'follow-up-board') {
+    history.replaceState(null, '', '#shopify-orders/follow-up');
+    return navigateTo('shopify-orders', false);
+  }
   if (page === 'supplier-labels') page = 'barcodes';
   const canonicalHash = _canonicalWarehouseHash(location.hash);
   if (page === 'barcodes' && canonicalHash !== location.hash) {
@@ -41081,7 +41094,7 @@ function navigateTo(page, updateHash = true) {
   summaryRequest?.catch(() => {});
   if (window.__SOULIA_SPLIT_SHOPIFY__ && !window.__SOULIA_SHOPIFY_LOADED__
       && ['shopify-orders', 'approvals', 'movements', 'invoice-view', 'transaction',
-        'followups', 'complaints', 'reports'].includes(page)) {
+        'followups', 'complaints', 'follow-up-board', 'reports'].includes(page)) {
     if (_pendingShopifyRoute?.page === page) return;
     const intent = { page, updateHash };
     _pendingShopifyRoute = intent;
@@ -41626,7 +41639,7 @@ function onPageEnter(page) {
       _initShopifySubnav();
       const _spParts = location.hash.slice(1).split('?')[0].split('/');
       const _spSubTab = _spParts[1] === 'deposits' && _spParts[2] === 'log' ? 'deposit-log' : (_spParts[1] || 'orders');
-      const _spActiveTab = ((_spSubTab === 'perf' || _spSubTab === 'deposits' || _spSubTab === 'deposit-log') && isAdmin()) ? _spSubTab : 'orders';
+      const _spActiveTab = _spSubTab === 'follow-up' && hasPerm('complaints') ? 'follow-up' : ((_spSubTab === 'perf' || _spSubTab === 'deposits' || _spSubTab === 'deposit-log') && isAdmin()) ? _spSubTab : 'orders';
       _spSubnavTab = _spActiveTab;
       if (_spActiveTab === 'orders' || _spActiveTab === 'deposits') {
         loadShopifyOrders({ navigation: true });
@@ -82021,7 +82034,8 @@ async function _apprReloadShopify() {
     const orders = await api('/shopify/orders');
     if (Array.isArray(orders)) _shopifyOrders = orders;
   } catch (_) {}
-  if (currentPage === 'shopify-orders') { if (typeof renderShopifyOrders === 'function') renderShopifyOrders(); }
+  if (currentPage === 'shopify-orders' && _spSubnavTab === 'follow-up') { await window.loadWeeklyFollowup?.(); }
+  else if (currentPage === 'shopify-orders') { if (typeof renderShopifyOrders === 'function') renderShopifyOrders(); }
   else renderApprovals();
   buildSidebar(); buildNotifications();
 }
@@ -103393,6 +103407,7 @@ async function saveFuItem() {
 
     const _wasNew = !fuEditId;
     closeFuModal();
+    window.weeklyFollowupSaved?.(savedDoc);
     renderFuKpi();
     renderFollowUps();
     populateFuUserFilter();
@@ -112664,6 +112679,12 @@ function _spStepSubnav(delta) {
 }
 
 function _initShopifySubnav() {
+  const followupTab = qs('#sp-subnav-follow-up');
+  if (followupTab) {
+    followupTab.hidden = !hasPerm('complaints');
+    followupTab.style.display = followupTab.hidden ? 'none' : '';
+    followupTab.querySelector('span').textContent = currentLang === 'en' ? 'Follow-up board' : 'لوحة المتابعة';
+  }
   for (const tab of ['perf', 'deposits', 'deposit-log']) {
     const button = qs('#sp-subnav-' + tab);
     if (!button) continue;
@@ -112699,7 +112720,8 @@ function _initShopifySubnav() {
 let _spSubnavTab = 'orders';
 
 function switchShopifySubnav(tab, skipHash) {
-  if (!['orders', 'deposits', 'deposit-log', 'perf'].includes(tab)) return;
+  if (!['orders', 'deposits', 'deposit-log', 'perf', 'follow-up'].includes(tab)) return;
+  if (tab === 'follow-up' && !hasPerm('complaints')) return;
   if ((tab === 'perf' || tab === 'deposits' || tab === 'deposit-log') && !isAdmin()) return;
   const previousTab = _spSubnavTab;
   _spSubnavTab = tab;
@@ -112709,6 +112731,8 @@ function switchShopifySubnav(tab, skipHash) {
   qs('#sp-subnav-orders')?.classList.toggle('active', tab === 'orders');
   qs('#sp-subnav-perf')?.classList.toggle('active', tab === 'perf');
   qs('#sp-subnav-deposits')?.classList.toggle('active', tab === 'deposits');
+  qs('#sp-subnav-follow-up')?.classList.toggle('active', tab === 'follow-up');
+  qs('#page-shopify-orders')?.classList.toggle('sp-followup-active', tab === 'follow-up');
   // Phone: the tabs are one sideways-scrolling row of pills — keep the chosen one in
   // view. Rect deltas, not scrollLeft, so it is the same code in RTL and LTR.
   _spSyncSubnav();
@@ -112718,8 +112742,10 @@ function switchShopifySubnav(tab, skipHash) {
   if (ordersEl) ordersEl.style.display = tab === 'orders' ? '' : 'none';
   if (perfEl) perfEl.style.display = tab === 'perf' ? '' : 'none';
   if (depEl) depEl.style.display = tab === 'deposits' ? '' : 'none';
-  const activePanel = { orders: ordersEl, deposits: depEl, 'deposit-log': logEl, perf: perfEl }[tab];
-  for (const panel of [ordersEl, depEl, logEl, perfEl]) {
+  const followupEl = qs('#sp-followup-content');
+  if (followupEl) followupEl.style.display = tab === 'follow-up' ? 'flex' : 'none';
+  const activePanel = { orders: ordersEl, deposits: depEl, 'deposit-log': logEl, perf: perfEl, 'follow-up': followupEl }[tab];
+  for (const panel of [ordersEl, depEl, logEl, perfEl, followupEl]) {
     if (!panel) continue;
     if (panel !== activePanel || previousTab !== tab) panel._spTabAnimation?.cancel();
     panel.setAttribute('aria-hidden', String(panel !== activePanel));
@@ -112739,6 +112765,7 @@ function switchShopifySubnav(tab, skipHash) {
   const kpiStrip = qs('#sp-kpi');
   if (kpiStrip) kpiStrip.style.display = tab === 'orders' ? '' : 'none';
   if (tab === 'perf') renderPerformanceDashboard();
+  if (tab === 'follow-up') loadWeeklyFollowup();
   if (tab === 'deposits') {
     loadShopifyOrders();
   }
@@ -113895,6 +113922,7 @@ function _spLoadServerPage(force = false, arrivalIds = null, { background = fals
   return promise;
 }
 function loadShopifyOrders({ navigation = false } = {}) {
+  if (currentPage === 'shopify-orders' && _spSubnavTab === 'follow-up') return loadWeeklyFollowup();
   if (currentPage === 'shopify-orders' && _spSubnavTab === 'deposits') return _spLoadDepositReview();
   if (currentPage === 'shopify-orders' && _spSubnavTab === 'orders') {
     _spServerEnabled = true;
@@ -115385,9 +115413,9 @@ async function _spEnsureFollowUps(force) {
 function _spFollowUpsFor(o) {
   const _norm = v => String(v ?? '').trim().replace(/^#+/, '').toLowerCase();
   const refN = _norm(o.ref);
-  const spId = String(o.shopifyOrderId ?? '').trim();
+  const spIds = new Set([o._id,o.shopifyId,o.shopifyOrderId].filter(Boolean).map(id=>String(id).trim()));
   return (Array.isArray(followUps) ? followUps : [])
-    .filter(f => (spId && String(f.shopifyOrderId || '') === spId) || (refN && _norm(f.orderRef) === refN))
+    .filter(f => spIds.has(String(f.shopifyOrderId || '').trim()) || (refN && _norm(f.orderRef) === refN))
     .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 }
 
@@ -116051,7 +116079,7 @@ async function _spPeekLoadFu(force) {
   else if (fresh) rows = cached.rows;
   else {
     try {
-      const query = new URLSearchParams({ shopifyOrderId: String(order.shopifyOrderId || ''), ref: String(order.ref || '') });
+      const query = new URLSearchParams({ shopifyOrderId: String(order._id || order.shopifyOrderId || order.shopifyId || ''), ref: String(order.ref || '') });
       rows = await api('/followups/shopify-order?' + query);
       if (!Array.isArray(rows)) rows = null;
     } catch (_) { rows = null; }
@@ -123772,5 +123800,7 @@ function _spRenderHistoryTab() {
 <script src="/account-menu.js?v=20261110-official-socials"></script>
 <script src="/table-viewport.js?v=20261110-inventory-loading"></script>
 <link rel="stylesheet" href="/clients-profile.css?v=20261110-4">
+<link rel="stylesheet" href="/weekly-followup.css?v=20261202-view-width">
+<script src="/weekly-followup.js?v=20261202-assignee-single-icon"></script>
 </body>
 </html>
