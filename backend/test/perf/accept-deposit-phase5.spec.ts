@@ -25,7 +25,11 @@ const { NotificationsService } = require('../../src/notifications/notifications.
 
 const uri = process.env.TEST_MONGODB_URI || '';
 const dbName = uri.match(/\/([^/?]+)(?:\?|$)/)?.[1] || '';
-if (!/^soulia_test_deposit_receipts_phase5_[a-zA-Z0-9_-]+$/.test(dbName)) {
+// Opt-in benchmark (run-accept-deposit-phase5.cjs makes the database): skipped in an ordinary run,
+// refused when pointed at anything but a fresh phase-5 scratch database.
+const enabled = !!uri;
+const itRun = enabled ? it : it.skip;
+if (enabled && !/^soulia_test_deposit_receipts_phase5_[a-zA-Z0-9_-]+$/.test(dbName)) {
   throw new Error('Phase 5 benchmark requires a fresh isolated scratch database');
 }
 
@@ -98,7 +102,7 @@ async function resetMoney() {
   await settingsModel.create({ vaultCash: 0, vaultInstapay: 0, vaultVodafone: 0, vaultBank: 0 });
 }
 
-beforeAll(async () => {
+beforeAll(async () => { if (!enabled) return;
   conn = await mongoose.createConnection(uri, { serverSelectionTimeoutMS: 10000, monitorCommands: true }).asPromise();
   if (conn.name !== dbName) throw new Error('Refusing unexpected database');
   await conn.dropDatabase();
@@ -130,11 +134,11 @@ beforeAll(async () => {
   receipts.notifications = notifications;
 });
 
-afterAll(async () => {
+afterAll(async () => { if (!enabled) return;
   if (conn) { await conn.dropDatabase(); await conn.close(); }
 });
 
-it('profiles the complete isolated approval path with real Mongo writes', async () => {
+itRun('profiles the complete isolated approval path with real Mongo writes', async () => {
   const timings: Record<string, number[]> = {};
   const queryMs: Record<string, number[]> = {};
   const commands: Record<string, number> = {};
@@ -214,7 +218,7 @@ it('profiles the complete isolated approval path with real Mongo writes', async 
   }
 }, 120000);
 
-it('measures a real browser click through isolated Mongo ledger completion', async () => {
+itRun('measures a real browser click through isolated Mongo ledger completion', async () => {
   await resetMoney();
   const { orderId, receiptId } = await pendingOrder();
   const order: any = await orderModel.findById(orderId).lean().exec();
@@ -299,7 +303,7 @@ it('measures a real browser click through isolated Mongo ledger completion', asy
   } finally { vault.addSystemEntry = originalAdd; await browser.close(); }
 }, 120000);
 
-it('keeps one financial booking for a duplicate approval and rapid double click', async () => {
+itRun('keeps one financial booking for a duplicate approval and rapid double click', async () => {
   await resetMoney();
   const { orderId, receiptId } = await pendingOrder();
   const outcomes = await Promise.allSettled([
@@ -312,7 +316,7 @@ it('keeps one financial booking for a duplicate approval and rapid double click'
   expect(await conn.collection('notificationinbox').countDocuments({ event: receiptId })).toBe(1);
 });
 
-it('allows only one winner among concurrent approval attempts', async () => {
+itRun('allows only one winner among concurrent approval attempts', async () => {
   await resetMoney();
   const { orderId, receiptId } = await pendingOrder();
   const outcomes = await Promise.allSettled(Array.from({ length: 8 }, () => receipts.approve(orderId, receiptId, admin)));
@@ -321,7 +325,7 @@ it('allows only one winner among concurrent approval attempts', async () => {
   expect((await settings.getSettings()).vaultInstapay).toBe(500);
 });
 
-it('keeps money unchanged if the balance write fails, then safely recovers', async () => {
+itRun('keeps money unchanged if the balance write fails, then safely recovers', async () => {
   await resetMoney();
   const { orderId, receiptId } = await pendingOrder();
   const fail = jest.spyOn(settingsModel, 'findOneAndUpdate').mockImplementationOnce(() => ({
@@ -338,7 +342,7 @@ it('keeps money unchanged if the balance write fails, then safely recovers', asy
   expect(await vaultModel.countDocuments({ idempotencyKey: `receipt:${receiptId}:approve`, status: 'completed' })).toBe(1);
 });
 
-it('recovers when ledger completion fails after the balance was committed', async () => {
+itRun('recovers when ledger completion fails after the balance was committed', async () => {
   await resetMoney();
   const { orderId, receiptId } = await pendingOrder();
   const fail = jest.spyOn(vaultModel, 'findOneAndUpdate').mockImplementationOnce(() => ({
@@ -354,7 +358,7 @@ it('recovers when ledger completion fails after the balance was committed', asyn
   expect(await vaultModel.countDocuments({ idempotencyKey: `receipt:${receiptId}:approve`, status: 'completed' })).toBe(1);
 });
 
-it('does not let a notification failure undo an approved deposit', async () => {
+itRun('does not let a notification failure undo an approved deposit', async () => {
   await resetMoney();
   const { orderId, receiptId } = await pendingOrder();
   const original = notifications.enqueue.bind(notifications);
@@ -365,7 +369,7 @@ it('does not let a notification failure undo an approved deposit', async () => {
   expect(await vaultModel.countDocuments({ idempotencyKey: `receipt:${receiptId}:approve`, status: 'completed' })).toBe(1);
 });
 
-it('rejects cancelled orders and unauthorized actors without booking money', async () => {
+itRun('rejects cancelled orders and unauthorized actors without booking money', async () => {
   await resetMoney();
   const cancelled = await pendingOrder();
   await orderModel.updateOne({ _id: cancelled.orderId }, { $set: { cancelled: true } });
@@ -377,7 +381,7 @@ it('rejects cancelled orders and unauthorized actors without booking money', asy
   expect((await settings.getSettings()).vaultInstapay).toBe(0);
 });
 
-it('preserves the legacy reservation path when identity keys are missing', async () => {
+itRun('preserves the legacy reservation path when identity keys are missing', async () => {
   await resetMoney();
   const { orderId, receiptId } = await pendingOrder();
   await conn.collection('depositreceiptidentities').deleteMany({ receiptId });
