@@ -15,6 +15,10 @@ import { SuppliersService } from '../../src/suppliers/suppliers.service';
 import { SupplierLedgerService } from '../../src/supplier-ledger/supplier-ledger.service';
 import { SrAllocationService } from '../../src/supplier-returns/allocation.service';
 import { ProductsService } from '../../src/products/products.service';
+import { InventoryUnitsService } from '../../src/inventory-units/inventory-units.service';
+
+/** A query result that can join a transaction: model.findById(id).session(session).exec(). */
+const query = (doc: unknown) => { const q: any = { exec: jest.fn().mockResolvedValue(doc) }; q.session = jest.fn(() => q); return q; };
 import {
   createMockMongooseModel,
   createMockSuppliersService,
@@ -84,6 +88,8 @@ describe('SupplierReturnsService.reverseReturn()', () => {
         { provide: SrAllocationService, useValue: {} },
         // SupplierReturnsService بتحل صورة الصنف بالكود في المسار العام.
         { provide: ProductsService, useValue: createMockProductsService() },
+        // Piece tracking (returned pieces are reserved / finished with the return); no tracked pieces here.
+        { provide: InventoryUnitsService, useValue: { lookup: jest.fn(), reserveSupplierReturnUnits: jest.fn(), finishSupplierReturnUnits: jest.fn() } },
       ],
     }).compile();
 
@@ -94,7 +100,7 @@ describe('SupplierReturnsService.reverseReturn()', () => {
 
   it('rejects reversing a return that is not مكتمل', async () => {
     const order = buildCompletedReturn({ status: 'معتمد' });
-    srModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(order) });
+    srModel.findById.mockReturnValue(query(order));
     await expect(service.reverseReturn('r1', 'admin', 'خطأ في الإدخال')).rejects.toThrow(
       BadRequestException,
     );
@@ -112,7 +118,7 @@ describe('SupplierReturnsService.reverseReturn()', () => {
         balanceAfterReversal: 1000,
       },
     });
-    srModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(order) });
+    srModel.findById.mockReturnValue(query(order));
     await expect(service.reverseReturn('r1', 'admin', 'مرة أخرى')).rejects.toThrow(
       BadRequestException,
     );
@@ -120,7 +126,7 @@ describe('SupplierReturnsService.reverseReturn()', () => {
 
   it('rejects when the linked transaction is already independently cancelled', async () => {
     const order = buildCompletedReturn();
-    srModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(order) });
+    srModel.findById.mockReturnValue(query(order));
     transactionsService.findById.mockResolvedValue({ _id: 'tx-return-1', cancelled: true });
     await expect(service.reverseReturn('r1', 'admin', 'سبب')).rejects.toThrow(BadRequestException);
     expect(supplierLedgerService.reverseReturnSettlement).not.toHaveBeenCalled();
@@ -128,7 +134,7 @@ describe('SupplierReturnsService.reverseReturn()', () => {
 
   it('reverses ledger before cancelling the linked transaction, and records full audit info', async () => {
     const order = buildCompletedReturn();
-    srModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(order) });
+    srModel.findById.mockReturnValue(query(order));
     supplierLedgerService.getBalanceSummary.mockResolvedValue({ balance: 800, debt: 800, credit: 0 });
     supplierLedgerService.reverseReturnSettlement.mockResolvedValue({
       reversedEntries: [{ _id: 'led1' }, { _id: 'led2' }],
@@ -173,7 +179,7 @@ describe('SupplierReturnsService.reverseReturn()', () => {
 
   it('rejects reversing when there is no linked transaction', async () => {
     const order = buildCompletedReturn({ linkedTransactionId: '' });
-    srModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(order) });
+    srModel.findById.mockReturnValue(query(order));
     await expect(service.reverseReturn('r1', 'admin', 'سبب')).rejects.toThrow(BadRequestException);
   });
 });

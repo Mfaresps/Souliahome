@@ -30,8 +30,48 @@ export const createMockMongooseModel = <T = unknown>() => {
     // failing tests for reasons unrelated to what they assert.
     exec: jest.fn().mockResolvedValue([]),
     save: jest.fn(),
+    // Queries run inside a transaction chain .session(session) before .exec().
+    session: jest.fn().mockReturnThis(),
+    // model.db — what services reach through the model since writes became transactional (Nov 2026):
+    // one transaction per operation, and raw collections (e.g. the warehouse every stock write checks).
+    db: createMockConnection(),
   };
   return mock as jest.Mocked<any>;
+};
+
+/**
+ * A stand-in for a Mongoose connection: `startSession()` runs the transaction body once, and
+ * `collection(name)` answers like an empty database — except `warehouses`, which holds the main
+ * warehouse (MAIN), because every stock-moving write requires an active warehouse (requireWarehouse).
+ * Tests that need data in a raw collection override `collection` on their own model.
+ */
+export const createMockConnection = () => {
+  const warehouses = [{ code: 'MAIN', name: 'المخزن الرئيسي', active: true }];
+  const matchWarehouse = (filter: any = {}) => warehouses.find(w => !filter.code || w.code === filter.code) || null;
+  const collection = (name: string) => ({
+    findOne: jest.fn(async (filter?: any) => (name === 'warehouses' ? matchWarehouse(filter) : null)),
+    findOneAndUpdate: jest.fn(async (filter?: any) => (name === 'warehouses' ? matchWarehouse(filter) : null)),
+    find: jest.fn(() => ({ toArray: async () => [], sort() { return this; }, limit() { return this; }, project() { return this; } })),
+    countDocuments: jest.fn(async () => 0),
+    insertOne: jest.fn(async () => ({ acknowledged: true })),
+    insertMany: jest.fn(async () => ({ acknowledged: true })),
+    updateOne: jest.fn(async () => ({ acknowledged: true, matchedCount: 0, modifiedCount: 0 })),
+    updateMany: jest.fn(async () => ({ acknowledged: true, matchedCount: 0, modifiedCount: 0 })),
+    deleteOne: jest.fn(async () => ({ acknowledged: true, deletedCount: 0 })),
+    deleteMany: jest.fn(async () => ({ acknowledged: true, deletedCount: 0 })),
+    bulkWrite: jest.fn(async () => ({ ok: 1 })),
+    createIndex: jest.fn(async () => 'index'),
+    aggregate: jest.fn(() => ({ toArray: async () => [] })),
+  });
+  return {
+    collection: jest.fn(collection),
+    startSession: jest.fn(async () => ({
+      withTransaction: async (work: () => Promise<unknown>) => { await work(); },
+      endSession: async () => {},
+      inTransaction: () => true,
+      startTransaction: () => {}, commitTransaction: async () => {}, abortTransaction: async () => {},
+    })),
+  };
 };
 
 export const createMockProductsService = () => ({
