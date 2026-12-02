@@ -17846,7 +17846,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <link rel="stylesheet" href="/picking-scan.css?v=20261020-always-ready">
 <link rel="stylesheet" href="/interface-motion.css?v=20261109-route-speed">
 <link rel="stylesheet" href="/approvals-compact.css?v=20261125-sheet">
-<link rel="stylesheet" href="/notification-feed.css?v=20261102-smooth-open">
+<link rel="stylesheet" href="/notification-feed.css?v=20261202-comment-emphasis">
 <link rel="stylesheet" href="/order-audit-financials.css?v=20261020-1">
 <link rel="stylesheet" href="/order-audit-marketing.css?v=20261021-5">
 <link rel="stylesheet" href="/order-audit-insights.css?v=20261021-5">
@@ -103611,12 +103611,17 @@ function _fuRenderCommentThread(options = {}) {
     const callBadge = isCall
       ? `<span class="fu-timeline-call-badge" style="color:${ac.text}">${answered ? FU_CALL_ANSWERED_ICON : FU_CALL_MISSED_ICON}${esc(t('fuCallAttemptNo', { n: fmtN(c.callAttemptNo||''), outcome: t(answered ? 'fuAnswered' : 'fuNoAnswer') }))}</span>`
       : '';
-    return `<div class="fu-timeline-item${isCall?' is-call':''}" data-slot="comment" data-kind="${escHtml(c.kind || 'note')}" data-comment-id="${cid}">
+    // The final outcome keeps its colour — green confirmed, red cancelled — so a closed trail reads at a glance.
+    // (Lost in the Nov 10 redesign: both outcomes rendered alike.) Notes and calls stay flat.
+    const isOutcome = c.kind === 'decision';
+    const outcomeBox = isOutcome ? ` style="background:${ac.bg};border:1px solid ${ac.bd}"` : '';
+    const outcomeName = isOutcome ? ` style="color:${ac.text}"` : '';
+    return `<div class="fu-timeline-item${isCall?' is-call':''}${isOutcome?' is-outcome is-'+(f.orderOutcome === 'cancelled' ? 'cancelled' : 'confirmed'):''}" data-slot="comment" data-kind="${escHtml(c.kind || 'note')}" data-comment-id="${cid}">
       <div class="fu-timeline-avatar">${userAvatarHtml(u, 36)}</div>
-      <div class="fu-timeline-content">
+      <div class="fu-timeline-content"${outcomeBox}>
         <div class="fu-timeline-top">
           <div class="fu-timeline-who">
-            <span class="cmt-who"><span class="fu-timeline-name">${_fuNameHtml(u)}</span>${cmtJobTitleHtml(u)}</span>
+            <span class="cmt-who"><span class="fu-timeline-name"${outcomeName}>${_fuNameHtml(u)}</span>${cmtJobTitleHtml(u)}</span>
           </div>
           ${menuBtn}
         </div>
@@ -123659,7 +123664,7 @@ function _spRenderHistoryTab() {
 <script src="/bundle-analytics.js?v=2"></script>
 <script src="/promotions.js?v=6"></script>
 <script src="/push-navigation.js"></script>
-<script src="/notification-feed.js?v=20261128-security-notice"></script>
+<script src="/notification-feed.js?v=20261202-comment-emphasis"></script>
 <link rel="stylesheet" href="/followup-reminders.css?v=20261027-1">
 <script src="/followup-reminders.js?v=20261109-phase8"></script>
 <script src="/order-audit-financials.js?v=20261020-2"></script>
