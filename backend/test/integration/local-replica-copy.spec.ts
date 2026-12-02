@@ -11,6 +11,9 @@ describe('Local development replica copy and recovery (owned disposable database
   let directory: string;
   beforeAll(async () => {
     source = await trackingMongo(false); target = await trackingMongo(true);
+    // trackingMongo() seeds the MAIN warehouse (as the app does at start-up). This spec copies whole
+    // databases and counts exactly what it put in, so both start with nothing but their own data.
+    for (const db of [source.connection.db!, target.connection.db!]) await db.collection('warehouses').drop();
     await target.connection.db!.admin().command({ setParameter: 1, ttlMonitorEnabled: false });
     directory = mkdtempSync(join(tmpdir(), 'soulia-replica-copy-'));
     const db = source.connection.db!;
