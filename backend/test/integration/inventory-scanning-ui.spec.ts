@@ -9,7 +9,7 @@ describe('Shared scanner in actual Chromium (simulated camera, no physical hardw
   let requests: any[], receipts: Map<string, any>, mode: string, code: string;
   const id = '507f1f77bcf86cd799439031', barcode = 'SU-' + id.toUpperCase();
   const publicDir = resolve(__dirname, '../../../frontend/public');
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font:16px Arial;margin:12px}</style><link rel="stylesheet" href="/inventory-scanner.css"></head><body><main id="scanner"></main><script src="/inventory-scanner.js"></script><script>
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font:16px Arial;margin:12px}</style><link rel="stylesheet" href="/inventory-scanner.css"></head><body><main id="scanner"></main><script src="/barcode-input.js"></script><script src="/inventory-scanner.js"></script><script>
     async function api(path,options={}){const res=await fetch('/api'+path,{...options,headers:{'Content-Type':'application/json'}});const data=await res.json();if(!res.ok){const error=new Error(data.message);error.status=res.status;throw error;}return data;}
     function openScanner(extra={}){window.scanner?.destroy?.();window.scanner=SouliaScanner.mount(document.querySelector('#scanner'),{api,actorId:'operator-1',workflowKey:'test-scanner',context:{intent:'lookup'},lang:'en',canManualSelect:true,timeoutMs:1000,...extra});}
     openScanner();
@@ -35,7 +35,7 @@ describe('Shared scanner in actual Chromium (simulated camera, no physical hardw
         }
         res.statusCode = 404; res.end('{}');
       } else if (url.pathname === '/') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(html); }
-      else if (['/inventory-scanner.js', '/inventory-scanner.css', '/vendor/zxing-browser-0.2.1.min.js'].includes(url.pathname)) {
+      else if (['/barcode-input.js', '/inventory-scanner.js', '/inventory-scanner.css', '/vendor/zxing-browser-0.2.1.min.js'].includes(url.pathname)) {
         res.setHeader('Content-Type', url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript'); res.end(readFileSync(publicDir + url.pathname));
       } else { res.statusCode = 404; res.end(); }
     });
@@ -80,7 +80,10 @@ describe('Shared scanner in actual Chromium (simulated camera, no physical hardw
     expect(await page.$eval(message, el => el.textContent!.length)).toBeGreaterThan(15);
     expect(await page.$eval(message, el => el.getAttribute('role'))).toBe('status');
     expect(await page.$eval(message, el => el.getAttribute('data-level'))).toBe(value === 'DUPLICATE_SCAN' ? 'warning' : 'error');
-    expect(await page.$eval(message, el => document.activeElement === el)).toBe(true);
+    // Since Oct 20, 2026 focus returns to the field after every result, so the next scanner-gun code
+    // lands there; the message is announced through its live status region instead.
+    expect(await page.$eval(message, el => el.getAttribute('aria-live'))).toBe('polite');
+    expect(await page.$eval(input, el => document.activeElement === el)).toBe(true);
   });
   it('automatically resolves a timed-out committed request on reopening without resubmitting', async () => {
     mode = 'delay'; await page.evaluate(() => (window as any).openScanner({ timeoutMs: 60 })); await enter(); await wait('outcome unknown');
@@ -103,7 +106,7 @@ describe('Shared scanner in actual Chromium (simulated camera, no physical hardw
     await page.evaluate(() => (window as any).openScanner({ lang: 'ar' })); await wait('لم تتوفر نتيجة مؤكدة');
     expect(await page.$eval(message, el => el.textContent)).not.toContain('خطأ شبكة');
     expect(scans()).toHaveLength(1);
-    mode = ''; await page.click('[data-scan-retry]'); await wait('تم التحقق من الوحدة');
+    mode = ''; await page.click('[data-scan-retry]'); await wait('تم التعرف على القطعة');
     expect(scans()).toHaveLength(2); expect(scans()[1].data).toEqual(pending);
   });
   it('retains an uncertain committed request when a later retry and recovery lookup are denied', async () => {
@@ -134,7 +137,9 @@ describe('Shared scanner in actual Chromium (simulated camera, no physical hardw
     await page.click('summary'); await page.click('[data-scan-load]'); await page.waitForSelector('[data-scan-choice] option[value="' + id + '"]');
     await page.select('[data-scan-choice]', id); await page.click('[data-scan-select]'); expect(scans()).toHaveLength(0);
     await page.type('[data-scan-reason]', 'Scanner unavailable; confirmed label'); await page.click('[data-scan-confirm]'); await page.click('[data-scan-select]'); await wait('Piece identified');
-    expect(scans()[0].data).toMatchObject({ identifier: id, inputMethod: 'manual-selection', manualSelectionConfirmed: true, reason: 'Scanner unavailable; confirmed label' });
+    // barcode-input.js writes a code-shaped value in capitals; the server reads a bare id case-insensitively.
+    expect(scans()[0].data.identifier.toLowerCase()).toBe(id);
+    expect(scans()[0].data).toMatchObject({ inputMethod: 'manual-selection', manualSelectionConfirmed: true, reason: 'Scanner unavailable; confirmed label' });
     expect(requests.find(row => row.path.endsWith('/eligible'))!.search).toContain('intent=lookup');
     await page.evaluate(() => (window as any).openScanner({ canManualSelect: false })); expect(await page.$eval('[data-scan-manual]', el => (el as HTMLElement).hidden)).toBe(true);
   });
@@ -142,14 +147,19 @@ describe('Shared scanner in actual Chromium (simulated camera, no physical hardw
     await page.evaluate(() => (window as any).openScanner({ storage: { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } } }));
     await wait('Cannot preserve'); expect(scans()).toHaveLength(0); expect(await page.$eval('[data-scan-submit]', el => (el as HTMLButtonElement).disabled)).toBe(true);
   });
+  // Lookups start a new session by themselves once a scan is resolved (Oct 20, 2026 — there is no
+  // «new session» button any more); an unresolved request still holds its session and blocks others.
   it('requires resolution before a new session and retains old session audit identity on retry', async () => {
     mode = 'uncommitted'; await enter(); await wait('outcome unknown');
-    const session = scans()[0].data.sessionKey;
-    expect(await page.$eval('[data-scan-new]', el => (el as HTMLButtonElement).disabled)).toBe(true);
-    expect(await page.evaluate(() => (window as any).scanner.client.newSession())).toBe(false);
-    mode = ''; await page.click('[data-scan-retry]'); await wait('Piece identified'); await page.click('[data-scan-new]');
+    const first = scans()[0].data, session = first.sessionKey;
+    await page.evaluate(id => (window as any).scanner.client.submit(id, 'manual-entry'), 'SU-' + 'A'.repeat(24));
+    expect(scans()).toHaveLength(1); // nothing else is sent while the request is unresolved
+    mode = ''; await page.click('[data-scan-retry]'); await wait('Piece identified');
+    expect(scans()[1].data).toEqual(first); // the retry is the identical request, same session
     expect(await page.evaluate(() => (window as any).scanner.client.sessionKey)).not.toBe(session);
-    await enter(); await wait('Piece identified'); expect(scans()[1].data.sessionKey).toBe(session); expect(scans()[2].data.sessionKey).not.toBe(session);
+    await enter();
+    for (const deadline = Date.now() + 3000; scans().length < 3 && Date.now() < deadline;) await new Promise(done => setTimeout(done, 20));
+    expect(scans()[2].data.sessionKey).not.toBe(session);
   });
   it('does not let a late response from a destroyed component erase a newer unresolved request', async () => {
     mode = 'delay'; await enter(); await page.waitForFunction(() => !!(window as any).scanner.client.pending);
@@ -157,8 +167,8 @@ describe('Shared scanner in actual Chromium (simulated camera, no physical hardw
     const deadline = Date.now() + 1000;
     while (scans().length === 0 && Date.now() < deadline) await new Promise(done => setTimeout(done, 10));
     expect(scans()).toHaveLength(1);
-    await page.evaluate(() => (window as any).openScanner());
-    mode = ''; await page.click('[data-scan-check]'); await wait('Piece identified');
+    // Reopening checks the saved request by itself (read only), which the server has committed.
+    mode = ''; await page.evaluate(() => (window as any).openScanner()); await wait('Piece identified');
     mode = 'uncommitted'; await enter(); await wait('outcome unknown');
     const pending = await page.evaluate(() => (window as any).scanner.client.pending);
     await new Promise(done => setTimeout(done, 250));
@@ -184,7 +194,12 @@ describe('Shared scanner in actual Chromium (simulated camera, no physical hardw
     }, png);
     await page.click('[data-scan-camera]'); await wait('Piece identified');
     expect(scans()).toHaveLength(1); expect(scans()[0].data).toMatchObject({ identifier: barcode, inputMethod: 'camera' });
-    expect(await page.evaluate(() => (window as any).cameraStream.getTracks().every((track: MediaStreamTrack) => track.readyState === 'ended'))).toBe(true);
+    // The camera stays on after a read so the next piece can be scanned (the same code is not resent);
+    // Stop releases every track.
+    const ended = () => page.evaluate(() => (window as any).cameraStream.getTracks().every((track: MediaStreamTrack) => track.readyState === 'ended'));
+    expect(await ended()).toBe(false);
+    await page.click('[data-scan-stop]'); expect(await ended()).toBe(true);
+    expect(scans()).toHaveLength(1);
     await page.evaluate(() => clearInterval((window as any).drawTimer));
   });
   it('releases late camera permission grants after stop and when the component is removed', async () => {
