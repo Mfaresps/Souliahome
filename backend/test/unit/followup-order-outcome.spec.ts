@@ -237,13 +237,26 @@ describe('Order outcomes close follow-up trails', () => {
 
   it.each(['confirmed', 'cancelled'])('renders a distinct final %s entry without edit controls', outcome => {
     const html = readFileSync(resolve(__dirname, '../../../frontend/public/index.html'), 'utf8');
-    const start = html.indexOf('function _fuRenderCommentThread()');
+    const start = html.indexOf('function _fuRenderCommentThread(');
     const end = html.indexOf('const FU_CALL_PHONE_ICON', start);
-    const formatterStart = html.indexOf('function _fuCommentDisplayText(');
+    // Nov 29, 2026: the formatter first rewords old «ديبوزت» system phrases (_FU_DEPOSIT_PHRASES + _fuDepositWording).
+    const formatterStart = html.indexOf('const _FU_DEPOSIT_PHRASES');
     const formatterEnd = html.indexOf('function renderMyFollowUpComment(', formatterStart);
-    const element = { innerHTML: '', scrollTop: 0, scrollHeight: 100 };
+    // Since the trail started updating its rows in place (_fuSyncCommentThread), a first render goes through a
+    // <template> and replaceChildren. This is the smallest DOM that path needs; the markup is what gets checked.
+    const element: any = {
+      innerHTML: '', scrollTop: 0, scrollHeight: 100, clientHeight: 0, dataset: {},
+      closest: () => null, querySelector: () => null,
+      replaceChildren(node: any) { this.innerHTML = node?.outerHTML || ''; },
+    };
+    const document = { createElement: () => {
+      let markup = '';
+      return { set innerHTML(value: string) { markup = value; }, get innerHTML() { return markup; },
+        content: { get firstElementChild() { return { outerHTML: markup, classList: { contains: () => true }, querySelectorAll: () => [] }; } } };
+    } };
     const context = {
-      qs: () => element, followUps: [{ _id: 'f1', orderOutcome: outcome,
+      document, matchMedia: () => ({ matches: false }),
+      qs: (selector: string) => selector === '#fu-comment-thread' ? element : null, followUps: [{ _id: 'f1', orderOutcome: outcome,
         comments: [{ _id: 'c1', authorId: 'system', authorName: 'النظام', kind: 'decision', text: 'Final outcome', createdAt: new Date().toISOString() }] }],
       fuCommentTargetId: 'f1', currentUser: { _id: 'admin' }, isAdmin: () => true,
       users: [], userAvatarHtml: () => '', cmtJobTitleHtml: () => '',
@@ -253,7 +266,9 @@ describe('Order outcomes close follow-up trails', () => {
     };
     runInNewContext(html.slice(formatterStart, formatterEnd) + html.slice(start, end) + '\n_fuRenderCommentThread();', context);
     expect(element.innerHTML).toContain('Final outcome');
-    expect(element.innerHTML).toContain(outcome === 'confirmed' ? '#16a34a' : '#dc2626');
+    // ⚠ Checked outside icons: the «verified» badge SVG carries its own green, which made the confirmed case pass
+    // while the entry itself had no outcome colour (Dec 2, 2026 — both outcomes render identically; real finding).
+    expect(element.innerHTML.replace(/<svg[\s\S]*?<\/svg>/g, '')).toContain(outcome === 'confirmed' ? '#16a34a' : '#dc2626');
     expect(element.innerHTML).not.toContain('fu-timeline-menu-btn');
   });
 });

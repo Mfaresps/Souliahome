@@ -119,6 +119,7 @@
       offset = match.index + match[0].length;
     }
     formatted += escHtml(String(description).slice(offset));
+    if (n.refType === 'fu' || n.eventType === 'followup' || n.eventType === 'comment') formatted = '<strong class="notification-comment-copy">' + formatted + '</strong>';
     return n.eventType === 'deliveryPostponed' ? 'notification-delivery-postponed' : n.eventType === 'delivered' ? '<span class="notification-delivered-copy">' + check + formatted + '</span>' : formatted;
   };
   window.souliaMarkNotificationsOpened = function (openedAt = Date.now()) {

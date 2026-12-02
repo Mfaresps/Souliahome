@@ -62,6 +62,8 @@ export function managedRoleRequiredPermissions(path: string, method: string, bod
     if (method === 'DELETE') return ['categories-delete'];
     return ['categories-view'];
   }
+  // The Shopify follow-up board reads the follow-up list; writing a follow-up still needs complaints.
+  if (starts('/followups')) return read ? ['complaints','shopify-followup-board'] : ['complaints'];
   if (starts('/customer-service-playbook')) {
     if (route.includes('/export')) return ['csp-export'];
     if (route.includes('/import')) return ['csp-import'];
@@ -79,7 +81,7 @@ export function managedRoleRequiredPermissions(path: string, method: string, bod
     ['/purchase-orders',['purchase-view','purchase-create']], ['/supplier-returns',['suppliers-returns']],
     ['/supplier-return-statements',['suppliers-rs-view','suppliers-rs-create','suppliers-rs-edit','suppliers-rs-status','suppliers-rs-delete','suppliers-rs-export']],
     ['/vault',['vault']], ['/expenses',['expenses']], ['/complaints',['complaints']],
-    ['/followups',['complaints']], ['/shopify',['shopify-orders']],
+    ['/shopify',['shopify-orders']],
     ['/carrier-settlements',['carrier-settle-view']],
   ];
   return boundaries.find(([prefix]) => starts(prefix))?.[1] || null;
