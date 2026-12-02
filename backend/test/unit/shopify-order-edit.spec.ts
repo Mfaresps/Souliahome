@@ -47,7 +47,8 @@ it('renders transferred Shopify changes without attributing confirmation fields 
 
 /** يقتطع دالة بالاسم من الملف المشحون موازنةً للأقواس. */
 function extractFn(src: string, name: string): string {
-  const re = new RegExp('\\n(?:async )?function ' + name + '\\s*\\(', 'g');
+  // A declaration may be indented (_spRenderBulkBar is declared with a leading space).
+  const re = new RegExp('\\n[ \\t]*(?:async )?function ' + name + '\\s*\\(', 'g');
   const m = re.exec(src);
   if (!m) throw new Error('الدالة غير موجودة في index.html: ' + name);
   /* ⚠ يُتخطّى قوسا المعامِلات أولاً: التوقيع قد يحمل قيمة افتراضية كائنية
@@ -151,6 +152,9 @@ describe('Shopify discount survives apply, redraw and reopening', () => {
       const currentLang='en', _spEditRemoveModal=()=>{closed=true;}, loadShopifyOrders=async()=>{reloads++;};
       const _spOfferCtx=()=>({}), _offerSummaryOf=()=>null, _offerTagHtml=String; // offers are covered by their own browser checks
       const _spDiscBase=(n)=>n, _spBundleDiscountExcess=()=>0; let _spEditConfirmBreak=false, _spBundleOverride=null; // bundle rules: bundle-guard.spec / shopify-bundle-edit.cjs
+      const _spCanFreeShip=()=>true; // who may switch free shipping: shopify-free-shipping-edit.spec / shopify-free-shipping.cjs
+      const isAdmin=()=>false, hasPerm=()=>false; // only hint lines read them here (bundle override link, «sent to a manager»)
+      const SP_FREESHIP_ICO='';
       const footer={innerHTML:''}, sum={innerHTML:''};
       const host={set innerHTML(html) { input={value:html.match(/id="sp-disc-value"[^>]*value="([^"]*)"/)[1]}; }};
       const document={getElementById:()=>footer};

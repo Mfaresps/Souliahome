@@ -30,6 +30,13 @@ const run = new Function('orders', 'page', 'perPage', 'tab', 'filter', `
   const _spApplyPanel = data => data, _renderShopifyDepositSummary = () => {};
   const _spHideCommentPreview = () => {};
   const _spEnsureOrdersLayout = () => 'table', _spRevealOrders = () => {};
+  // Since Nov 2026 the page can be served page-by-page from the server; this runs the in-memory pipeline.
+  const _spServerEnabled = false, _spServerPainting = false, currentPage = 'other', _spServerResponse = {};
+  const _spCloseStatusColumnMenu = () => {}, hasPerm = () => false;
+  const _spFuRequest = null, _spFuFetchedAt = 0, _spFuPreviewAttemptAt = 0;
+  // Status column filter (none here), selection scope and the bulk bar it refreshes.
+  let _spColumnStatusFilter = '', _spSelectionScope = null;
+  const _spRenderBulkBar = () => {}, esc = value => String(value ?? ''), currentLang = 'ar';
   ${shippedFunction('_spOrderCreatedMs')}
   ${shippedFunction('_spCompareOrdersNewestFirst')}
   ${pipeline}
