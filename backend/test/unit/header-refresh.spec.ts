@@ -3,7 +3,7 @@ import { resolve } from 'path';
 import { runInNewContext } from 'vm';
 
 const html = readFileSync(resolve(__dirname, '../../../frontend/public/index.html'), 'utf8');
-const source = html.slice(html.indexOf('function createHeaderRefreshController()'), html.indexOf('async function api(path, options = {})'));
+const source = html.slice(html.indexOf('function createHeaderRefreshController()'), html.indexOf('function api(path, options = {})'));
 
 function fixture() {
   const classes = new Set<string>();
@@ -74,8 +74,11 @@ it('waits for response body parsing before finishing a refresh', async () => {
   context.localStorage = { getItem: () => null };
   context.FormData = class {};
   context.API_BASE = '/api';
+  context._puRequestBlocked = () => false; // read-only Pick-Up guard (Nov 24, 2026); this account may write
+  // api() now times out with an AbortController and shares concurrent reads (Headers, structuredClone).
+  Object.assign(context, { AbortController, Headers, structuredClone });
   context.fetch = async () => ({ ok: true, text: () => new Promise<string>(resolve => { release = resolve; }) });
-  const apiSource = html.slice(html.indexOf('async function api(path, options = {})'), html.indexOf('function _apiUploadWithProgress'));
+  const apiSource = html.slice(html.indexOf('function api(path, options = {})'), html.indexOf('function _apiUploadWithProgress'));
   runInNewContext(apiSource, context);
   const refresh = context.withHeaderRefresh('orders', () => context.api('/orders'));
   await jest.advanceTimersByTimeAsync(200);

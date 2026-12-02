@@ -3,7 +3,8 @@ import { resolve } from 'path';
 import { runInNewContext } from 'vm';
 
 const html = readFileSync(resolve(__dirname, '../../../frontend/public/index.html'), 'utf8');
-const start = html.indexOf('function _fuCommentDisplayText(');
+// Nov 29, 2026: the formatter first rewords old «ديبوزت» system phrases (_FU_DEPOSIT_PHRASES + _fuDepositWording).
+const start = html.indexOf('const _FU_DEPOSIT_PHRASES');
 const source = html.slice(start, html.indexOf('function renderMyFollowUpComment(', start));
 const prefix = 'موعد المتابعة: ';
 const due = '2026-10-27T17:01:00.000Z';
