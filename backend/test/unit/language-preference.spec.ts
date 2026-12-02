@@ -10,6 +10,7 @@ function fixture(admin = true, storageFails = false, store = new Map<string, str
     isAdmin: () => admin, qs: () => null, t: (key: string) => key,
     toast: jest.fn(), applyLang: jest.fn(), syncLangButton: jest.fn(),
     api: jest.fn(async () => ({})),
+    window: {}, // the language switch re-draws the page through window.souliaPushAppReady / navigateTo when present
     localStorage: {
       getItem: (key: string) => { if (storageFails) throw Error('denied'); return store.get(key) || null; },
       setItem: (key: string, value: string) => { if (storageFails) throw Error('denied'); store.set(key, value); },

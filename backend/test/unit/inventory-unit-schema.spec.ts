@@ -52,7 +52,13 @@ describe('Inventory unit data model without database writes', () => {
     }
     // Alias providers may initialize indexes/counters; workflow providers must stay explicit.
     for (const provider of Reflect.getMetadata(MODULE_METADATA.PROVIDERS, InventoryUnitsModule) || []) {
-      if (!['UnitManualCodesService', 'InventoryPacksService'].includes(provider.name)) expect(provider.prototype.onModuleInit).toBeUndefined();
+      if (provider.name === 'InventoryUnitsService') {
+        // Since Nov 4, 2026 it creates the pre-printed label indexes at start-up — indexes only, never a data write.
+        const body = String(provider.prototype.onModuleInit).replace(/^[^{]*\{|\}\s*$/g, '');
+        const statements = body.split(';').map(s => s.trim()).filter(Boolean);
+        expect(statements.length).toBeGreaterThan(0);
+        for (const statement of statements) expect(statement).toMatch(/\.createIndex\(/);
+      } else if (!['UnitManualCodesService', 'InventoryPacksService'].includes(provider.name)) expect(provider.prototype.onModuleInit).toBeUndefined();
       expect(provider.prototype.onApplicationBootstrap).toBeUndefined();
     }
   });
@@ -83,7 +89,7 @@ describe('Inventory tracking maintenance safety', () => {
   });
   it('requires a complete tracking dataset and full restore into a target without tracking', async () => {
     const data = { products: [], transactions: [], inventorymovements: [], inventoryunits: [{}], inventoryunitevents: [], inventoryunitoperations: [] };
-    await expect(assertInventoryUnitMaintenance(connection(), Object.keys(data), data, true)).resolves.toBeUndefined();
+    await expect(assertInventoryUnitMaintenance(connection(), Object.keys(data), data, true)).resolves.toBe(true); // allowed as one atomic full restore
     await expect(assertInventoryUnitMaintenance(connection(), ['inventoryunits'], data)).rejects.toThrow();
     await expect(assertInventoryUnitMaintenance(connection(), ['products'], { products: [], inventoryunits: [{}] }, true)).rejects.toThrow();
   });
@@ -91,6 +97,6 @@ describe('Inventory tracking maintenance safety', () => {
     const data: any = { products: [], transactions: [], inventorymovements: [], inventoryunits: [{ origin: { [field]: oid() } }], inventoryunitevents: [], inventoryunitoperations: [] };
     await expect(assertInventoryUnitMaintenance(connection(), Object.keys(data), data, true)).rejects.toThrow('Purchase receipt tracking');
     for (const name of ['purchaseorders', 'suppliers', 'supplierledgerentries', 'vaultentries', 'users']) data[name] = [];
-    await expect(assertInventoryUnitMaintenance(connection(), Object.keys(data), data, true)).resolves.toBeUndefined();
+    await expect(assertInventoryUnitMaintenance(connection(), Object.keys(data), data, true)).resolves.toBe(true); // allowed as one atomic full restore
   });
 });

@@ -37,8 +37,11 @@ describe('The same order state is rendered across application views', () => {
       _fuStatusLabel: (value: string) => value, _fuReasonLabel: () => '',
       esc: (value: any) => String(value || ''), escHtml: (value: any) => String(value || ''),
       users: [], userAvatarHtml: () => '', fmtN: String, _pwWhenFull: () => '', _pwWhen: () => '',
+      _spPeekFuOrderId: '', _spPeekFuRows: null, // the panel's own follow-up cache (empty: read through _spFollowUpsFor)
     };
-    runInNewContext(shippedFunction('_spPeekFuHtml'), context);
+    // Nov 29, 2026: the trail rewords old «ديبوزت» system phrases (shipped table + helper).
+    const phrases = html.slice(html.indexOf('const _FU_DEPOSIT_PHRASES'), html.indexOf('function _fuDepositWording('));
+    runInNewContext([phrases, shippedFunction('_fuDepositWording'), shippedFunction('_spPeekFuHtml')].join('\n'), context);
     const cancelled = context._spPeekFuHtml({ cancelled: true, cancelReason: 'الرقم غلط' });
     expect(cancelled).toContain('العميل ألغى الطلب');
     expect(cancelled).toContain('role="status"');
@@ -91,6 +94,7 @@ describe('The same order state is rendered across application views', () => {
     context._spFollowUpsFor = () => [];
     context._fuIsSettled = () => false;
     context._payMethodLabel = (value: string) => value;
+    context.window = {}; // _spkBucket asks window._spConfirmDeferralActive (Nov 25, 2026) when it is loaded
     const kpis = readFileSync(resolve(__dirname, '../../../frontend/public/shopify-kpis.js'), 'utf8');
     runInNewContext(shippedFunction('_spDepositOf') + '\n' + shippedFunction('_spkBucket', kpis), context);
     expect(context._spkBucket({ status: 'pending', depositReceipts: [{ status: 'معلق', amount: 500 }] })).toBe('open');
