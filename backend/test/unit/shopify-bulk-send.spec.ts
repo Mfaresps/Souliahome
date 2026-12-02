@@ -3,7 +3,18 @@ import { resolve } from 'path';
 import { runInNewContext } from 'vm';
 
 const html = readFileSync(resolve(__dirname, '../../../frontend/public/index.html'), 'utf8');
-const source = html.slice(html.indexOf('async function _runWithConcurrency('), html.indexOf('/**', html.indexOf('async function _confirmBulkSendShopify()')));
+// Nov 14, 2026: each order is confirmed through the real `_spApproveRequest` (bulk never acknowledges a Shopify
+// total difference for the operator — `noAsk`), so its source is loaded with the batch code.
+// index.html mixes LF and CRLF line endings, so the function's closing brace is found by a pattern.
+const fnSource = (start: string) => {
+  const at = html.indexOf(start);
+  const end = /\r?\n\}\r?\n/g; end.lastIndex = at;
+  const m = end.exec(html);
+  if (at < 0 || !m) throw new Error(start + ' not found');
+  return html.slice(at, m.index + m[0].length);
+};
+const source = html.slice(html.indexOf('async function _runWithConcurrency('), html.indexOf('/**', html.indexOf('async function _confirmBulkSendShopify()')))
+  + '\n' + fnSource('async function _spApproveRequest(');
 
 function fixture() {
   const nodes = new Map<string, any>();
@@ -37,6 +48,8 @@ function fixture() {
     _spDepositOf: () => ({ byMethod: { cash: 10 } }), _shopifySelectedIds: selected,
     api, _spShowBulkResult: result, loadShopifyOrders: jest.fn(async () => {}),
     _rtRefreshUI: jest.fn(), currentPage: 'shopify-orders', txItems: [], _txSaving: false,
+    // The confirmed orders' rows are re-read after the batch (index.html loadTransactionSummaries).
+    transactions: [], loadTransactionSummaries: jest.fn(async () => []),
   };
   runInNewContext(source, context);
   return { context, modal, nodes, selected, api, result, group, endBatch, maxActive: () => maxActive };
@@ -53,7 +66,9 @@ it('settles every attempt, keeps failed selections and prevents duplicate submis
   expect(env.nodes.get('#sp-bulk-progress').setAttribute).toHaveBeenLastCalledWith('aria-valuenow', '7');
   expect(env.nodes.get('#sp-bulk-progress-fill').style.transform).toBe('scaleX(1)');
   expect([...env.selected]).toEqual(['1']);
-  expect(env.result).toHaveBeenCalledWith(env.modal, expect.objectContaining({ okCount: 6, total: 7, items: 12, errors: [expect.stringContaining('stock changed')] }));
+  // Since Nov 14, 2026 each failure names its order, so a retry can resend only the failed ones.
+  expect(env.result).toHaveBeenCalledWith(env.modal, expect.objectContaining({ okCount: 6, total: 7, items: 12,
+    errors: [expect.objectContaining({ id: '1', text: expect.stringContaining('stock changed') })] }));
   expect(env.group.mock.calls[0][0]).toHaveLength(6);
   expect(env.api.mock.calls.filter(([url]) => url === '/transactions/inventory')).toHaveLength(1);
   expect(env.endBatch).toHaveBeenCalledTimes(1);

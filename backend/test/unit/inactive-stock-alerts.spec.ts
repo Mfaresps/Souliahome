@@ -16,7 +16,7 @@ const rows = () => [
 
 it('excludes inactive low and empty products from notifications and restores alerts on reactivation', () => {
   const source = html.slice(html.indexOf('function buildStockNotifs()'), html.indexOf('function buildNotifications()'));
-  const c: any = { currentUser: { role: 'admin' }, inventoryCache: rows(), ICON: () => '', t: (s: string) => s };
+  const c: any = { currentUser: { role: 'admin' }, inventoryCache: rows(), ICON: () => '', t: (s: string) => s, notifDismissed: [] };
   runInNewContext(source, c);
   expect(c.buildStockNotifs().map((n: any) => n.id)).toEqual(['stock-low-active-low', 'stock-out-active-zero', 'stock-low-legacy-low']);
   c.inventoryCache[0].isActive = true;
@@ -52,7 +52,7 @@ it('excludes inactive products from inventory shortage counts and filters, and k
     return elements.get(selector);
   };
   const c: any = {
-    inventoryCache: rows(), window: {}, settings: {}, isAdmin: () => true,
+    inventoryCache: rows(), window: {}, settings: {}, isAdmin: () => true, _canSeeCost: () => true, currentLang: 'ar',
     qs: element, qsa: () => [], fmtN: String, fmtJ: String, t: (s: string) => s, ICON: () => '', esc: String, escHtml: String,
     normalizeUiSearch: (s: string) => s, fxState: { inv: {} }, invFilter: 'all', invPage: 1,
     _fxInRange: () => true, _fxMatchSupplier: () => true, _fxMatchSpecs: () => true, _fxApplySort: (_: string, data: any) => data,
@@ -60,17 +60,29 @@ it('excludes inactive products from inventory shortage counts and filters, and k
   };
   // The table values stock at the moving average (shipped helpers, not copies).
   const helper = (name: string) => html.slice(html.indexOf(`function ${name}(`), html.indexOf('\n}\n', html.indexOf(`function ${name}(`)) + 3);
-  runInNewContext(helper('_unitCostOf') + helper('_avgCostSubHtml') + source, c);
+  // Since Nov 15, 2026 the tabs and their counts come from the shipped inventory-overview.js (window.InvOverview):
+  // «يحتاج طلب شراء» (reorder) replaced the old low/out tabs, and «متوقف» (inactive) lists discontinued products.
+  c.document = { getElementById: () => null, querySelector: () => null, addEventListener: () => {} };
+  c.addEventListener = () => {};
+  const overview = readFileSync(resolve(__dirname, '../../../frontend/public/inventory-overview.js'), 'utf8');
+  runInNewContext(overview + '\n' + helper('_unitCostOf') + helper('_avgCostSubHtml') + source, c);
+  const tbody = () => element('#inv-tbody').innerHTML as string;
   c.renderInventory();
   expect(element('#inv-count-all').textContent).toBe('6');
-  expect(element('#inv-count-low').textContent).toBe('2');
-  expect(element('#inv-count-zero').textContent).toBe('1');
-  expect(element('#inv-tbody').innerHTML).toContain('inactive-low');
-  expect(element('#inv-tbody').innerHTML).toContain('inactiveBadge');
-  c.invFilter = 'low'; c.renderInventory();
-  expect(element('#inv-tbody').innerHTML).not.toContain('inactive-low');
-  expect(element('#inv-tbody').innerHTML).toContain('active-low');
-  c.invFilter = 'zero'; c.renderInventory();
-  expect(element('#inv-tbody').innerHTML).not.toContain('inactive-zero');
-  expect(element('#inv-tbody').innerHTML).toContain('active-zero');
+  // Shortage = active products only: active-low, active-zero and legacy-low (no isActive flag = active).
+  expect(element('#inv-count-reorder').textContent).toBe('3');
+  expect(element('#inv-count-inactive').textContent).toBe('2');
+  expect(tbody()).toContain('inactive-low');
+  expect(tbody()).toContain('is-inactive-row');
+  for (const filter of ['reorder', 'low']) { // 'low' is the dashboard link's old key, mapped to reorder
+    c.invFilter = filter; c.renderInventory();
+    expect(tbody()).not.toContain('inactive-low');
+    expect(tbody()).not.toContain('inactive-zero');
+    expect(tbody()).toContain('active-low');
+    expect(tbody()).toContain('active-zero');
+  }
+  c.invFilter = 'inactive'; c.renderInventory();
+  expect(tbody()).toContain('inactive-low');
+  expect(tbody()).toContain('inactive-zero');
+  expect(tbody()).not.toContain('"active-ok"');
 });

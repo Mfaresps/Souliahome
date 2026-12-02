@@ -22,10 +22,12 @@ function fixture(rows: any[], admin = false, canShip = false) {
     qs:(selector: string)=>buttons.get(selector.slice(1)) || null,
     qsa:()=>[], _bostaCaseId:(tx: any)=>tx.afterSales?.caseId || '',
     carrierIntegration:(code: string)=>code === 'Bosta' ? 'bosta' : '',
-    toast:jest.fn(), t:(key: string)=>key, fmtJT:String, isExchangeSalePendingCollect:()=>false,
+    toast:jest.fn(), t:(key: string)=>key, fmtJT:String, isExchangeSalePendingCollect:()=>false, esc:String,
     window:{open,InvoiceUnitIdentities:{ensure:jest.fn(async()=>{})}},
     buildInvoiceHtml:jest.fn((tx: any)=>'<invoice>'+tx._id+'</invoice>'),
     _invoiceSharedCss:()=>'', _invPrintTrigger:()=>'', requireExportOtp:jest.fn(),
+    // Nov 13, 2026: printing re-reads the invoice first; the stored row is enough here.
+    _invRefreshForPrint:async (tx: any)=>tx, _invoicePrintTitle:(tx: any)=>'Invoice '+tx._id,
     api:jest.fn(), showConfirm:jest.fn(),
   };
   runInNewContext(['_isPurchaseDetailsRestricted','_invoiceDetailsDenied','_bsfIsBostaOrder','_isBulkBostaEligible',
