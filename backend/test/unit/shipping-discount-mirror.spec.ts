@@ -18,7 +18,11 @@ const imageJs = fs.readFileSync(path.join(PUB, 'invoice-image.js'), 'utf8');
 function fnSrc(name: string): string {
   const m = new RegExp('\\nfunction ' + name + '\\(').exec(html);
   if (!m) throw new Error('missing ' + name);
-  return html.slice(m.index + 1, html.indexOf('\n}\n', m.index + 1) + 3);
+  // index.html mixes LF and CRLF lines: end at the first closing brace on its own line, either way.
+  const end = /\r?\n\}\r?\n/g; end.lastIndex = m.index + 1;
+  const close = end.exec(html);
+  if (!close) throw new Error('unterminated ' + name);
+  return html.slice(m.index + 1, close.index + close[0].length);
 }
 const fe = new Function(
   ['_saleItemsTotal', '_saleShipDisc', '_saleShipCharged', '_saleProductDiscount', '_saleStoredProductDiscount'].map(fnSrc).join('\n')
