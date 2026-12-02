@@ -40,7 +40,11 @@ test('seven successful approvals retain the reference and reject duplicates', as
     shop.shopifyOrderModel = orders;
     shop.txModel = transactions;
     shop.settingsService = { getSettings: async () => ({ defaultCarrierCode: 'bosta' }) };
-    shop.transactionsService = { getInventory: async () => [], assertWarehouseSale: async () => undefined };
+    // Offer removals use the real (pure) rule; smart bundles read settings and are none here.
+    const { TransactionsService } = require('../../src/transactions/transactions.service');
+    shop.transactionsService = { getInventory: async () => [], assertWarehouseSale: async () => undefined,
+      settleOfferRemovalsOrThrow: TransactionsService.prototype.settleOfferRemovalsOrThrow,
+      logOfferRemovals: () => undefined, smartBundlesFor: async () => [] };
     shop.recordInventoryMovementForSale = async () => undefined;
     shop.depositReceipts = { discardDrafts: async () => undefined };
     shop.followUpsService = { closeForOrder: async () => undefined };

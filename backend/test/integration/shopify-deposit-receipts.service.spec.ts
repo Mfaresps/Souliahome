@@ -119,7 +119,12 @@ function setup(ocrResult?: Parameters<typeof makeOcr>[0], opts: { max?: number }
   shop.presence = presence;
   shop.employeeScoringService = scoring;
   shop.depositReceipts = receipts;
-  shop.transactionsService = { getInventory: jest.fn(async () => []), assertWarehouseSale: jest.fn(async () => undefined) };
+  // Confirmation also settles offers taken off a line (a pure rule — the real one) and records the
+  // smart bundles a sale used (reads settings, never throws — none here).
+  const TransactionsService = require('../../src/transactions/transactions.service').TransactionsService;
+  shop.transactionsService = { getInventory: jest.fn(async () => []), assertWarehouseSale: jest.fn(async () => undefined),
+    settleOfferRemovalsOrThrow: TransactionsService.prototype.settleOfferRemovalsOrThrow,
+    logOfferRemovals: jest.fn(), smartBundlesFor: jest.fn(async () => []) };
   shop.recordInventoryMovementForSale = jest.fn(async () => undefined);
   shop.logger = { log: jest.fn(), warn: jest.fn(), error: jest.fn() };
   return { receipts, shop, vault, ocr, scoring };
