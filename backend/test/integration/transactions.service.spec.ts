@@ -28,6 +28,8 @@ import { InventoryMovementsService } from '../../src/inventory-movements/invento
 import { FollowUpsService } from '../../src/followups/followups.service';
 import {
   createMockMongooseModel,
+  autoChainQueries,
+  asDocument,
   createMockProductsService,
   createMockVaultService,
   createMockPresenceGateway,
@@ -70,6 +72,7 @@ describe('TransactionsService (integration with mocks)', () => {
     supplierReturnModel = createMockMongooseModel();
     shopifyOrderModel = createMockMongooseModel();
     carrierImportModel = createMockMongooseModel();
+    for (const model of [txModel, returnModel, supplierReturnModel, shopifyOrderModel, carrierImportModel]) autoChainQueries(model);
     productsService = createMockProductsService();
     vaultService = createMockVaultService();
     supplierLedgerService = createMockSupplierLedgerService();
@@ -130,7 +133,11 @@ describe('TransactionsService (integration with mocks)', () => {
       txModel.findOne.mockReturnValue({ exec: jest.fn().mockResolvedValue(null) });
       receiptService.claimManualReceipt.mockResolvedValue(receipt);
       productsService.findAll.mockResolvedValue(mockProducts);
-      jest.spyOn(service, 'getInventory').mockResolvedValue([]);
+      // P001 is in stock in the main warehouse: a sale is checked against that warehouse's
+      // balance (Nov 2026), and these cases are about the receipt, not about stock.
+      jest.spyOn(service, 'getInventory').mockResolvedValue([
+        { _id: 'p1', code: 'P001', name: 'Test', current: 10, warehouseBalances: { MAIN: 10 } },
+      ] as any);
     });
 
     it('persists the image with the sale and books its deposit exactly once', async () => {
@@ -156,7 +163,9 @@ describe('TransactionsService (integration with mocks)', () => {
     it('releases the confirmed receipt for retry if transaction persistence fails', async () => {
       txModel.create.mockRejectedValue(new Error('Database failed'));
       await expect(service.create(dto, 'admin', { draftId, actor })).rejects.toThrow('Database failed');
-      expect(receiptService.releaseManualReceipt).toHaveBeenCalledWith(receipt.id);
+      // The second argument is the DB session (none here); what matters is which receipt is freed.
+      expect(receiptService.releaseManualReceipt).toHaveBeenCalledTimes(1);
+      expect(receiptService.releaseManualReceipt.mock.calls[0][0]).toBe(receipt.id);
       expect(vaultService.addSystemEntry).not.toHaveBeenCalled();
     });
   });
@@ -254,6 +263,9 @@ describe('TransactionsService (integration with mocks)', () => {
         bostaRawResponse: 0,
         bostaStatusIgnoredEvents: 0,
         bostaTrackingEvents: 0,
+        // The cached Bosta label (Oct 5, 2026) — read only when printing, never by a list.
+        bostaAwbBase64: 0,
+        bostaAwbType: 0,
       });
 
       const tx = buildSaleTransaction();
@@ -720,14 +732,15 @@ describe('TransactionsService (integration with mocks)', () => {
 
     const runUpdate = async (tx: any, dto: any) => {
       txModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(tx) });
-      txModel.findByIdAndUpdate.mockReturnValue({ exec: jest.fn().mockResolvedValue(tx) });
+      // update() writes with a guarded findOneAndUpdate (the filter re-checks what it read).
+      txModel.findOneAndUpdate.mockReturnValue({ exec: jest.fn().mockResolvedValue(tx) });
       productsService.findAll.mockResolvedValue(mockProducts);
       try {
         await service.update(tx._id, dto, 'admin', '', 'admin');
       } catch {
         // secondary side effects are not what this asserts
       }
-      return txModel.findByIdAndUpdate.mock.calls.at(-1)?.[1];
+      return txModel.findOneAndUpdate.mock.calls.at(-1)?.[1];
     };
 
     it('keeps source shopify when an unrelated field is edited', async () => {
@@ -860,6 +873,14 @@ describe('TransactionsService (integration with mocks)', () => {
       });
       return tx;
     }
+
+    // Cancelling a return takes its goods back out of the warehouse, and that is checked against
+    // the warehouse's balance (Nov 2026). These cases are about the request flag: stock is on hand.
+    beforeEach(() => {
+      jest.spyOn(service, 'getInventory').mockResolvedValue(['P001', 'P002'].map(code => ({
+        _id: 'p-' + code, code, name: code, current: 20, warehouseBalances: { MAIN: 20 },
+      })) as any);
+    });
 
     it('sets reversedAt on the linked request, matching by id or by ref', async () => {
       const tx = buildCustomerReturnTx();
@@ -1281,10 +1302,13 @@ describe('TransactionsService (integration with mocks)', () => {
       return tx;
     }
     function mockUpdatable(tx: any) {
+      asDocument(tx);
       txModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(tx) });
       txModel.findByIdAndUpdate.mockReturnValue({
         exec: jest.fn().mockResolvedValue(tx),
       });
+      // update() writes with a guarded findOneAndUpdate and works on the document it returns.
+      txModel.findOneAndUpdate.mockReturnValue({ exec: jest.fn().mockResolvedValue(tx) });
     }
 
     it('allows editing a fully-paid sale that has not shipped yet', async () => {
@@ -1357,16 +1381,20 @@ describe('TransactionsService (integration with mocks)', () => {
         mockUpdatable(tx);
         // getInventory() runs AFTER the write, so it reports post-edit stock.
         jest.spyOn(service, 'getInventory').mockResolvedValue(
+          // The log reads the invoice's own warehouse balance (per-warehouse stock, Nov 2026).
           Object.entries(stockAfterEdit).map(([code, current]) => ({
-            _id: 'p-' + code, code, name: code, current,
+            _id: 'p-' + code, code, name: code, current, warehouseBalances: { MAIN: current },
           })) as any,
         );
-        // The oversell guard runs before the log; give it ample stock so it never fires.
+        // The oversell guards run before the log; give them ample stock so they never fire.
+        // (Since Nov 2026 the per-warehouse check reads getInventory(), which here reports the
+        // post-edit stock — so it is stubbed directly, like the total-stock guard.)
         jest
           .spyOn(service as any, 'getAvailableQtyByProductCode')
           .mockResolvedValue(
             new Map([...before, ...after].map((i) => [i.code, 9999] as [string, number])),
           );
+        jest.spyOn(service as any, 'assertWarehouseChange').mockResolvedValue(undefined);
         inventoryMovementsService.record.mockClear();
         await service.update(
           'tx-edit-gate',
@@ -1553,6 +1581,7 @@ describe('TransactionsService (integration with mocks)', () => {
       return tx;
     }
     function mockUpdatable(tx: any) {
+      asDocument(tx);
       txModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(tx) });
       txModel.findByIdAndUpdate.mockReturnValue({
         exec: jest.fn().mockResolvedValue(tx),

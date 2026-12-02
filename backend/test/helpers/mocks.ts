@@ -40,6 +40,50 @@ export const createMockMongooseModel = <T = unknown>() => {
 };
 
 /**
+ * Query chains grew after many tests were written: a read that was `find(q).exec()` is now
+ * `find(q).select(..).lean()` plus `.session(s)` inside a transaction. A test that stubs
+ * `model.find.mockReturnValue({ exec })` only states what the query resolves to, so this gives
+ * that object the chain methods it is missing (each returns the same object) and makes it
+ * awaitable through its own `exec`. Methods the test defined itself are kept as they are.
+ */
+const QUERY_CHAIN = ['select', 'lean', 'session', 'sort', 'skip', 'limit', 'populate', 'hint', 'collation'];
+export const chainableQuery = (value: any) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  for (const name of QUERY_CHAIN) if (!(name in value)) value[name] = jest.fn(() => value);
+  if (typeof value.exec === 'function' && !('then' in value)) {
+    value.then = (resolve: any, reject: any) => Promise.resolve(value.exec()).then(resolve, reject);
+  }
+  return value;
+};
+/**
+ * A plain fixture standing in for a saved Mongoose document gets the document's `toObject()` and `save()`
+ * (a plain copy). Non-enumerable, so spreads and toEqual never see it.
+ */
+export const asDocument = <T extends Record<string, any>>(doc: T): T => {
+  if (doc && typeof doc.toObject !== 'function') {
+    Object.defineProperty(doc, 'toObject', { value: () => ({ ...doc }), enumerable: false, configurable: true, writable: true });
+  }
+  if (doc && typeof doc.save !== 'function') {
+    Object.defineProperty(doc, 'save', { value: jest.fn(async () => doc), enumerable: false, configurable: true, writable: true });
+  }
+  return doc;
+};
+/** Wraps a mock model's query stubs so every value a test hands them goes through chainableQuery. */
+export const autoChainQueries = (model: any, methods = ['find', 'findOne', 'findById']) => {
+  for (const name of methods) {
+    const fn = model[name];
+    if (!fn || !jest.isMockFunction(fn)) continue;
+    const returnValue = fn.mockReturnValue.bind(fn), returnOnce = fn.mockReturnValueOnce.bind(fn);
+    const impl = fn.mockImplementation.bind(fn), implOnce = fn.mockImplementationOnce.bind(fn);
+    fn.mockReturnValue = (v: any) => returnValue(chainableQuery(v));
+    fn.mockReturnValueOnce = (v: any) => returnOnce(chainableQuery(v));
+    fn.mockImplementation = (f: any) => impl((...args: any[]) => chainableQuery(f(...args)));
+    fn.mockImplementationOnce = (f: any) => implOnce((...args: any[]) => chainableQuery(f(...args)));
+  }
+  return model;
+};
+
+/**
  * A stand-in for a Mongoose connection: `startSession()` runs the transaction body once, and
  * `collection(name)` answers like an empty database — except `warehouses`, which holds the main
  * warehouse (MAIN), because every stock-moving write requires an active warehouse (requireWarehouse).
@@ -179,6 +223,8 @@ export const createMockInventoryMovementsService = () => ({
   // an unstubbed mock would throw inside getInventory() and fail tests that never touch
   // adjustments. Tests that assert on adjustments override it.
   getManualAdjustmentQtyByProductCode: jest.fn().mockResolvedValue(new Map()),
+  // The per-warehouse split of the same adjustments (getInventory, Nov 2026). Empty by default.
+  getManualAdjustmentWarehouseRows: jest.fn().mockResolvedValue([]),
 });
 
 // TransactionsService injects this with forwardRef (FollowUpsModule ↔ TransactionsModule cycle);
