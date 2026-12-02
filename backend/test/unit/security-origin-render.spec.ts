@@ -65,12 +65,15 @@ describe('security log — «مصدر المحاولة» column (shipped rendere
       return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;')
         .replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }`;
 
+    // Nov 27, 2026 (compact Users page): the pin/network icons left the origin cell, and every text goes
+    // through `_ux(ar, en)`, which reads `currentLang` (Arabic here).
     const bundle = [
       escShim,
+      "var currentLang = 'ar';",
+      extractConst(src, '_ux'),
       extractFn(src, 'fmtN'),
       extractConst(src, '_SEC_DEVICE_ICON'),
-      extractConst(src, '_SEC_PIN_ICON'),
-      extractConst(src, '_SEC_NET_ICON'),
+      extractFn(src, '_secDeviceName'),
       extractFn(src, '_secOriginTitle'),
       extractFn(src, '_secOriginCellHtml'),
       extractFn(src, '_secLockedAttemptsHtml'),
@@ -103,7 +106,7 @@ describe('security log — «مصدر المحاولة» column (shipped rendere
     // Without isolation the dots in an address reorder. Same rule as the vault
     // journal. Never "fix" a mis-rendered address by reordering the string.
     const html = ctx._secOriginCellHtml(chromeWin);
-    expect(html).toMatch(/<bdi>197\.55\.1\.9<\/bdi>/);
+    expect(html).toMatch(/<bdi[^>]*>197\.55\.1\.9<\/bdi>/);
   });
 
   it('says «غير معروف» when nothing was captured, rather than rendering blank', () => {
@@ -206,12 +209,12 @@ describe('security log — «مصدر المحاولة» column (shipped rendere
       const tbodyAt = src.indexOf('id="security-audit-tbody"');
       const theadAt = src.lastIndexOf('<thead>', tbodyAt);
       const header = src.slice(theadAt, src.indexOf('</thead>', theadAt));
-      const headerCols = (header.match(/<th /g) || []).length;
+      const headerCols = (header.match(/<th[\s>]/g) || []).length;
       expect(headerCols).toBe(5);
 
       const rowFn = extractFn(src, '_renderSecurityLogPage');
       const rowTemplate = rowFn.slice(rowFn.indexOf('<tr class="sec-row'));
-      const bodyCols = (rowTemplate.match(/<td /g) || []).length;
+      const bodyCols = (rowTemplate.match(/<td[\s>]/g) || []).length;
       expect(bodyCols).toBe(headerCols);
     });
 
@@ -223,27 +226,31 @@ describe('security log — «مصدر المحاولة» column (shipped rendere
     it('dates use the Latin-digit locale, not bare ar-EG', () => {
       // ⚠ Plain 'ar-EG' emits Arabic-Indic digits (٠-٩) — the recurring trap in
       // this codebase. The rest of this panel uses Latin digits.
+      // Since Nov 27, 2026 the time cell is `_uxWhenHtml`, which formats with `_uxLocale()`.
       const rowFn = extractFn(src, '_renderSecurityLogPage');
-      expect(rowFn).toContain('ar-EG-u-nu-latn');
-      expect(rowFn).not.toMatch(/toLocaleString\('ar-EG'\)/);
+      expect(rowFn).toContain('_uxWhenHtml(log.createdAt)');
+      expect(rowFn).not.toMatch(/toLocale(Date|Time)?String\('ar-EG'\)/);
+      expect(extractConst(src, '_uxLocale')).toContain("'ar-EG-u-nu-latn'");
+      expect(extractFn(src, '_uxWhenHtml')).toContain('_uxLocale()');
     });
 
-    it('row tints are classes, not inline hex — the panel has a dark theme', () => {
+    it('event tones are classes, not inline hex — the panel has a dark theme', () => {
+      // Nov 27, 2026: the row tint became a chip per event (`ux-chip is-<tone>`, tone from _VIOLATION_TONE).
       const rowFn = extractFn(src, '_renderSecurityLogPage');
-      expect(rowFn).not.toContain('#fef2f2');
-      expect(rowFn).not.toContain('#f0fdf4');
-      expect(rowFn).toContain('sec-row-danger');
-      expect(rowFn).toContain('sec-row-ok');
+      expect(rowFn).not.toMatch(/#[0-9a-f]{6}/i);
+      expect(rowFn).toContain('ux-chip is-${tone}');
     });
 
     it('every class the renderers emit has a CSS rule', () => {
-      for (const cls of [
-        'sec-origin', 'sec-origin-head', 'sec-origin-sub', 'sec-origin-bit',
-        'sec-origin-isp', 'sec-origin-none', 'sec-row-danger', 'sec-row-ok',
-        'sec-locked-card', 'sec-att-wrap', 'sec-att-summary', 'sec-att-warn',
-        'sec-att-list', 'sec-att-when', 'sec-att-origin', 'sec-unlock-btn',
-      ]) {
-        expect(src).toContain(`.${cls}{`);
+      // Read from the shipped renderers rather than listed by hand, so a renamed class cannot slip past.
+      // The Users page styles moved to users-page.css on Nov 27, 2026; the origin/attempt rules stayed here.
+      const css = src + fs.readFileSync(path.join(path.dirname(INDEX), 'users-page.css'), 'utf8');
+      const emitted = ['_secOriginCellHtml', '_secLockedAttemptsHtml', '_renderSecurityLogPage']
+        .map(name => extractFn(src, name)).join('\n')
+        .match(/class="[a-z][\w-]*/g)!.map(m => m.slice(7));
+      expect(emitted.length).toBeGreaterThan(5);
+      for (const cls of new Set(emitted)) {
+        expect([cls, new RegExp(`\\.${cls}[\\s,{:.\\[]`).test(css)]).toEqual([cls, true]);
       }
     });
   });
