@@ -41,6 +41,10 @@ function applyFilter(rows: any[], filter?: any): any[] {
       if (cond && typeof cond === 'object' && '$ne' in cond) {
         return r[k] !== cond.$ne;
       }
+      // Purchases are left out at the query for readers without purchase access (transactionSearchFilter).
+      if (cond && typeof cond === 'object' && '$nin' in cond) {
+        return !cond.$nin.includes(r[k]);
+      }
       return r[k] === cond;
     }),
   );
@@ -176,8 +180,14 @@ describe('Search relevance', () => {
 
   describe('Arabic handling', () => {
     it('matches a word after the definite article "ال"', async () => {
-      const { results } = await makeService().search('شنط');
+      // Suppliers are searched only for a reader who may see them (search(q, canViewPurchases, canSearchSuppliers)).
+      const { results } = await makeService().search('شنط', false, true);
       expect(results.some((r) => r.type === 'supplier')).toBe(true);
+    });
+
+    it('never lists a supplier to a reader without supplier access', async () => {
+      const { results } = await makeService().search('شنط');
+      expect(results.some((r) => r.type === 'supplier')).toBe(false);
     });
   });
 

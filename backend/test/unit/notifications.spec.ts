@@ -326,7 +326,22 @@ describe('Web Push settings, security and delivery', () => {
     const { service, users } = setup(); users.find.mockImplementation(() => { throw new Error('Database unavailable'); });
     await expect(service.enqueue('deposit', 'event', '100')).resolves.toBeUndefined();
   });
-  it.each(STAFF_TYPES.filter(type => !['mention', 'performance', 'orderEdit'].includes(type)))('queues %s to all opted-in staff and uses one timestamp across devices', async type => {
+  it('queues shopifyShipDue only to staff who prepare shipments and to the employee who postponed it', async () => {
+    const { service, users, accounts, stored } = setup();
+    const preparer = '507f1f77bcf86cd799439014', postponer = '507f1f77bcf86cd799439015', other = '507f1f77bcf86cd799439016';
+    users.find.mockReturnValue({ toArray: async () => [
+      { _id: preparer, role: 'staff', perms: ['shopify-orders', 'shopify-prepare-ship'] },
+      { _id: postponer, role: 'staff', perms: ['shopify-orders'] },
+      { _id: other, role: 'staff', perms: ['shopify-orders'] },
+    ] } as any);
+    (accounts.findOne as jest.Mock).mockImplementation(async ({ userId }: any) => ({ userId, preferences: { ...DEFAULTS, enabled: true }, subscriptions: [subscription] }));
+    const jobs = (service as any).jobs;
+    jobs.updateOne.mockImplementation(async (_filter: any, update: any) => { const job = update.$setOnInsert; if (job) stored.set(job.userId, job); });
+    await service.enqueue('shopifyShipDue', 'ship-due', '2771', 'shopify:1', undefined, undefined, { postponedById: postponer } as any);
+    expect([...stored.keys()].sort()).toEqual([preparer, postponer].sort());
+  });
+  // shopifyShipDue has its own recipients (above): staff with shopify-prepare-ship + the employee who postponed.
+  it.each(STAFF_TYPES.filter(type => !['mention', 'performance', 'orderEdit', 'shopifyShipDue'].includes(type)))('queues %s to all opted-in staff and uses one timestamp across devices', async type => {
     const { service, users, accounts, stored } = setup();
     const staff1 = '507f1f77bcf86cd799439012', staff2 = '507f1f77bcf86cd799439013';
     users.find.mockReturnValue({ toArray: async () => [{ _id: staff1, role: 'staff' }, { _id: staff2, role: 'staff' }] } as any);
