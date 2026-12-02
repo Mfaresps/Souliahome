@@ -79,7 +79,7 @@ describe('OrderCreditService', () => {
   it('only an admin resolves an overpayment', async () => {
     const o = await sale({ total: 400 });
     await expect(service.setMode(String(o._id), 'credit', '', STAFF)).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(service.requestRefund(String(o._id), { amount: 50, reason: 'رد' }, STAFF)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.requestRefund(String(o._id), { amount: 50, reason: 'رد للعميل' }, STAFF)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('8/9/10: partial refund — pending reserves, completion is the only cash move', async () => {
@@ -109,7 +109,7 @@ describe('OrderCreditService', () => {
   it('a refund the vault cannot pay stays pending and can be retried', async () => {
     const o = await sale({ total: 400 });
     const id = String(o._id);
-    await service.requestRefund(id, { amount: 100, reason: 'رد' }, ADMIN);
+    await service.requestRefund(id, { amount: 100, reason: 'رد للعميل' }, ADMIN);
     const moveId = (await fresh(o)).creditMoves[0].id;
     vaultRefuses = true;
     await expect(service.completeRefund(id, moveId, { method: 'كاش' }, ADMIN)).rejects.toThrow('غير كافٍ');
@@ -122,7 +122,7 @@ describe('OrderCreditService', () => {
   it('a pending refund can be cancelled; cancelling makes the amount available again', async () => {
     const o = await sale({ total: 400 });
     const id = String(o._id);
-    await service.requestRefund(id, { amount: 100, reason: 'رد' }, ADMIN);
+    await service.requestRefund(id, { amount: 100, reason: 'رد للعميل' }, ADMIN);
     const moveId = (await fresh(o)).creditMoves[0].id;
     await service.cancelRefund(id, moveId, 'العميل غيّر رأيه', ADMIN);
     expect(await rec(o)).toMatchObject({ available: 100, refundPending: 0 });
@@ -196,11 +196,12 @@ describe('OrderCreditService', () => {
 
   it('customer profile totals come from the orders, per state', async () => {
     const a = await sale({ total: 400, overpaymentMode: 'credit' });
-    await sale({ total: 450 });
+    const b = await sale({ total: 450 });
     const c = await sale({ total: 300 });
-    await service.requestRefund(String(c._id), { amount: 200, reason: 'رد' }, ADMIN);
+    await service.requestRefund(String(c._id), { amount: 200, reason: 'رد للعميل' }, ADMIN);
     const sum = await service.customerCredits({ phone: '+20 100 123 4567' });
     expect(sum).toMatchObject({ available: 100, unresolved: 50, pendingRefunds: 200 });
-    expect(sum.orders.map((x: any) => x._id).sort()).toEqual([String(a._id), expect.any(String), String(c._id)].sort());
+    // Compare plain ids (sorting an array that holds a matcher put it out of line with the ids).
+    expect(sum.orders.map((x: any) => String(x._id)).sort()).toEqual([a, b, c].map(o => String(o._id)).sort());
   });
 });

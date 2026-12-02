@@ -16,6 +16,7 @@
 
 // ⚠ يجعل الملف موديولاً بنطاقه الخاص — نفس سبب `export {}` في الملفات الشقيقة:
 // دوال المساعدة ذات الأسماء المشتركة تتصادم كـTS2393 فلا يعمل أي منهما.
+import { chainableQuery } from '../helpers/mocks';
 export {};
 
 function ScoringServiceClass(): any {
@@ -78,9 +79,8 @@ function logModelFor(rows: Row[]) {
 
 function emptyFind() {
   return {
-    find: jest.fn().mockReturnValue({
-      select: () => ({ sort: () => ({ limit: () => ({ lean: () => ({ exec: async () => [] }) }) }) }),
-    }),
+    // Any read chain (select/sort/limit/lean in whatever order the service uses) resolves to no rows.
+    find: jest.fn(() => chainableQuery({ exec: async () => [] })),
     countDocuments: jest.fn().mockResolvedValue(0),
     aggregate: jest.fn().mockResolvedValue([]),
   };
