@@ -20,6 +20,21 @@ digit; never set `done` on a destructive action). `_pinState(id,'ok'|'err')` = g
 Settings ← الأمان: new + confirm boxes, save enabled only when they match. `GET /settings` returns
 `vaultPassIsPin` (never the PIN); false shows a warning to set a new one — an old non-4-digit PIN cannot be typed.
 
+## Deploy Runs the Whole Test Suite First — stage «Tests» (Dec 2, 2026)
+
+Both pipelines (`Jenkinsfile`, and `Jenkins.deploy.groovy` = the live `souliahome-deploy` inline job) run
+`sh ci/run-tests.sh` before Deploy; a failure leaves the live containers on the previous version.
+- The script builds `ci/backend-test.Dockerfile` from `git archive HEAD` (committed files only), starts two
+  throw-away `mongo:7` containers (27017 replSet souliaTest + 27018 replSet souliaDev, one shared network namespace,
+  **no published ports**, removed on exit) and runs `backend/scripts/ci-test.cjs` = full Jest `--runInBand`; a failed
+  suite is re-run alone once (pass = timing, logged), >5 failed suites = no retry. ⚠ It must never name
+  `soulia-mongodb`, `mongo-data` or `MONGODB_URI` — `test/unit/ci-pipeline.spec.ts` checks it.
+- `SKIP_TESTS` build parameter = emergency deploy without tests (off by default, loud in the log). Stage timeout 45 min.
+- ⚠ A new spec must run on Linux/Alpine Chromium too (Puppeteer reads `PUPPETEER_EXECUTABLE_PATH`; never hard-code a
+  Windows path without a `win32` check). Specs needing a `mongod` binary skip there. Shell scripts are LF (`.gitattributes`).
+- ⚠ Order when enabling live: merge to `main` first, THEN paste `Jenkins.deploy.groovy` into the Jenkins job.
+  Details: `docs/phase1/02-ci-tests.md`.
+
 ## Manager Approval Codes Also Emailed (Nov 27, 2026)
 
 Every «كود المدير» an employee asks for (discount, purchase, record edit, supplier pay, deposit

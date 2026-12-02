@@ -6,6 +6,11 @@ pipeline {
     buildDiscarder(logRotator(numToKeepStr: '15'))
   }
 
+  parameters {
+    // Emergency only: deploy an urgent fix while a test failure is being investigated. The skip is printed loudly.
+    booleanParam(name: 'SKIP_TESTS', defaultValue: false, description: 'Deploy WITHOUT running the tests (emergency only)')
+  }
+
   stages {
     stage('Shopify deployment config') {
       when { branch 'main' }
@@ -43,6 +48,22 @@ pipeline {
         // BUILD_NUMBER is baked into the frontend image as /version.json — this is what
         // signals connected clients to force-refresh, so it must be passed on every build.
         sh 'docker build --build-arg BUILD_NUMBER=${BUILD_NUMBER} --build-arg GIT_COMMIT=${GIT_COMMIT} -t soulia-frontend:ci-${BUILD_NUMBER} frontend'
+      }
+    }
+
+    // الاختبارات قبل أي نشر: تعمل على كل فرع (فرع غير main يُختبر ولا يُنشر). أي اختبار فاشل يوقف البناء هنا،
+    // فتبقى الحاويات الحية على النسخة السابقة. قواعد MongoDB الخاصة بالاختبار حاويات مؤقتة بلا منافذ منشورة —
+    // لا تلمس soulia-mongodb. التفاصيل في ci/run-tests.sh.
+    stage('Tests') {
+      options { timeout(time: 45, unit: 'MINUTES') }
+      steps {
+        script {
+          if (params.SKIP_TESTS) {
+            echo '⚠⚠⚠ SKIP_TESTS: deploying WITHOUT running the tests ⚠⚠⚠'
+          } else {
+            sh 'sh ci/run-tests.sh'
+          }
+        }
       }
     }
 

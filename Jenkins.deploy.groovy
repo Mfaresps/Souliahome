@@ -7,6 +7,11 @@ pipeline {
     buildDiscarder(logRotator(numToKeepStr: '15'))
   }
 
+  parameters {
+    // Emergency only: deploy an urgent fix while a test failure is being investigated. The skip is printed loudly.
+    booleanParam(name: 'SKIP_TESTS', defaultValue: false, description: 'Deploy WITHOUT running the tests (emergency only)')
+  }
+
   stages {
     stage('Update code') {
       steps {
@@ -18,6 +23,26 @@ pipeline {
           echo "Deploying commit:"
           git log -1 --oneline
         '''
+      }
+    }
+
+    // Every test must pass before Deploy. A failure stops here and the live containers keep the previous
+    // version (the code on disk is updated, nothing is rebuilt). The test databases are throw-away containers
+    // with no published ports — soulia-mongodb is never touched. Details: ci/run-tests.sh.
+    stage('Tests') {
+      options { timeout(time: 45, unit: 'MINUTES') }
+      steps {
+        script {
+          if (params.SKIP_TESTS) {
+            echo '⚠⚠⚠ SKIP_TESTS: deploying WITHOUT running the tests ⚠⚠⚠'
+          } else {
+            sh '''
+              set -eu
+              cd /opt/Souliahome
+              sh ci/run-tests.sh
+            '''
+          }
+        }
       }
     }
 

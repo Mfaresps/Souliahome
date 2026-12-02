@@ -1,0 +1,2 @@
+# Shell scripts run on Linux (Jenkins, Docker): a CRLF line ending breaks them.
+*.sh text eol=lf
