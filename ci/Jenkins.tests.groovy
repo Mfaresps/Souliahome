@@ -24,6 +24,8 @@ pipeline {
         sh '''
           set -eu
           rm -rf repo
+          # The first build of a new job runs before Jenkins has registered the parameter.
+          BRANCH="${BRANCH:-phase1/foundation}"
           # The live copy's own remote address (it may carry the access key — never printed).
           URL=$(git -C /opt/Souliahome remote get-url origin)
           git clone --quiet --depth 1 --branch "$BRANCH" "$URL" repo
