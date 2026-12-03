@@ -60,6 +60,9 @@ describe('ci/run-tests.sh never reaches the live database', () => {
   it('runs Jest behind an init process (Chromium helpers would pile up as zombies under Node as PID 1)', () => {
     expect(code).toMatch(/docker run --rm --init /);
   });
+  it('a stray promise from an ended browser suite cannot kill the whole run', () => {
+    expect(read('ci/backend-test.Dockerfile')).toMatch(/NODE_OPTIONS="[^"]*--unhandled-rejections=warn/);
+  });
   it('is stored with LF line endings (a CRLF shell script fails on Linux)', () => {
     expect(sh).not.toContain('\r');
   });

@@ -34,7 +34,11 @@ ENV TZ=Africa/Cairo \
     CI=true \
     PUPPETEER_SKIP_DOWNLOAD=true \
     PUPPETEER_EXECUTABLE_PATH=/usr/local/bin/chromium-ci \
-    NODE_OPTIONS=--dns-result-order=ipv4first
+    NODE_OPTIONS="--dns-result-order=ipv4first --unhandled-rejections=warn"
+# --unhandled-rejections=warn: all suites run in ONE process (--runInBand). Puppeteer logs browser messages that
+# arrive after a browser spec has ended; the log call loads a module from a torn-down suite and rejects, and by
+# default Node then kills the whole run with no report. As a warning it is printed and the run goes on — a
+# failing test still fails its suite.
 
 WORKDIR /repo/backend
 COPY backend/package.json backend/package-lock.json ./
