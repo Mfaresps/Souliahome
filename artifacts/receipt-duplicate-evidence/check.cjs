@@ -1,0 +1,14 @@
+﻿const fs=require('fs'),vm=require('vm'),assert=require('assert/strict'),puppeteer=require('../../backend/node_modules/puppeteer');
+const source=fs.readFileSync('frontend/public/index.html','utf8');
+for(const m of source.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi))if(m[1].trim())new vm.Script(m[1]);
+const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const context={currentLang:'en',esc:escape,t:key=>({spDepUploadUnusedHint:'Choose an unused receipt.',spDepDuplicateAlertTitle:'Receipt already used',spDepImageAlertTitle:'Image issue'}[key]||key),_spReceiptImageButton:()=>'<button>Change image</button>'};vm.createContext(context);
+vm.runInContext(source.slice(source.indexOf('function _spReceiptImageAlert('),source.indexOf('function _spChooseReceiptImage(')),context);
+const detail={code:'DEPOSIT_RECEIPT_DUPLICATE',matchReason:'image',duplicates:[{recordType:'invoice',ref:'INV-42'},{recordType:'order',ref:'3347'}]};
+const html=context._spReceiptImageAlert('generic server message',true,detail);
+assert(html.includes('Invoice'));assert(html.includes('#INV-42'));assert(html.includes('Order'));assert(html.includes('#3347'));assert(html.includes('Matching receipt image'));
+assert(context._spReceiptImageAlert('',true,{...detail,matchReason:'transfer-reference'}).includes('Matching transfer reference'));
+const unknown=context._spReceiptImageAlert('',false,{code:'DEPOSIT_RECEIPT_VERIFY_REQUIRED',duplicates:[]});assert(unknown.includes('could not be verified'));assert(!unknown.includes('Receipt already used'));
+assert(!context._spReceiptImageAlert('',true,{...detail,duplicates:[{recordType:'order',ref:'<img src=x onerror=alert(1)>'}]}).includes('<img'));
+context.currentLang='ar';const ar=context._spReceiptImageAlert('',true,detail);assert(ar.includes('#INV-42'));
+(async()=>{const browser=await puppeteer.launch({headless:true,pipe:true});try{const page=await browser.newPage();await page.setViewport({width:390,height:500});await page.setContent(`<html dir="rtl"><style>:root{--surface:#fff;--text:#172a20;--muted:#64746c;--border:#ddd}body{font:14px Arial;padding:10px}.spdep-recovery-heading{display:flex;gap:8px}.spdep-recovery-heading svg{width:20px;height:20px;flex:none}.spdep-recovery-message{line-height:1.5}${fs.readFileSync('frontend/public/deposit-entry-compact.css','utf8')}</style><div class="spdep-entry-modal"><div class="spdep-image-recovery">${ar}</div></div></html>`);assert(await page.$eval('.spdep-duplicate-evidence',n=>n.getBoundingClientRect().right<=innerWidth));await page.screenshot({path:'artifacts/receipt-duplicate-evidence/mobile.png'});console.log('PASS receipt conflict details: invoice/order, image/reference, unresolved identity, escaping, mobile layout; inline scripts parse');}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

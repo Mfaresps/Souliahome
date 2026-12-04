@@ -1,0 +1,5 @@
+const fs=require('fs'),path=require('path');
+const {DepositReceiptOcrService}=require('../../backend/dist/shopify/deposit-receipt-ocr.service');
+const svc=new DepositReceiptOcrService(),original=svc.getWorker.bind(svc);let count=0;
+svc.getWorker=async()=>{const worker=await original();if(!worker._capture){worker._capture=true;const recognize=worker.recognize.bind(worker);worker.recognize=async(...args)=>{const result=await recognize(...args);fs.writeFileSync(path.resolve(__dirname,`after-pass-${++count}.json`),JSON.stringify(result.data));return result;};}return worker;};
+(async()=>{try{const result=await svc.read(fs.readFileSync(path.join(__dirname,'source.jpg')));fs.writeFileSync(path.join(__dirname,'after.json'),JSON.stringify(result));console.log(JSON.stringify({amount:result.amount,method:result.method,pattern:result.pattern,confident:result.confident,ran:result.ran,ms:result.ms,passes:count}));}finally{await svc.onModuleDestroy();}})().catch(e=>{console.error(e.message);process.exitCode=1});
