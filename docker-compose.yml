@@ -67,6 +67,10 @@ services:
       # يبقى التحقق الحسابي الحالي (proof of work) — auth/login-guard.service.ts.
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      # Paymob (الدفع الإلكتروني): مفتاح API يمرّره Jenkins من الاعتماد soulia-paymob-api-key (Secret text).
+      # بدونه لا يُسأل Paymob، وتبقى طلبات Paymob المدفوعة محجوزة عن التأكيد — paymob/.
+      PAYMOB_API_KEY: ${PAYMOB_API_KEY:-}
+      PAYMOB_BASE_URL: ${PAYMOB_BASE_URL:-https://accept.paymob.com}
       TZ: ${TZ:-Africa/Cairo}
       BUSINESS_TZ: ${BUSINESS_TZ:-Africa/Cairo}
     ports:

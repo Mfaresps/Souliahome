@@ -1,0 +1,443 @@
+/* «السلات المتروكة» — Shopify page tab (shopify-abandoned.js). Prefix: abn-.
+   The window reuses the Shopify order window (#sp-peek, sp-pk-* styles); only its abandoned-specific
+   parts are styled here. */
+.abn{display:flex;flex-direction:column;gap:10px;padding:2px 0 20px}
+/* Brand green in both themes — the app's --primary is grey in dark mode. */
+:root{--abn-brand:#2d7a4f;--abn-brand-ink:#fff}
+body.dark-mode{--abn-brand:#3c9a66}
+.abn-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* KPIs — the orders tab's own tiles (shopify-kpis.css), four of them. */
+/* The orders tab's strip (metrics-strip.css applies to #abn-kpis too): head with the period + calendar button,
+   flat tiles, 12px label, 28px figure. Four tiles here instead of five. */
+#abn-kpis .spk-grid.abn-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#abn-kpis .spk-grid.abn-kpi-grid > .spk-tile{grid-column:auto}
+#abn-kpis .spk-tile{cursor:default}
+#abn-kpis .spk-actions{margin-inline-start:auto;display:flex;align-items:center;gap:6px}
+
+/* Notices */
+.abn-banner{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border:1px solid rgba(217,119,6,.32);border-radius:10px;background:rgba(217,119,6,.08);color:#92400e;font-size:.82rem;line-height:1.5}
+.abn-banner svg{flex-shrink:0;margin-top:2px}
+.abn-banner.is-quiet{border-color:var(--border);background:var(--bg-alt);color:var(--text)}
+.abn-banner.is-err{border-color:rgba(220,38,38,.3);background:rgba(220,38,38,.07);color:#b91c1c}
+body.dark-mode .abn-banner{color:#fbbf24;background:rgba(217,119,6,.14)}
+body.dark-mode .abn-banner.is-quiet{color:var(--text);background:var(--bg-alt)}
+body.dark-mode .abn-banner.is-err{color:#fca5a5;background:rgba(220,38,38,.14)}
+
+/* Card: search bar + table; the pager sits under the card (the orders tab's layout). */
+.abn-card{border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:hidden}
+.abn-bar{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border)}
+/* The orders tab's combined field: [view ▾] | search | [export]. */
+.abn-field{position:relative;flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:44px;box-sizing:border-box;padding:0 6px 0 12px;
+  border:1px solid #cbd6ce;border-radius:9px;background:var(--bg);color:var(--muted);transition:border-color .2s,box-shadow .2s}
+body.dark-mode .abn-field{border-color:var(--border)}
+.abn-field:focus-within{border-color:var(--abn-brand);box-shadow:0 0 0 2px color-mix(in srgb,var(--abn-brand) 12%,transparent)}
+.abn-field > svg{flex-shrink:0}
+#page-shopify-orders .abn-field input{flex:1;min-width:0;width:auto;height:42px;min-height:0;border:0;background:transparent;padding:0;color:var(--text);font:inherit;font-size:.86rem!important;outline:none;box-shadow:none}
+#page-shopify-orders .abn-field input:is(:focus,:focus-visible){border:0!important;box-shadow:none!important;outline:none!important}
+#page-shopify-orders .abn-field input::placeholder{font-size:.75rem!important;color:var(--muted)}
+.abn-field-sep{width:1px;height:22px;background:var(--border);flex-shrink:0}
+.abn-vsel{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;height:42px;padding:0 4px;border:0;background:transparent;color:var(--text);font:inherit;font-size:.86rem;font-weight:650;cursor:pointer;white-space:nowrap}
+.abn-vsel svg{color:var(--muted)}
+.abn-vpop{position:absolute;top:calc(100% + 6px);inset-inline-start:0;z-index:30;min-width:220px;padding:6px;border:1px solid var(--border);border-radius:10px;background:var(--surface);box-shadow:0 12px 32px rgba(15,23,42,.14);display:flex;flex-direction:column;gap:2px}
+.abn-vpop[hidden]{display:none}
+.abn-vopt{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:8px 10px;border:0;border-radius:7px;background:none;color:var(--text);font:inherit;font-size:.84rem;font-weight:550;text-align:start;cursor:pointer}
+.abn-vopt:hover,.abn-vopt:focus-visible{background:var(--bg-alt);outline:none}
+.abn-vopt.is-on{background:var(--abn-pink-soft);color:var(--abn-pink-ink);font-weight:700}
+/* One icon per view, quiet; the chosen view's icon takes the page's pink. */
+.abn-vopt-l{display:inline-flex;align-items:center;gap:9px;min-width:0}
+.abn-vico{display:inline-flex;flex-shrink:0;color:var(--muted)}
+.abn-vopt.is-on .abn-vico,.abn-vsel .abn-vico{color:var(--abn-pink-strong)}
+body.dark-mode .abn-vopt.is-on .abn-vico,body.dark-mode .abn-vsel .abn-vico{color:var(--abn-pink)}
+.abn-vsel .abn-vico svg{color:inherit}
+.abn-n.is-zero{background:transparent;color:var(--muted);font-weight:600}
+.abn-field-ic{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:34px;height:34px;min-height:34px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer}
+.abn-field-ic:hover,.abn-field-ic:focus-visible{background:var(--bg-alt);color:var(--text);outline:none}
+.abn-n{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--bg-alt);color:var(--text);font-size:.7rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}
+.abn-vopt.is-on .abn-n{background:var(--abn-pink-strong);color:#fff}
+/* Selection bar (the orders tab's bulk bar): beside the field while something is selected.
+   Pink, like everything that marks this page (owner, Dec 4, 2026 — was the app's green). */
+.abn-bulk-slot:empty{display:none}
+.abn-bulk{display:flex;align-items:center;gap:8px;height:44px;padding:0 6px 0 12px;border-radius:9px;background:color-mix(in srgb,var(--abn-pink) 9%,var(--surface));border:1px solid color-mix(in srgb,var(--abn-pink) 38%,var(--border));white-space:nowrap}
+.abn-bulk-n{font-size:.84rem;font-weight:700;color:var(--abn-pink-ink)}
+.abn-bulk-total{font-size:.8rem;color:var(--muted)}
+.abn-bulk-total .abn-money{font-weight:650;color:var(--text)}
+.abn-bulk-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font:inherit;font-size:.8rem;font-weight:650;cursor:pointer}
+.abn-bulk-btn:hover{border-color:var(--abn-pink-strong);color:var(--abn-pink-ink)}
+.abn-bulk-x{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:0;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer}
+.abn-bulk-x:hover{background:var(--bg-alt);color:var(--text)}
+.abn-field.has-bulk .abn-field-ic[data-abn-export]{display:none}
+/* Checkbox column */
+.abn-tbl th.c-sel,.abn-tbl td.c-sel{width:1%;padding-inline:12px 0;text-align:center}
+.abn-cb{position:relative;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;cursor:pointer;vertical-align:middle}
+.abn-cb input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.abn-cb span{width:16px;height:16px;border:1.5px solid #9aa8a0;border-radius:4px;background:var(--surface);box-sizing:border-box;transition:background .12s,border-color .12s}
+.abn-cb input:checked + span,.abn-cb input:indeterminate + span{background:var(--abn-pink-strong);border-color:var(--abn-pink-strong)}
+.abn-cb input:checked + span{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");background-size:12px;background-position:center;background-repeat:no-repeat}
+.abn-cb input:indeterminate + span{background-image:linear-gradient(#fff,#fff);background-size:8px 2px;background-position:center;background-repeat:no-repeat}
+.abn-cb input:focus-visible + span{outline:2px solid var(--abn-pink-strong);outline-offset:2px}
+.abn-cb input:disabled + span{opacity:.4}
+.abn-row.is-sel td{background:color-mix(in srgb,var(--abn-pink) 6%,transparent)}
+/* Shift+click selects a range — keep the browser from selecting the text in between. */
+.abn-tbl td.c-sel,.abn-tbl th.c-sel{user-select:none}
+/* Bulk «تغيير الحالة» window: one radio card per status (the assign window's cards). */
+.abn-bst-list{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:14px 18px;max-height:min(52vh,420px);overflow:auto}
+.abn-bst-opt{position:relative;display:block;cursor:pointer}
+.abn-bst-opt input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.abn-bst-card{display:flex;align-items:center;min-height:40px;padding:6px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);transition:border-color .12s,box-shadow .12s}
+.abn-bst-opt:hover .abn-bst-card{border-color:color-mix(in srgb,var(--abn-pink) 45%,var(--border))}
+.abn-bst-opt input:checked + .abn-bst-card{border-color:var(--abn-pink-strong);box-shadow:0 0 0 1px var(--abn-pink-strong);background:color-mix(in srgb,var(--abn-pink) 6%,var(--surface))}
+.abn-bst-opt input:focus-visible + .abn-bst-card{outline:2px solid var(--abn-pink-strong);outline-offset:2px}
+.abn-bst-group{grid-column:1/-1;margin:4px 2px -2px;font-size:.72rem;font-weight:650;color:var(--muted)}
+.abn-bst-note{display:block;padding:0 18px 4px}
+.abn-bst-note textarea{width:100%;box-sizing:border-box;min-height:64px;resize:vertical;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font:inherit;font-size:.85rem}
+.abn-bst-hint{padding:2px 18px 0;font-size:.76rem;color:var(--muted)}
+#abn-bst .btn-primary{background:var(--abn-pink-strong);border-color:var(--abn-pink-strong);color:#fff}
+#abn-bst .btn-primary:disabled{opacity:.55}
+@media (max-width:520px){.abn-bst-list{grid-template-columns:1fr}}
+/* Day separators — the orders tab's quiet band («اليوم», «أمس», «منذ 2 أيام» · full date). */
+.abn-tbl tbody tr.abn-day > td{padding:0;height:auto;background:var(--bg-alt);border-bottom:1px solid var(--border);line-height:1}
+.abn-day-lbl,.abn-day-date{display:inline-block;padding:4px 0;font-size:.66rem;font-weight:700;letter-spacing:.02em;line-height:1.5;color:var(--text-muted,var(--muted));white-space:nowrap}
+.abn-day-lbl{padding-inline-start:14px}
+.abn-day-date{font-weight:500;padding-inline-start:14px}
+.abn-day-lbl + .abn-day-date{margin-inline-start:8px;padding-inline-start:8px;border-inline-start:1px solid var(--border)}
+body.dark-mode .abn-tbl tbody tr.abn-day > td{background:rgba(148,163,184,.06)}
+/* Owner: the photo is the button that opens the assign window. */
+.abn-owner.is-btn{padding:0;border:0;border-radius:50%;background:none;cursor:pointer;transition:box-shadow .12s}
+.abn-owner.is-btn:hover,.abn-owner.is-btn:focus-visible{box-shadow:0 0 0 2px var(--abn-brand);outline:none}
+.abn-owner-none{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;border:1.5px dashed var(--border);color:var(--muted)}
+.abn-owner.is-btn:hover .abn-owner-none{border-color:var(--abn-brand);color:var(--abn-brand)}
+/* Pager: the orders tab's (its rules are scoped to #shopify-pagination — shopify-responsive.css). */
+#abn-pager{margin-top:10px}
+
+.abn-tbl-wrap{overflow-x:auto}
+.abn-tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:.84rem}
+.abn-tbl thead th{position:sticky;top:0;z-index:1;background:var(--bg-alt);color:var(--muted);font-size:.74rem;font-weight:600;text-align:start;padding:10px 10px;border-bottom:1px solid var(--border);white-space:nowrap}
+.abn-tbl td{padding:6px 10px;border-bottom:1px solid var(--border);vertical-align:middle;color:var(--text)}
+.abn-tbl tbody tr:last-child td{border-bottom:0}
+.abn-tbl th.c-total,.abn-tbl td.c-total{text-align:end}
+.abn-tbl th.c-contact,.abn-tbl td.c-contact{text-align:end;width:1%}
+.abn-tbl .c-ref{width:1%;white-space:nowrap}
+.abn-tbl .c-items{width:1%;white-space:nowrap}
+.abn-tbl .c-total{white-space:nowrap}
+.abn-tbl .c-act{white-space:nowrap}
+.abn-row{cursor:pointer;transition:background .12s}
+.abn-row:hover td,.abn-row:focus-visible td{background:color-mix(in srgb,var(--bg-alt) 70%,transparent)}
+.abn-row:focus-visible{outline:none}
+.abn-row:focus-visible td:first-child{box-shadow:inset 3px 0 0 var(--abn-brand)}
+.abn-row.is-done td,.abn-row.is-closed td{color:var(--muted)}
+/* The orders table's sizes (design-system.css): number 14/600, time 12 muted, name 14/400, items button 13/500. */
+.abn-refline{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.abn-ref{font-size:14px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums;unicode-bidi:isolate}
+.abn-time{font-size:12px;line-height:1.5;color:var(--muted);font-variant-numeric:tabular-nums;unicode-bidi:isolate;white-space:nowrap}
+/* «حديث / Recent» — the orders tab's badge shape, in its own colour (the orders one is lime). */
+.abn-recent{display:inline-flex;align-items:center;flex-shrink:0;padding:0 6px;border-radius:4px;background:#dbeafe;color:#1d4ed8;font-size:10px;font-weight:600;line-height:16px;white-space:nowrap}
+body.dark-mode .abn-recent{background:rgba(96,165,250,.22);color:#bfdbfe}
+#page-shopify-orders .abn-tbl .abn-items-btn{font-size:13px;font-weight:500;line-height:1.5}
+#page-shopify-orders .abn-tbl td.c-total .abn-money{font-size:14px;font-weight:600}
+.abn-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px;font-size:.75rem;color:var(--muted)}
+.abn-name{font-size:14px;font-weight:400;max-width:170px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.abn-muted{color:var(--muted);font-size:.8rem}
+/* «Ordered today» = a small pink mark beside the name, «✓ Recovered | #ref» (owner, Dec 4, 2026 — was green with the
+   number alone). One segmented pill: the word on a soft pink, the order number in the deeper pink after a hairline. */
+.abn-custline{display:flex;align-items:center;gap:8px;min-width:0;max-width:180px;white-space:nowrap}
+.abn-custline .abn-name{flex:0 1 auto}
+.abn-sameday{display:inline-flex;align-items:stretch;flex-shrink:0;border-radius:4px;overflow:hidden;background:var(--abn-pink-soft,#FCE7F3);color:var(--abn-pink-ink,#BE185D);font-size:10px;font-weight:600;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.abn-sameday .abn-sd-word{display:inline-flex;align-items:center;gap:3px;padding:0 6px}
+.abn-sameday .abn-sd-ref{display:inline-flex;align-items:center;padding:0 6px;background:var(--abn-pink-strong,#DB2777);color:#fff;font-weight:700}
+.abn-sameday svg{flex-shrink:0}
+body.dark-mode .abn-sameday{background:var(--abn-pink-soft);color:var(--abn-pink-ink)}
+.abn-items{display:flex;align-items:center;gap:8px}
+.abn-thumbs{display:inline-flex}
+.abn-thumb{position:relative;width:32px;height:32px;border-radius:8px;border:2px solid var(--surface);background:var(--bg-alt);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0}
+.abn-thumbs .abn-thumb+.abn-thumb{margin-inline-start:-10px}
+.abn-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.abn-count{font-size:.76rem;color:var(--muted);white-space:nowrap}
+.abn-money{unicode-bidi:isolate;white-space:nowrap;font-weight:700;font-variant-numeric:tabular-nums}
+.abn-cur{font-size:.7em;font-weight:500;color:var(--muted);margin-inline-end:2px}
+
+/* Status chip — the follow-up status colours (FU_STATUS_STYLES). */
+.abn-stcell{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;white-space:nowrap}
+/* Status: a dot + plain text, four tones (owner, Dec 4, 2026 — no coloured pills). */
+.abn-st{display:inline-flex;align-items:center;gap:7px;max-width:180px;padding:0;background:none;color:var(--text);font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5}
+.abn-st i,.abn-tone-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;background:var(--abn-tone,#9ca3af)}
+[data-tone="new"]{--abn-tone:var(--abn-pink,#EC4899)}
+[data-tone="progress"]{--abn-tone:#D97706}
+[data-tone="good"]{--abn-tone:#16A34A}
+[data-tone="closed"]{--abn-tone:#9CA3AF}
+.abn-st[data-tone="closed"]{color:var(--muted)}
+body.dark-mode [data-tone="progress"]{--abn-tone:#FBBF24}
+body.dark-mode [data-tone="good"]{--abn-tone:#4ADE80}
+body.dark-mode [data-tone="closed"]{--abn-tone:#6B7280}
+/* Column lines — the orders table's (1px --spw-rule at the start of every cell but the first). */
+#page-shopify-orders .abn-tbl :is(th,td):not(:first-child){border-inline-start:1px solid var(--spw-rule,var(--border))}
+#page-shopify-orders .abn-tbl tr.abn-day > td{border-inline-start:0}
+.abn-calls{display:inline-flex;align-items:center;gap:3px;font-size:.72rem;color:var(--muted);white-space:nowrap}
+.abn-calls svg{width:12px;height:12px}
+.abn-owner{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px}
+.abn-owner.is-none{color:var(--muted)}
+.abn-tbl th.c-owner,.abn-tbl td.c-owner{width:1%;text-align:center;padding-inline:6px 10px}
+
+/* Contact icons — quiet at rest, brand colour on hover (the Shopify table's rule). */
+.abn-ics{display:inline-flex;align-items:center;gap:2px;justify-content:flex-end}
+.abn-ic{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;text-decoration:none;padding:0;font-size:16px;transition:background .12s,color .12s}
+.abn-ic svg{width:16px;height:16px}
+.abn-ic.is-wa svg,.abn-ic .abn-vrobo{filter:grayscale(1);opacity:.75;transition:filter .12s,opacity .12s}
+.abn-ic:hover,.abn-ic:focus-visible{background:var(--bg-alt);color:var(--text);outline:none}
+.abn-ic.is-wa:hover svg,.abn-ic.is-wa:focus-visible svg,.abn-ic:hover .abn-vrobo,.abn-ic:focus-visible .abn-vrobo{filter:none;opacity:1}
+.abn-ic.is-tel:hover{color:var(--primary)}
+.abn-vrobo{position:relative;width:16px;height:16px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;background:#e11d48;color:#fff;font:700 10px/1 sans-serif;overflow:hidden;flex-shrink:0}
+.abn-vrobo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}
+
+/* States */
+.abn-skel td span{display:block;height:12px;border-radius:6px;background:linear-gradient(90deg,var(--bg-alt),var(--border),var(--bg-alt));background-size:200% 100%;animation:abnShimmer 1.2s linear infinite}
+@keyframes abnShimmer{to{background-position:-200% 0}}
+.abn-empty-row td{padding:0}
+.abn-empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:46px 16px;color:var(--muted);text-align:center;font-size:.86rem}
+.abn-empty svg{width:34px;height:34px;opacity:.5}
+.abn-empty p{margin:0}
+
+/* Badge on the Shopify tab */
+/* Red, so open checkouts are noticed from any tab (owner, Dec 4, 2026). */
+#page-shopify-orders #sp-subnav #sp-subnav-abandoned-n.spdep-tab-count,
+#page-shopify-orders #sp-subnav .mov-main-tab.active #sp-subnav-abandoned-n.spdep-tab-count{box-shadow:none;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:.7rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;line-height:1}
+#page-shopify-orders #sp-subnav #sp-subnav-abandoned-n.spdep-tab-count[hidden]{display:none}
+
+/* Tablet: owner and last-update fold away. */
+/* «آخر تحديث» folds away first (the time stays under the checkout number). */
+@media (max-width:1366px){ .abn-tbl .c-act{display:none} }
+@media (max-width:980px){ #abn-kpis .spk-grid.abn-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+/* Phone: one card per checkout. */
+@media (max-width:760px){
+  .abn-bar{flex-direction:column;align-items:stretch;gap:8px;padding:8px 10px}
+  .abn-bulk{overflow-x:auto}
+  .abn-tbl .c-sel{display:none}
+  .abn-tbl tbody tr.abn-day{display:block}
+  .abn-tbl tbody tr.abn-day > td{display:block}
+  .abn-tbl thead{display:none}
+  .abn-tbl,.abn-tbl tbody{display:block}
+  .abn-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"cust total" "ref status" "items contact";gap:6px 10px;padding:12px 14px;border-bottom:1px solid var(--border)}
+  .abn-row td{display:block;padding:0;border:0;background:none!important}
+  .abn-row .c-cust{grid-area:cust;min-width:0}.abn-row .c-total{grid-area:total}.abn-row .c-ref{grid-area:ref;display:flex;align-items:center;gap:8px}
+  .abn-row .c-ref .abn-sub{margin:0}.abn-row .c-status{grid-area:status;justify-self:end}.abn-row .c-items{grid-area:items}.abn-row .c-contact{grid-area:contact;width:auto}
+  .abn-row .c-owner,.abn-row .c-act{display:none}
+  .abn-name{max-width:100%}
+  .abn-ic{width:40px;height:40px}
+  .abn-skel,.abn-empty-row{display:block}
+  .abn-skel td{display:block;padding:8px 14px;border:0}
+}
+
+/* ── The window (the Shopify order window with the checkout's data) ── */
+#sp-peek .abn-kind{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;background:var(--primary-pale);color:var(--primary);font-size:.72rem;font-weight:700;margin-inline-end:6px;vertical-align:middle}
+#sp-peek .abn-kind svg{width:13px;height:13px}
+#sp-peek .sp-pk-sub .abn-st{font-size:.72rem}
+#sp-peek .sp-pk-body>.abn-banner{margin-bottom:12px}
+#sp-peek .abn-note-soft{display:flex;align-items:center;gap:7px;margin-bottom:12px;padding:8px 12px;border-radius:9px;background:var(--bg-alt);color:var(--muted);font-size:.8rem}
+#sp-peek .abn-note-soft svg{color:#2563eb;opacity:.8;flex-shrink:0}
+body.dark-mode #sp-peek .abn-note-soft svg{color:#93c5fd}
+#sp-peek .abn-item-sum{font-size:.8rem;white-space:nowrap;margin-inline-start:8px}
+#sp-peek .abn-variant{font-size:.74rem;color:var(--muted);margin-inline-end:6px}
+#sp-peek .abn-code,#sp-peek .sp-pk-meta-chip code{font-size:.7rem;padding:0 5px;border:1px solid var(--border);border-radius:4px;unicode-bidi:isolate;direction:ltr}
+#sp-peek .abn-unpaid{padding:2px 9px;border-radius:999px;background:rgba(217,119,6,.12);color:#b45309;font-size:.72rem;font-weight:700}
+body.dark-mode #sp-peek .abn-unpaid{color:#fbbf24;background:rgba(217,119,6,.2)}
+:is(#sp-peek,#abn-fu-menu) .abn-hint{margin:6px 0 0;font-size:.76rem;color:var(--muted);line-height:1.5}
+#sp-peek .abn-url{display:flex;align-items:center;gap:8px;margin-top:8px;padding:7px 10px;border:1px dashed var(--border);border-radius:9px;background:var(--bg-alt);font-size:.74rem;color:var(--muted)}
+#sp-peek .abn-url bdi{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Status picker — every selectable abandoned status. */
+#sp-peek .abn-pick{margin:12px 0;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-alt)}
+#sp-peek .abn-pick-h{display:block;font-size:.74rem;font-weight:700;color:var(--muted);margin-bottom:6px}
+/* One dropdown (owner, Dec 4, 2026) — our own list (the app flattens <select>s): two groups, the closing statuses
+   marked with a lock, a red edge and «تُغلق»; «طلب التواصل في وقت لاحق» carries «يُحدَّد موعد». */
+#sp-peek .abn-pick-row{display:flex;align-items:center;gap:8px}
+/* The field takes the row; its list is exactly as wide (owner, Dec 4, 2026 — it was wider and spilled). */
+:is(#sp-peek,#abn-fu-menu) .abn-dd{position:relative;flex:1 1 auto;min-width:0}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-btn{display:flex;align-items:center;gap:8px;width:100%;height:36px;padding:0 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:.84rem;font-weight:600;cursor:pointer;text-align:start}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-btn:hover,:is(#sp-peek,#abn-fu-menu) .abn-dd-btn[aria-expanded="true"]{border-color:color-mix(in srgb,var(--abn-pink) 55%,var(--border))}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-btn.is-close{border-color:color-mix(in srgb,#dc2626 40%,var(--border));color:#b91c1c}
+body.dark-mode :is(#sp-peek,#abn-fu-menu) .abn-dd-btn.is-close{color:#fca5a5}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-btn > i,:is(#sp-peek,#abn-fu-menu) .abn-dd-o > i{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-btn .abn-dd-l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-btn svg{flex-shrink:0;color:var(--muted)}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-pop{position:absolute;top:calc(100% + 4px);inset-inline:0;z-index:40;width:auto;max-height:340px;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;padding:4px;border:1px solid var(--border);border-radius:10px;background:var(--surface);box-shadow:0 14px 34px rgba(15,23,42,.16)}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-pop[hidden]{display:none}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-pop.is-up{top:auto;bottom:calc(100% + 4px);box-shadow:0 -14px 34px rgba(15,23,42,.14)}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-g{display:flex;align-items:center;gap:6px;padding:6px 8px 3px;font-size:.7rem;font-weight:700;color:var(--muted)}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-g.is-close{margin-top:4px;padding-top:8px;border-top:1px solid var(--border);color:#b91c1c}
+body.dark-mode :is(#sp-peek,#abn-fu-menu) .abn-dd-g.is-close{color:#fca5a5}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-o{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:5px 8px;border:0;border-radius:7px;background:none;color:var(--text);font:inherit;font-size:.83rem;text-align:start;cursor:pointer}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-o:hover,:is(#sp-peek,#abn-fu-menu) .abn-dd-o:focus-visible{background:var(--bg-alt);outline:none}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-o.is-on{background:var(--abn-pink-soft);font-weight:650}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-o.is-close{box-shadow:inset 3px 0 0 color-mix(in srgb,#dc2626 55%,transparent)}
+[dir="rtl"] :is(#sp-peek,#abn-fu-menu) .abn-dd-o.is-close{box-shadow:inset -3px 0 0 color-mix(in srgb,#dc2626 55%,transparent)}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-o.is-close:hover{background:color-mix(in srgb,#dc2626 7%,transparent)}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-l{flex:1;min-width:0}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-tag{display:inline-flex;align-items:center;gap:3px;flex-shrink:0;padding:0 6px;border-radius:4px;background:rgba(220,38,38,.1);color:#b91c1c;font-size:10px;font-weight:700;line-height:17px}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-tag.is-time{background:var(--abn-pink-soft);color:var(--abn-pink-ink)}
+body.dark-mode :is(#sp-peek,#abn-fu-menu) .abn-dd-tag:not(.is-time){background:rgba(248,113,113,.16);color:#fca5a5}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-cur{flex-shrink:0;font-size:10px;color:var(--muted)}
+#sp-peek .abn-save-close{display:inline-flex;align-items:center;gap:6px;border:1px solid #dc2626;background:#dc2626;color:#fff}
+#sp-peek .abn-save-close:hover{filter:brightness(1.06)}
+#sp-peek .abn-pick.is-closing{border-color:color-mix(in srgb,#dc2626 35%,var(--border))}
+:is(#sp-peek,#abn-fu-menu) .abn-hint.is-close{display:flex;align-items:center;gap:6px;color:#b91c1c}
+body.dark-mode :is(#sp-peek,#abn-fu-menu) .abn-hint.is-close{color:#fca5a5}
+/* The contact time («طلب التواصل في وقت لاحق»). */
+#sp-peek .abn-defer{display:flex;align-items:center;gap:7px;margin-top:10px;padding:7px 10px;border-radius:8px;background:var(--abn-pink-soft);color:var(--abn-pink-ink);font-size:.8rem}
+#sp-peek .abn-defer.is-due{background:rgba(217,119,6,.14);color:#b45309}
+#sp-peek .abn-defer span{flex:1;min-width:0}
+#sp-peek .abn-defer-edit{border:0;background:none;padding:0;color:inherit;font:inherit;font-size:.78rem;font-weight:700;text-decoration:underline;cursor:pointer}
+.abn-defer-mini{color:var(--abn-pink-ink)}
+.abn-defer-mini.is-due{color:#b45309}
+/* Note + «تطبيق» on their own line under the field, shown only once a NEW status is picked (owner, Dec 4, 2026:
+   «حفظ» read like saving the window; the action applies the picked status). Pink = this page; red = closes. */
+:is(#sp-peek,#abn-fu-menu) .abn-pick-apply{display:flex;align-items:center;gap:8px;margin-top:8px}
+:is(#sp-peek,#abn-fu-menu) .abn-pick-apply input{flex:1 1 auto;width:auto;min-width:0;height:36px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);padding:0 11px;font:inherit;font-size:.82rem;box-sizing:border-box}
+:is(#sp-peek,#abn-fu-menu) .abn-pick-apply input:focus{border-color:color-mix(in srgb,var(--abn-pink) 55%,var(--border));outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--abn-pink) 16%,transparent)}
+:is(#sp-peek,#abn-fu-menu) .abn-apply{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex-shrink:0;height:36px;padding:0 16px;border:1px solid var(--abn-pink-strong);border-radius:9px;background:var(--abn-pink-strong);color:#fff;font:inherit;font-size:.82rem;font-weight:650;cursor:pointer;white-space:nowrap}
+:is(#sp-peek,#abn-fu-menu) .abn-apply:hover:not(:disabled){background:#BE185D;border-color:#BE185D}
+:is(#sp-peek,#abn-fu-menu) .abn-apply.is-close{border-color:#dc2626;background:#dc2626}
+:is(#sp-peek,#abn-fu-menu) .abn-apply.is-close:hover:not(:disabled){background:#b91c1c;border-color:#b91c1c}
+:is(#sp-peek,#abn-fu-menu) .abn-apply:disabled{opacity:.6;cursor:default}
+:is(#sp-peek,#abn-fu-menu) .abn-apply-cancel{flex-shrink:0;height:36px;padding:0 6px;border:0;background:none;color:var(--muted);font:inherit;font-size:.8rem;font-weight:600;cursor:pointer}
+:is(#sp-peek,#abn-fu-menu) .abn-apply-cancel:hover{color:var(--text);text-decoration:underline}
+/* Soft motion for the status picker (owner, Dec 4, 2026 — «بدون حدّية»). The JS repaints only the picker and adds
+   one-shot classes: is-enter / is-leave / is-swap / is-updated (removed on animationend). Transform + opacity only;
+   the note line also eases its height so the window below glides instead of jumping. */
+@keyframes abnPopIn{from{opacity:0;transform:translateY(-6px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes abnPopInUp{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes abnPopOut{to{opacity:0;transform:translateY(-4px) scale(.99)}}
+@keyframes abnPopOutUp{to{opacity:0;transform:translateY(4px) scale(.99)}}
+@keyframes abnRowIn{from{opacity:0;max-height:0;margin-top:0;transform:translateY(-4px)}to{opacity:1;max-height:84px;margin-top:8px;transform:none}}
+@keyframes abnRowOut{from{opacity:1;max-height:84px;margin-top:8px}to{opacity:0;max-height:0;margin-top:0;transform:translateY(-3px)}}
+@keyframes abnFadeIn{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+@keyframes abnFadeOut{to{opacity:0}}
+@keyframes abnSwap{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes abnUpdated{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--abn-pink) 45%,transparent)}100%{box-shadow:0 0 0 9px color-mix(in srgb,var(--abn-pink) 0%,transparent)}}
+@keyframes abnSpin{to{transform:rotate(360deg)}}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-pop{transform-origin:top center}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-pop.is-up{transform-origin:bottom center}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-pop.is-enter{animation:abnPopIn .18s cubic-bezier(.2,.8,.2,1)}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-pop.is-up.is-enter{animation-name:abnPopInUp}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-pop.is-leave{animation:abnPopOut .12s ease-in forwards;pointer-events:none}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-pop.is-up.is-leave{animation-name:abnPopOutUp}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-o{transition:background-color .14s ease,color .14s ease}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-btn{transition:border-color .16s ease,box-shadow .16s ease}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-btn > svg:last-child{transition:transform .2s ease}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-btn[aria-expanded="true"] > svg:last-child{transform:rotate(180deg)}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-btn .abn-dd-l.is-swap{animation:abnSwap .22s cubic-bezier(.2,.8,.2,1)}
+:is(#sp-peek,#abn-fu-menu) .abn-pick-apply.is-enter{animation:abnRowIn .26s cubic-bezier(.2,.8,.2,1);overflow:hidden}
+:is(#sp-peek,#abn-fu-menu) .abn-pick-apply.is-leave{animation:abnRowOut .18s ease-in forwards;overflow:hidden;pointer-events:none}
+#sp-peek .abn-pick .abn-hint.is-enter{animation:abnFadeIn .22s ease-out}
+#sp-peek .abn-pick .abn-hint.is-leave{animation:abnFadeOut .16s ease-in forwards}
+:is(#sp-peek,#abn-fu-menu) .abn-apply,:is(#sp-peek,#abn-fu-menu) .abn-apply-cancel{transition:background-color .16s ease,border-color .16s ease,color .16s ease,opacity .16s ease}
+:is(#sp-peek,#abn-fu-menu) .abn-apply.is-busy{cursor:progress;opacity:.92}
+:is(#sp-peek,#abn-fu-menu) .abn-spin{width:13px;height:13px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;animation:abnSpin .7s linear infinite;flex-shrink:0}
+:is(#sp-peek,#abn-fu-menu) .abn-dd-btn.is-updated,#sp-peek .abn-st.is-updated{animation:abnUpdated .9s ease-out}
+@media (prefers-reduced-motion:reduce){
+  :is(#sp-peek,#abn-fu-menu) .abn-dd-pop,:is(#sp-peek,#abn-fu-menu) .abn-pick-apply,#sp-peek .abn-pick .abn-hint,:is(#sp-peek,#abn-fu-menu) .abn-dd-l,:is(#sp-peek,#abn-fu-menu) .abn-dd-btn,#sp-peek .abn-st{animation:none!important}
+  :is(#sp-peek,#abn-fu-menu) .abn-dd-btn > svg:last-child,:is(#sp-peek,#abn-fu-menu) .abn-dd-o,:is(#sp-peek,#abn-fu-menu) .abn-apply{transition:none}
+  :is(#sp-peek,#abn-fu-menu) .abn-spin{animation-duration:1.6s}
+}
+@media (max-width:480px){:is(#sp-peek,#abn-fu-menu) .abn-pick-apply{flex-wrap:wrap}:is(#sp-peek,#abn-fu-menu) .abn-pick-apply input{flex-basis:100%}:is(#sp-peek,#abn-fu-menu) .abn-apply{flex:1}}
+#sp-peek .abn-pick .abn-hint{margin:8px 0 0;font-size:.74rem;color:var(--muted)}
+#sp-peek .abn-owner-sel{height:24px;border:0;background:transparent;color:inherit;font:inherit;font-size:.78rem;padding:0;width:auto;max-width:150px}
+#sp-peek .abn-outcome{margin:12px 0}
+
+/* Footer action */
+/* «تحويل السلة إلى طلب» is quiet by default — an outline button (owner, Dec 4, 2026: the solid green one pulled the
+   eye away from the follow-up). It fills with the page's pink only when the customer promised to complete
+   («وعد بإكمال الطلب»), and is not drawn once the cart is closed or became an order. */
+#sp-peek .sp-pk-foot:has(.abn-convert){display:flex;justify-content:flex-end}
+#sp-peek .abn-convert{width:auto;height:34px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:.82rem;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+#sp-peek .abn-convert svg{color:var(--muted)}
+#sp-peek .abn-convert:hover:not(:disabled){border-color:color-mix(in srgb,var(--abn-pink) 55%,var(--border));color:var(--abn-pink-ink)}
+#sp-peek .abn-convert:hover:not(:disabled) svg{color:currentColor}
+#sp-peek .abn-convert.is-ready{border-color:var(--abn-pink-strong);background:var(--abn-pink-strong);color:#fff}
+#sp-peek .abn-convert.is-ready svg{color:#fff}
+#sp-peek .abn-convert.is-ready:hover:not(:disabled){background:#BE185D;border-color:#BE185D;color:#fff}
+#sp-peek .abn-convert:disabled{opacity:.6;cursor:default}
+#sp-peek .abn-convert svg{width:16px;height:16px}
+
+@media (prefers-reduced-motion:reduce){ .abn-skel td span,.abn-kpi.is-skel span,.abn-kpi.is-skel b{animation:none} }
+
+/* ── The page's own colour: pink (owner, Dec 4, 2026) ──
+   Tells the carts apart from the orders tab at a glance. Red means an error or a cancellation; an abandoned cart
+   is an opportunity, not a problem. #EC4899 for the large figures (28px — passes 3:1); the small text on a pink
+   ground uses the deeper #DB2777 / #BE185D so it stays readable (white on #EC4899 is only 3.5:1). */
+:root{--abn-pink:#EC4899;--abn-pink-strong:#DB2777;--abn-pink-ink:#BE185D;--abn-pink-soft:#FCE7F3}
+body.dark-mode{--abn-pink:#F472B6;--abn-pink-strong:#DB2777;--abn-pink-ink:#FBCFE8;--abn-pink-soft:rgba(236,72,153,.2)}
+#page-shopify-orders #abn-kpis .spk-tile .spk-val{color:var(--abn-pink)}
+#page-shopify-orders #abn-kpis .spk-tile.is-zero .spk-val{color:var(--text)}
+#page-shopify-orders #abn-kpis .spk-head .spk-icon-btn.is-set{color:var(--abn-pink-strong);border-color:color-mix(in srgb,var(--abn-pink) 45%,var(--border));background:var(--abn-pink-soft)}
+.abn-recent{background:var(--abn-pink-soft);color:var(--abn-pink-ink)}
+body.dark-mode .abn-recent{background:var(--abn-pink-soft);color:var(--abn-pink-ink)}
+/* The carts report (SouliaAbandoned.openReport): the orders report's window, in the page's pink. */
+#page-shopify-orders #abn-kpis .abn-report-btn{color:var(--abn-pink-strong);border-color:color-mix(in srgb,var(--abn-pink) 40%,var(--border))}
+#page-shopify-orders #abn-kpis .abn-report-btn:hover:not(:disabled){background:var(--abn-pink-soft)}
+.abn-rep-period{color:var(--abn-pink-strong);font-weight:600}
+body.dark-mode .abn-rep-period{color:var(--abn-pink)}
+.abn-rep-actions .btn-primary{background:var(--abn-pink-strong);border-color:var(--abn-pink-strong);color:#fff}
+.abn-rep-actions .btn-primary:hover:not(:disabled){background:#BE185D;border-color:#BE185D}
+#page-shopify-orders #sp-subnav #sp-subnav-abandoned-n.spdep-tab-count,
+#page-shopify-orders #sp-subnav .mov-main-tab.active #sp-subnav-abandoned-n.spdep-tab-count{background:var(--abn-pink-strong);color:#fff}
+
+/* Width (owner: no sideways scroll): the status keeps one line — the chip ellipsises, the contact time is short. */
+#page-shopify-orders .abn-tbl .abn-st{max-width:140px}
+#page-shopify-orders .abn-tbl .abn-defer-mini{font-size:11px}
+@media (max-width:1366px){
+  /* The time beside the checkout number folds away (still in its tooltip); «حديث» stays. */
+  #page-shopify-orders .abn-tbl .abn-refline .abn-time{display:none}
+  #page-shopify-orders .abn-tbl .abn-st{max-width:125px}
+}
+.abn-st-defer.is-due{color:#b45309;font-weight:600}
+body.dark-mode .abn-st-defer.is-due{color:#fbbf24}
+
+/* ── Round 9 (owner, Dec 4, 2026) ── */
+/* 1. The name is never cut by «مُستعادة»: the badge shows ✓ + the order number (the word stays in its tooltip). */
+#page-shopify-orders .abn-tbl .abn-custline{max-width:none}
+#page-shopify-orders .abn-tbl .abn-custline .abn-name{max-width:none;overflow:visible}
+#page-shopify-orders .abn-tbl .abn-sameday .abn-sd-word{font-size:0;gap:0;padding:0 4px}
+#page-shopify-orders .abn-tbl .abn-sameday .abn-sd-word svg{width:11px;height:11px}
+/* 2. Status = the whole words in a framed rectangle in its tone (no ellipsis). */
+#page-shopify-orders .abn-tbl .abn-st,
+#sp-peek .abn-st{max-width:none;overflow:visible;padding:2px 8px;border-radius:6px;
+  border:1px solid color-mix(in srgb,var(--abn-tone,#9ca3af) 38%,transparent);
+  background:color-mix(in srgb,var(--abn-tone,#9ca3af) 9%,transparent)}
+#page-shopify-orders .abn-tbl .abn-st[data-tone="closed"],#sp-peek .abn-st[data-tone="closed"]{background:transparent}
+/* Table: only what still needs someone stands out (owner, Dec 4, 2026). «لم يُتواصل مع العميل بعد» and a callback whose
+   time has come stay pink; every status where a decision was taken (in progress, promised, recovered, closed,
+   a callback still ahead) is grey — the eye finds the untouched carts at once. Colours only; tones/data unchanged. */
+#page-shopify-orders .abn-tbl .abn-st:not([data-tone="new"]):not(.is-due){--abn-tone:#9CA3AF;color:var(--muted);font-weight:500;background:transparent;border-color:var(--border)}
+#page-shopify-orders .abn-tbl .abn-st[data-tone="new"],
+#page-shopify-orders .abn-tbl .abn-st-defer.is-due{--abn-tone:var(--abn-pink,#EC4899);color:var(--abn-pink-ink,#BE185D);font-weight:600}
+body.dark-mode #page-shopify-orders .abn-tbl .abn-st:not([data-tone="new"]):not(.is-due){--abn-tone:#6B7280}
+/* A callback still ahead («تواصل: اليوم 8:00 م») is not grey (owner, Dec 4, 2026): it is a promise to call — its own
+   amber highlight with a clock tone; once its time comes it turns pink («حان موعد التواصل», above). */
+#page-shopify-orders .abn-tbl .abn-st.abn-st-defer:not(.is-due){--abn-tone:#D97706;color:#92400E;font-weight:600;background:#FFFBEB;border-color:#FCD34D}
+body.dark-mode #page-shopify-orders .abn-tbl .abn-st.abn-st-defer:not(.is-due){--abn-tone:#FBBF24;color:#FCD34D;background:rgba(217,119,6,.16);border-color:rgba(251,191,36,.45)}
+/* 3. «آخر تحديث» — a light pink highlight. */
+.abn-ago{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;background:var(--abn-pink-soft,#FCE7F3);color:var(--abn-pink-ink,#BE185D);font-size:11.5px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* 5. A light pink dashed line closes TODAY's carts only — on the separator right after them (owner). */
+#page-shopify-orders .abn-tbl tbody tr.abn-day.is-after-today > td{border-top:1.5px dashed color-mix(in srgb,var(--abn-pink,#EC4899) 60%,transparent)}
+
+/* The cart number is a link that opens the cart (owner, Dec 4, 2026) — the orders tab's «#3356» treatment. */
+.abn-ref-link{padding:0;border:0;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--text);cursor:pointer;text-decoration:none;text-underline-offset:3px;border-radius:4px}
+.abn-ref-link:hover{color:var(--abn-pink-strong,#DB2777);text-decoration:underline}
+.abn-ref-link:focus-visible{outline:2px solid var(--abn-pink,#EC4899);outline-offset:2px}
+
+/* «تغيير الحالة» on the follow-ups page (owner, Dec 4, 2026): the cart window's list in a floating panel
+   (shopify-abandoned.js openFollowUpStatus). The list rules above cover #abn-fu-menu; here only the frame. */
+#abn-fu-menu{position:fixed;z-index:1190;display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;border:1px solid var(--border);border-radius:12px;background:var(--surface);box-shadow:0 16px 40px rgba(15,23,42,.18);text-align:start}
+#abn-fu-menu.is-up{box-shadow:0 -16px 40px rgba(15,23,42,.16)}
+#abn-fu-menu .abn-dd-pop{position:static;inset:auto;flex:1 1 auto;min-height:0;max-height:none;border:0;border-radius:0;box-shadow:none;background:none;padding:6px}
+#abn-fu-menu .abn-fm-apply{flex:none;padding:8px 10px 10px;border-top:1px solid var(--border);background:var(--surface)}
+#abn-fu-menu .abn-fm-apply .abn-pick-apply{margin-top:0;flex-wrap:wrap}
+#abn-fu-menu .abn-fm-apply .abn-pick-apply input{flex-basis:100%}
+#abn-fu-menu .abn-fm-apply .abn-apply{flex:1}
+#abn-fu-menu .abn-fm-apply .abn-hint{margin:6px 0 0;font-size:.72rem}
+#abn-fu-menu{transform-origin:top center}
+#abn-fu-menu.is-up{transform-origin:bottom center}
+#abn-fu-menu.is-enter{animation:abnPopIn .18s cubic-bezier(.2,.8,.2,1)}
+#abn-fu-menu.is-up.is-enter{animation-name:abnPopInUp}
+#abn-fu-menu .abn-fm-apply{animation:abnFadeIn .2s ease-out}
+@media (prefers-reduced-motion:reduce){#abn-fu-menu,#abn-fu-menu .abn-fm-apply{animation:none!important}}

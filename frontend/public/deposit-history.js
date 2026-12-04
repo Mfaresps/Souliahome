@@ -4,7 +4,8 @@ const _depLogLabels = {
   review:['قيد المراجعة','Awaiting review'], all:['كل التواريخ','All dates'], today:['اليوم','Today'], yesterday:['أمس','Yesterday'], custom:['فترة محددة','Date range'],
   from:['من تاريخ','From date'], to:['إلى تاريخ','To date'], vault:['الخزنة / طريقة الدفع','Vault / payment method'], allVaults:['كل الخزن','All vaults'],
   min:['المبلغ من','Minimum amount'], max:['المبلغ إلى','Maximum amount'], sender:['اسم المرسل أو الهاتف أو InstaPay','Sender name, phone or InstaPay'],
-  search:['الطلب أو العميل أو الموظف','Order, customer or employee'], status:['الحالة','Status'], allStatuses:['كل الحالات','All statuses'], reset:['مسح الفلاتر','Reset filters'],
+  search:['الطلب أو العميل أو الموظف أو رقم العملية','Order, customer, employee or transaction no.'],
+  searchPh:['مثال: 3354 أو 587541800','e.g. 3354 or 587541800'], paidOnline:['مدفوع أونلاين (Paymob)','Paid online (Paymob)'], status:['الحالة','Status'], allStatuses:['كل الحالات','All statuses'], reset:['مسح الفلاتر','Reset filters'],
   refresh:['تحديث','Refresh'], date:['تاريخ التسجيل','Registered on'], order:['الطلب / العميل','Order / customer'], amount:['المبلغ / الخزنة','Amount / vault'],
   person:['المحوّل','Sender'], employee:['سجّل بواسطة','Registered by'], approver:['راجعه / وافق عليه','Reviewed / approved by'], receipt:['الإيصال','Receipt'],
   count:['إيصالات مسجلة','Registered receipts'], sum:['إجمالي مبالغ النتائج','Total receipt amounts'], pending:['قيد المراجعة','Awaiting review'], approved:['معتمد','Approved'],
@@ -43,17 +44,19 @@ function renderSpDepositHistory(readUrl=false) {
   _depLogFingerprint='';
   if(readUrl){const query=new URLSearchParams(location.hash.split('?')[1]||'');_depLogState={period:'today',page:'1'};_depLogFields.forEach(k=>{if(query.has(k))_depLogState[k]=query.get(k);});}
   const L=k=>esc(_depLogText(k));
-  const input=(key,label,type='text')=>`<label class="dep-log-field"><span>${L(label)}</span><input id="dep-log-${key}" type="${type}" ${type==='number'?'min="0" step="0.01" inputmode="decimal"':''} ${key==='sender'?'maxlength="120" placeholder="01xxxxxxxxx / name@instapay"':''} value="${esc(_depLogState[key]||'')}" oninput="_depLogFilter('${key}',this.value,true)"></label>`;
+  const input=(key,label,type='text')=>`<label class="dep-log-field"><span>${L(label)}</span><input id="dep-log-${key}" type="${type}" ${type==='date'?'class="sdp-input"':''} ${type==='number'?'min="0" step="0.01" inputmode="decimal"':''} ${key==='sender'?'maxlength="120" placeholder="01xxxxxxxxx / name@instapay"':''}${key==='search'?`maxlength="120" placeholder="${esc(_depLogText('searchPh'))}"`:''} value="${esc(_depLogState[key]||'')}" ${type==='date'?`onchange="_depLogFilter('${key}',this.value)"`:`oninput="_depLogFilter('${key}',this.value,true)"`}></label>`;
   host.innerHTML=`<section class="dep-log"><header class="dep-log-header"><div><h2>${L('title')}</h2><p>${L('desc')}</p></div><div class="dep-log-actions"><a class="btn btn-outline" href="#shopify-orders/deposits" onclick="event.preventDefault();switchShopifySubnav('deposits')">${L('review')}</a><button class="btn btn-outline" onclick="_depLogLoad()">${L('refresh')}</button></div></header>
     <div class="dep-log-summary" id="dep-log-summary" aria-live="polite"></div>
     <div class="dep-log-filters"><div class="dep-log-period" role="group" aria-label="${L('date')}">${['all','today','yesterday','custom'].map(p=>`<button class="btn btn-outline ${_depLogState.period===p?'selected':''}" data-period="${p}" aria-pressed="${_depLogState.period===p}" onclick="_depLogFilter('period','${p}')">${L(p)}</button>`).join('')}</div>
     <div class="dep-log-dates" id="dep-log-dates" ${_depLogState.period==='custom'?'':'hidden'}>${input('from','from','date')}${input('to','to','date')}</div>
-    <div class="dep-log-filter-grid"><label class="dep-log-field"><span>${L('vault')}</span><select id="dep-log-method" onchange="_depLogFilter('method',this.value)"><option value="">${L('allVaults')}</option>${['كاش','فودافون كاش','Instapay','تحويل بنكي'].map(m=>`<option value="${esc(m)}" ${_depLogState.method===m?'selected':''}>${esc(_payMethodLabel(m))}</option>`).join('')}</select></label>
+    <div class="dep-log-filter-grid"><label class="dep-log-field"><span>${L('vault')}</span><select id="dep-log-method" data-icons="pay-method" onchange="_depLogFilter('method',this.value)"><option value="">${L('allVaults')}</option>${['كاش','فودافون كاش','Instapay','تحويل بنكي','Paymob'].map(m=>`<option value="${esc(m)}" ${_depLogState.method===m?'selected':''}>${esc(m==='Paymob'?_depLogText('paidOnline'):_payMethodLabel(m))}</option>`).join('')}</select></label>
     ${input('min','min','number')}${input('max','max','number')}${input('sender','sender')}${input('search','search')}${input('screenshotTime','screenTime','time')}
     <label class="dep-log-field"><span>${L('status')}</span><select id="dep-log-status" onchange="_depLogFilter('status',this.value)"><option value="">${L('allStatuses')}</option>${['معلق','معتمد','مرفوض','ملغي','مُسترد','مسحوب'].map(s=>`<option value="${esc(s)}" ${_depLogState.status===s?'selected':''}>${esc(s==='مسحوب'?_depLogText('withdrawn'):_spReceiptStatus(s))}</option>`).join('')}</select></label></div>
     <button class="btn btn-outline dep-log-reset" onclick="_depLogState={period:'today',page:'1'};history.replaceState(null,'',_depLogUrl());renderSpDepositHistory()">${L('reset')}</button></div>
     <div id="dep-log-error" class="dep-log-error" role="alert" hidden></div><div id="dep-log-progress" role="status" aria-label="${L('loading')}"><span class="ss-skeleton dep-log-progress-bar" aria-hidden="true"></span></div>
     <div id="dep-log-results"></div><footer id="dep-log-pagination" class="dep-log-pagination"></footer></section>`;
+  // The app's own lists (vault logos, same look as every other filter) instead of the browser's plain dropdown.
+  if(typeof _pmEnhanceSelects==='function')_pmEnhanceSelects(host.querySelector('.dep-log-filter-grid'));
   _depLogLoad();
 }
 function _depLogFilter(key,value,debounce=false) {
@@ -70,7 +73,7 @@ function _depLogFilter(key,value,debounce=false) {
 function _depLogPage(page) {_depLogState.page=String(page);history.replaceState(null,'',_depLogUrl());_depLogLoad();}
 function _depLogDate(value) {
   if(!value)return '—';const date=new Date(value);if(!Number.isFinite(date.getTime()))return '—';
-  return date.toLocaleString(currentLang==='en'?'en-GB':'ar-EG',{timeZone:'Africa/Cairo',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  return date.toLocaleString(currentLang==='en'?'en-GB':'ar-EG-u-nu-latn',{timeZone:'Africa/Cairo',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 }
 function _depLogId(value) { return encodeURIComponent(String(value || '')).replace(/'/g,'%27'); }
 function _depLogTransferLabel(r) {
@@ -102,7 +105,7 @@ function _depLogCardsHtml(rows, linkOf){
   const groups=[['approvedGroup',rows.filter(r=>r.status===_depLogLabels.approved[0])],['unapprovedGroup',rows.filter(r=>r.status!==_depLogLabels.approved[0])]];
   for(const [label,group] of groups){
     if(!group.length)continue;
-    let day='';out+=`<section class="dlc-group"><h3 class="dlc-group-title">${esc(_depLogText(label))}<span>${group.length}</span></h3>`;
+    let day='';out+=`<section class="dlc-group${label==='unapprovedGroup'?' is-unapproved':''}"><h3 class="dlc-group-title">${esc(_depLogText(label))}<span>${group.length}</span></h3>`;
     for(const r of group){
     const key=_depLogDayKey(r.submittedAt);
     if(key!==day){day=key;out+=`<div class="dlc-day">${esc(_depLogDayLabel(key))}</div>`;}
@@ -157,6 +160,8 @@ function _depLogScreenTimeHtml(receipt, compact=false) {
 }
 function _depLogOpenDetails(id) {
   const r=_depLogRows.get(id);if(!r||!isAdmin())return;
+  // A Paymob payment is not a transfer: no image, sender or bank — its own window (paymob.js).
+  if(r.paymob&&window.SouliaPaymob?.logDetailsHtml){_depLogReleaseImage();openModal(SouliaPaymob.logDetailsHtml(r),'max-width:520px');return;}
   const L=k=>esc(_depLogText(k));
   const field=(label,value)=>`<div><dt>${L(label)}</dt><dd>${esc(value||'—')}</dd></div>`;
   openModal(`<section class="dep-transfer"><header class="dep-transfer-header"><div><small>${L('details')}</small><h3>${esc(_payMethodLabel(r.method))}</h3></div>${_depLogStatusHtml(r)}</header>
@@ -228,7 +233,7 @@ async function _depLogLoad(silent=false) {
         `<button class="btn btn-outline dep-log-view" onclick="_depLogOpenDetails(decodeURIComponent('${_depLogId(r.id)}'))">${L('viewDetails')}</button>`];
       return `<tr>${cells.map((cell,i)=>`<td data-label="${L(columns[i])}">${cell}</td>`).join('')}</tr>`;
     }).join('');
-    qs('#dep-log-results').innerHTML=data.rows.length?`<div class="dep-log-table-wrap"><table class="dep-log-table"><thead><tr>${columns.map(k=>`<th scope="col">${L(k)}</th>`).join('')}</tr></thead>${groups.map(([label,rows])=>`<tbody class="dep-log-group"><tr class="dep-log-group-title"><th colspan="${columns.length}" scope="rowgroup">${L(label)}<span>${rows.length}</span></th></tr>${renderRows(rows)}</tbody>`).join('')}</table></div>${_depLogCardsHtml(data.rows,linkOf)}`:`<div class="dep-log-empty">${L('empty')}</div>`;
+    qs('#dep-log-results').innerHTML=data.rows.length?`<div class="dep-log-table-wrap"><table class="dep-log-table"><thead><tr>${columns.map(k=>`<th scope="col">${L(k)}</th>`).join('')}</tr></thead>${groups.map(([label,rows])=>`<tbody class="dep-log-group${label==='unapprovedGroup'?' is-unapproved':''}"><tr class="dep-log-group-title"><th colspan="${columns.length}" scope="rowgroup">${L(label)}<span>${rows.length}</span></th></tr>${renderRows(rows)}</tbody>`).join('')}</table></div>${_depLogCardsHtml(data.rows,linkOf)}`:`<div class="dep-log-empty">${L('empty')}</div>`;
     qs('#dep-log-pagination').innerHTML=`<span>${data.total} · ${data.page} / ${data.pages}</span><div><button class="btn btn-outline" ${data.page<=1?'disabled':''} onclick="_depLogPage(${data.page-1})">${L('previous')}</button><button class="btn btn-outline" ${data.page>=data.pages?'disabled':''} onclick="_depLogPage(${data.page+1})">${L('next')}</button></div>`;
   }catch(error){if(sequence!==_depLogSequence||_spSubnavTab!=='deposit-log')return;const e=qs('#dep-log-error');e.textContent=error.message||String(error);e.hidden=false;if(qs('#dep-log-results .dep-log-loading')){qs('#dep-log-results').replaceChildren();qs('#dep-log-summary').querySelectorAll('strong').forEach(el=>el.textContent='—');}}
   finally{if(sequence===_depLogSequence){progress.hidden=true;qs('#sp-deposit-log-content')?.setAttribute('aria-busy','false');}}

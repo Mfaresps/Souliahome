@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import { ValidationPipe } from '@nestjs/common';
-import { getModelToken } from '@nestjs/mongoose';
+import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import mongoose, { Connection } from 'mongoose';
 import { ClientsController } from '../../src/clients/clients.controller';
 import { ClientsService } from '../../src/clients/clients.service';
@@ -33,10 +33,11 @@ describe('clients API — real MongoDB', () => {
       ReturnRequest: connection.model('ReturnRequest', ReturnRequestSchema), FollowUp: connection.model('FollowUp', FollowUpSchema),
       ClientContact: connection.model('ClientContact', ClientContactSchema), Complaint: connection.model('Complaint', ComplaintSchema) };
     const module = await Test.createTestingModule({ controllers: [ClientsController], providers: [ClientsService,
+      { provide: getConnectionToken(), useValue: connection },
       ...Object.entries(models).map(([name, model]) => ({ provide: getModelToken(name), useValue: model }))] })
       .overrideGuard(JwtAuthGuard).useValue({ canActivate(context: any) {
         const req = context.switchToHttp().getRequest();
-        req.user = { role: 'staff', username: 'profile-reviewer', perms: req.headers['x-test-access'] === 'none' ? []
+        req.user = { role: req.headers['x-test-role'] === 'admin' ? 'admin' : 'staff', username: 'profile-reviewer', perms: req.headers['x-test-access'] === 'none' ? []
           : req.headers['x-test-access'] === 'tickets' ? ['clients', 'complaints'] : ['clients'] };
         return true;
       } }).compile();
@@ -44,10 +45,50 @@ describe('clients API — real MongoDB', () => {
     app.setGlobalPrefix('api'); app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
     await app.listen(0, '127.0.0.1'); origin = await app.getUrl();
   });
-  afterEach(async () => { if (models) for (const model of Object.values(models) as any[]) await model.deleteMany({}); });
+  afterEach(async () => {
+    if (models) for (const model of Object.values(models) as any[]) await model.deleteMany({});
+    await connection?.db?.collection('shopifyabandonedcheckouts').deleteMany({});
+  });
   afterAll(async () => {
     await app?.close();
     if (connection) { await connection.dropDatabase(); await connection.close(); }
+  });
+  it('gives a customer with only an abandoned cart a profile, and joins a cart to an existing customer by phone', async () => {
+    const carts = connection.db!.collection('shopifyabandonedcheckouts');
+    await carts.insertMany([
+      { _id: 'cart-only' as any, listedAt: '2026-12-04T10:00:00Z', shopifyCreatedAt: '2026-12-04T09:55:00+02:00', client: 'رنا ماهر',
+        phone: '01008107027', email: 'rana@example.com', money: { total: 2981 }, state: 'open', cartNo: 164,
+        followUp: { status: 'لم يُتواصل مع العميل بعد' }, address: { line: 'شارع الجيش', city: 'Mansoura', province: 'Dakahlia' } },
+      { _id: 'cart-known' as any, listedAt: '2026-12-03T10:00:00Z', shopifyCreatedAt: '2026-12-03T09:00:00+02:00', client: 'منى',
+        phone: '+20 10 1234 5678', money: { total: 500 }, state: 'recovered', cartNo: 150, orderRef: '3351' },
+      { _id: 'not-listed' as any, shopifyCreatedAt: '2026-12-03T09:00:00+02:00', client: 'X', phone: '01099999999', state: 'open' },
+    ]);
+    await models.Transaction.collection.insertMany([sale(new mongoose.Types.ObjectId())]);
+    const own = await (await request('/order-profile?id=cart-only&source=abandoned')).json();
+    expect(own).toMatchObject({ name: 'رنا ماهر', phone: '01008107027', stats: { orders: 0, abandoned: 1, abandonedOpen: 1 } });
+    expect(own.abandoned).toEqual([expect.objectContaining({ id: 'cart-only', ref: 'C164', total: 2981, state: 'open' })]);
+    expect(own.addresses[0]).toMatchObject({ city: 'Mansoura', gov: 'Dakahlia' });
+    const known = await (await request('/order-profile?id=cart-known&source=abandoned')).json();
+    expect(known).toMatchObject({ key, stats: { orders: 1, abandoned: 1, abandonedOpen: 0 } });
+    expect(known.abandoned[0]).toMatchObject({ ref: 'C150', orderRef: '3351' });
+    expect((await request('/order-profile?id=not-listed&source=abandoned')).status).toBe(404);
+    const list = await (await request('/')).json();
+    expect(list.rows.every((r: any) => r.abandoned === undefined)).toBe(true);
+    // Segments (owner, Dec 4, 2026): the cart-only customer is found by segment and by governorate.
+    // Staff (the test user is staff) get no segment KPIs — names only (owner, Dec 4, 2026).
+    const staffView = await (await request('/?segment=cart-only')).json();
+    expect(staffView.segments).toBeUndefined();
+    expect(staffView.customers).toBeUndefined();
+    expect(staffView.govs).toEqual([{ gov: 'Dakahlia' }]);
+    const seg = await (await request('/?segment=cart-only', { headers: { 'x-test-role': 'admin' } })).json();
+    expect(seg.rows.map((r: any) => r.name)).toEqual(['رنا ماهر']);
+    expect(seg.rows[0]).toMatchObject({ badge: 'cart-open', gov: 'Dakahlia', segments: ['cart-open', 'cart-only'] });
+    expect(seg.segments['cart-only']).toEqual({ count: 1, value: 2981 });
+    expect(seg.govs).toEqual([{ gov: 'Dakahlia', count: 1 }]);
+    const byGov = await (await request('/?gov=' + encodeURIComponent('الدقهلية'), { headers: { 'x-test-role': 'admin' } })).json();
+    expect(byGov).toMatchObject({ gov: 'Dakahlia', customers: 1 });
+    expect(byGov.rows.map((r: any) => r.name)).toEqual(['رنا ماهر']);
+    expect((await (await request('/?segment=nonsense')).json()).segment).toBe('');
   });
   it('includes unregistered cancellations, deduplicates conversions, and reads legacy Shopify email without exposing raw data', async () => {
     const txId = new mongoose.Types.ObjectId(), orderId = new mongoose.Types.ObjectId();

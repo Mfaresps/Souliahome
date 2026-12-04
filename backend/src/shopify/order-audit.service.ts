@@ -66,6 +66,8 @@ export interface AuditRow {
    */
   depositApproved: number;
   depositMethod: string;
+  /** Paid online through Paymob (an approved Paymob receipt on the order, or its sale). Display + the «مدفوع أونلاين» filter. */
+  paidOnline: boolean;
   depositPending: number;
   shipWithoutDeposit: boolean;
   shipWithoutDepositAt?: string;
@@ -130,6 +132,16 @@ export interface AuditResult {
   };
   storeName: string;
   generatedAt: string;
+}
+
+/**
+ * Paid online = a Paymob payment holds money on the order: an approved Paymob receipt on a Shopify order, or a Paymob
+ * receipt snapshot / «Paymob» deposit method on its sale. ⚠ Same rule as `_spPaidOnline` (index.html).
+ */
+function paidOnlineOf(doc: any, sale: boolean): boolean {
+  const rs = (doc?.depositReceipts || []).filter((r: any) => r?.source === 'paymob' && Number(r.amount) > 0);
+  if (rs.some((r: any) => sale ? !['مُسترد', 'مرفوض', 'ملغي'].includes(r.status) : r.status === 'معتمد')) return true;
+  return sale && /paymob/i.test(String(doc?.depMethod || '')) && Number(doc?.deposit) > 0;
 }
 
 @Injectable()
@@ -388,6 +400,7 @@ export class OrderAuditService {
           tags: '',
           depositApproved: 0,
           depositMethod: '',
+          paidOnline: paidOnlineOf(tx, true),
           depositPending: 0,
           shipWithoutDeposit: false,
         });
@@ -453,6 +466,7 @@ export class OrderAuditService {
           tags: String(so.tags || ''),
           depositApproved: approvedDepositTotal(so),
           depositMethod: computeDepositFieldsFromReceipts(so).depositMethod,
+          paidOnline: paidOnlineOf(so, false),
           depositPending: round2(receiptsIn(so, 'معلق').reduce((s, r) => s + (Number(r.amount) || 0), 0)),
           shipWithoutDeposit: isPending && !!so.shipWithoutDeposit
             && approvedDepositTotal(so) === 0 && receiptsIn(so, 'معلق', 'معتمد').length === 0,
@@ -493,6 +507,7 @@ export class OrderAuditService {
         tags: '',
         depositApproved: 0,
         depositMethod: '',
+        paidOnline: false,
         depositPending: 0,
         shipWithoutDeposit: false,
       });

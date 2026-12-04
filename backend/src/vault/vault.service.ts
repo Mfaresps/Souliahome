@@ -6,7 +6,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, isValidObjectId } from 'mongoose';
 import { VaultEntry, VaultEntryDocument } from './schemas/vault-entry.schema';
 import { SettingsService } from '../settings/settings.service';
-import { resolveVaultSegmentFromPaymentMethod } from './vault-segment.util';
+import { VAULT_SEGMENT_LABEL, resolveVaultSegmentFromPaymentMethod, segmentAllowsNegative, vaultSegmentsTotal } from './vault-segment.util';
 import { generateVaultTexts } from './vault-description.util';
 import { CreateVaultEntryDto, UpdateVaultEntryDto } from './dto/vault.dto';
 import { PresenceGateway } from '../auth/presence.gateway';
@@ -104,6 +104,7 @@ export class VaultService {
       case 'vodafone': return settings.vaultVodafone || 0;
       case 'instapay': return settings.vaultInstapay || 0;
       case 'bank': return settings.vaultBank || 0;
+      case 'paymob': return (settings as any).vaultPaymob || 0;
       default: return settings.vaultCash || 0;
     }
   }
@@ -111,8 +112,8 @@ export class VaultService {
   async assertSufficientBalance(method: string, amount: number, context?: DatabaseWriteContext): Promise<void> {
     const seg = resolveVaultSegmentFromPaymentMethod(method);
     const balance = context ? await this.getSegmentBalance(seg, context) : await this.getSegmentBalance(seg);
-    if (balance < amount) {
-      const segLabel: Record<string, string> = { cash: 'كاش', vodafone: 'فودافون كاش', instapay: 'Instapay', bank: 'تحويل بنكي' };
+    if (balance < amount && !segmentAllowsNegative(seg)) {
+      const segLabel: Record<string, string> = VAULT_SEGMENT_LABEL;
       throw new BadRequestException(
         `رصيد ${segLabel[seg] || seg} غير كافٍ — الرصيد الحالي: ${balance} ج والمطلوب: ${amount} ج`
       );
@@ -122,7 +123,7 @@ export class VaultService {
   /** Verifies stored vaultBalance == sum of the four segment balances. Logs mismatch but does not throw. */
   async assertBalanceIntegrity(): Promise<{ ok: boolean; stored: number; computed: number; delta: number }> {
     const s = await this.settingsService.getSettings();
-    const computed = (s.vaultCash || 0) + (s.vaultVodafone || 0) + (s.vaultInstapay || 0) + (s.vaultBank || 0);
+    const computed = vaultSegmentsTotal(s);
     const stored = s.vaultBalance || 0;
     const delta = Math.abs(computed - stored);
     if (delta > 0.01) {
@@ -163,10 +164,10 @@ export class VaultService {
     }
 
     // ── 3. Balance sufficiency for withdrawals ──
-    if (dto.amount < 0) {
+    if (dto.amount < 0 && !segmentAllowsNegative(dto.seg)) {
       const currentBalance = await this.getSegmentBalance(dto.seg);
       if (currentBalance + dto.amount < 0) {
-        const segLabel: Record<string, string> = { cash: 'كاش', vodafone: 'فودافون كاش', instapay: 'Instapay', bank: 'تحويل بنكي' };
+        const segLabel: Record<string, string> = VAULT_SEGMENT_LABEL;
         throw new BadRequestException(
           `رصيد ${segLabel[dto.seg] || dto.seg} غير كافٍ — الرصيد الحالي: ${currentBalance} ج والمطلوب: ${Math.abs(dto.amount)} ج`
         );
@@ -189,6 +190,7 @@ export class VaultService {
       balVodafone: settings.vaultVodafone,
       balInstapay: settings.vaultInstapay,
       balBank: settings.vaultBank,
+      balPaymob: (settings as any).vaultPaymob || 0,
       balance: settings.vaultBalance,
       employee: employee || dto.employee || '',
       txNo,
@@ -208,6 +210,7 @@ export class VaultService {
         vodafone: settings.vaultVodafone || 0,
         instapay: settings.vaultInstapay || 0,
         bank: settings.vaultBank || 0,
+        paymob: (settings as any).vaultPaymob || 0,
         total: settings.vaultBalance || 0,
       },
     });
@@ -296,10 +299,10 @@ export class VaultService {
     }
     const seg = resolveVaultSegmentFromPaymentMethod(method);
     // Block any deduction if balance is insufficient
-    if (amount < 0) {
+    if (amount < 0 && !segmentAllowsNegative(seg)) {
       const balance = context ? await this.getSegmentBalance(seg, context) : await this.getSegmentBalance(seg);
       if (balance + amount < 0) {
-        const segLabel: Record<string, string> = { cash: 'كاش', vodafone: 'فودافون كاش', instapay: 'Instapay', bank: 'تحويل بنكي' };
+        const segLabel: Record<string, string> = VAULT_SEGMENT_LABEL;
         throw new BadRequestException(
           `رصيد ${segLabel[seg] || seg} غير كافٍ — الرصيد الحالي: ${balance} ج والمطلوب خصم: ${Math.abs(amount)} ج`
         );
@@ -337,6 +340,7 @@ export class VaultService {
         balVodafone: settings.vaultVodafone,
         balInstapay: settings.vaultInstapay,
         balBank: settings.vaultBank,
+      balPaymob: (settings as any).vaultPaymob || 0,
         balance: settings.vaultBalance,
         status: 'completed',
         transactionType: source,
@@ -367,6 +371,7 @@ export class VaultService {
         vodafone: settings.vaultVodafone || 0,
         instapay: settings.vaultInstapay || 0,
         bank: settings.vaultBank || 0,
+        paymob: (settings as any).vaultPaymob || 0,
         total: settings.vaultBalance || 0,
       },
       ...(meta || {}),
@@ -404,7 +409,7 @@ export class VaultService {
     const settings = writeContext ? await this.settingsService.adjustReceiptVaultBalance(seg, amount, key, writeContext.session) : await this.settingsService.adjustReceiptVaultBalance(seg, amount, key);
     const completed = await this.vaultModel.findOneAndUpdate({ _id:entry._id, status:'pending' }, { $set: {
       status:'completed', balCash:settings.vaultCash, balVodafone:settings.vaultVodafone,
-      balInstapay:settings.vaultInstapay, balBank:settings.vaultBank, balance:settings.vaultBalance,
+      balInstapay:settings.vaultInstapay, balBank:settings.vaultBank, balPaymob:(settings as any).vaultPaymob || 0, balance:settings.vaultBalance,
     } }, { new:true, ...(writeContext ? { session: writeContext.session } : {}) }).exec();
     const saved = completed || await sessionQuery(this.vaultModel.findById(entry._id), writeContext?.session).exec();
     if (!saved || saved.status !== 'completed') throw new BadRequestException('تسجيل العربون لم يكتمل — أعد المحاولة');
@@ -786,6 +791,7 @@ export class VaultService {
         vodafone: settings.vaultVodafone || 0,
         instapay: settings.vaultInstapay || 0,
         bank: settings.vaultBank || 0,
+        paymob: (settings as any).vaultPaymob || 0,
         total: settings.vaultBalance || 0,
       },
     };

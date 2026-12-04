@@ -71,7 +71,7 @@ const byId = { 'tx-1': sale, 'tx-2': legacy, 'tx-3': delivered };
         const out = {
           editable: ['edit-tx-client', 'edit-tx-phone', 'edit-tx-address', 'edit-tx-shipcost', 'edit-tx-notes'].every(id => g(id)?.classList.contains('ef-field') && !qs('#' + id).readOnly),
           pens: document.querySelectorAll('.edit-tx-section .form-group .ef-pen, .ef-acts').length,
-          style: (() => { const cs = getComputedStyle(phone); return { h: phone.getBoundingClientRect().height, r: cs.borderTopLeftRadius, bw: cs.borderTopWidth, bg: cs.backgroundColor }; })(),
+          style: (() => { const cs = getComputedStyle(phone); return { h: phone.offsetHeight /* layout size — the window may still be scaling in (rect = 41.4 at 98.5%) */, r: cs.borderTopLeftRadius, bw: cs.borderTopWidth, bg: cs.backgroundColor }; })(),
           labelAbove: g('edit-tx-phone').querySelector('label').getBoundingClientRect().bottom <= phone.getBoundingClientRect().top + 1,
           phoneW: g('edit-tx-phone')?.getBoundingClientRect().width, addrW: g('edit-tx-address')?.getBoundingClientRect().width,
         };

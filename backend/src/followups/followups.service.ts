@@ -12,6 +12,9 @@ import { MentionsService } from '../mentions/mentions.service';
 import { PresenceGateway } from '../auth/presence.gateway';
 import { EmployeeShiftService } from '../employee-performance/employee-shift.service';
 import { CUSTOMER_CANCELLATION_QUERY } from '../employee-performance/customer-cancellation';
+import {
+  ABANDONED_FU_DEFAULT, ABANDONED_FU_REASON, ABANDONED_FU_SETTLED, ABANDONED_FU_SOURCE, abandonedFuStatus, abandonedFuStatusByCode,
+} from '../shared/abandoned-followup.constants';
 
 /**
  * A follow-up in any of these needs no further action.
@@ -27,6 +30,8 @@ export const DONE_STATUSES = [
   'تمت المتابعة',      // legacy resolved
   'تمت عملية التأكيد', // confirmation set — order confirmed
   'العميل ألغى الطلب', // confirmation set — nothing left to chase
+  // «متابعة سلة متروكة» — its own settled statuses (shared/abandoned-followup.constants.ts).
+  ...ABANDONED_FU_SETTLED,
 ];
 
 /**
@@ -948,6 +953,111 @@ export class FollowUpsService implements OnModuleInit {
     } catch (err: any) {
       // The order and its money have already committed; retain an explicit operational error.
       this.logger.error(`Follow-up closure failed for ${ref || order.transactionId}: ${err.message}`);
+    }
+  }
+
+  // ── «متابعة سلة متروكة» (Dec 4, 2026) — a follow-up for a Shopify abandoned checkout ──────────
+  // Same collection, trail, call attempts, reminders and follow-ups page as every other follow-up,
+  // under its own reason and status set. Every change is mirrored onto the checkout by the schema hook.
+
+  /** Opens the checkout's follow-up once (unique per checkout). Returns the existing one when present. */
+  async openForAbandonedCheckout(c: {
+    id: string; ref: string; client?: string; phone?: string; total?: number; pieces?: number;
+    assignedTo?: string; assignedToName?: string; assignedToUsername?: string;
+    status?: string; history?: Array<{ text: string; by?: string; byId?: string; at?: string }>;
+  }): Promise<any | null> {
+    const existing = await this.model.findOne({ abandonedCheckoutId: c.id }).lean();
+    if (existing) return existing;
+    let owner = c.assignedTo ? { userId: c.assignedTo, name: c.assignedToName || '', username: c.assignedToUsername || '' } : null;
+    if (!owner) {
+      const picked = await this.pickAvailableAssignee().catch(() => null);
+      if (picked) owner = { userId: picked.userId, name: picked.name, username: picked.username };
+    }
+    if (!owner?.userId) return null; // nobody on shift — retried on the next read
+    const now = new Date();
+    // Plain Arabic, no Latin run («EGP») inside the sentence — it reorders the numbers in RTL.
+    const opening = ['سلة متروكة من Shopify', c.pieces ? `عدد القطع: ${c.pieces}` : '', c.total ? `الإجمالي: ${c.total} جنيه` : ''].filter(Boolean).join(' — ');
+    const history = (c.history || []).map(h => ({
+      authorId: h.byId || 'system', authorName: h.by || 'النظام', text: h.text, edited: false, kind: 'note',
+      createdAt: h.at ? new Date(h.at) : now, updatedAt: h.at ? new Date(h.at) : now,
+    }));
+    try {
+      const doc = await this.model.create({
+        ticketNo: await this.generateTicketNo(c.ref),
+        orderRef: c.ref, clientName: c.client || '', clientPhone: c.phone || '',
+        responsibleId: owner.userId, responsibleName: owner.name || '—', responsibleUsername: owner.username || '',
+        reason: ABANDONED_FU_REASON, status: abandonedFuStatus(c.status)?.ar || ABANDONED_FU_DEFAULT,
+        autoSource: ABANDONED_FU_SOURCE, assignSource: 'shift', abandonedCheckoutId: c.id,
+        comments: [{ authorId: 'system', authorName: 'النظام', text: opening, edited: false, kind: 'note', createdAt: now, updatedAt: now }, ...history],
+      });
+      try { this.presence.emitEvent('followup:changed', { action: 'create', id: String(doc._id) }); } catch { /* best effort */ }
+      return doc.toObject();
+    } catch (err: any) {
+      if (err?.code === 11000) return this.model.findOne({ abandonedCheckoutId: c.id }).lean();
+      throw err;
+    }
+  }
+
+  /**
+   * Sets an abandoned-checkout follow-up to one of its statuses (code or stored Arabic), with an
+   * optional note, written into the trail like any status change. System statuses are refused.
+   */
+  /**
+   * «طلب التواصل في وقت لاحق» (`call-later`) needs a contact time (owner, Dec 4, 2026 — the orders' «تأجيل التواصل»):
+   * it becomes the follow-up's `deferredUntil` (reason `abandoned_call_later`), the owner is reminded at that time by
+   * the deferred-reminder cron, and the escalation reminders wait until then. Every other status clears it.
+   */
+  async setAbandonedStatus(id: string, value: string, note: string, actor: { id: string; name: string },
+    defer?: { until?: string; reason?: string }) {
+    const def = abandonedFuStatus(value);
+    if (!def) throw new BadRequestException('حالة غير معروفة لمتابعة السلة المتروكة');
+    if (def.system) throw new BadRequestException('هذه الحالة يضبطها النظام تلقائيًا عند تحويل السلة إلى طلب');
+    const before: any = await this.model.findById(id).lean();
+    if (!before || !before.abandonedCheckoutId) throw new BadRequestException('المتابعة ليست متابعة سلة متروكة');
+    if (before.orderOutcome || abandonedFuStatus(before.status)?.system) throw new ForbiddenException('أصبحت السلة طلبًا — المتابعة مغلقة');
+    const text = String(note || '').trim().slice(0, 500);
+    const at = new Date();
+    let until: Date | null = null;
+    if (def.code === 'call-later') {
+      until = new Date(String(defer?.until || ''));
+      if (!Number.isFinite(until.getTime()) || until.getTime() <= at.getTime() + 60_000 || until.getTime() > at.getTime() + 14 * 86_400_000)
+        throw new BadRequestException('اختر موعد التواصل: وقتًا قادمًا خلال 14 يومًا');
+    } else if (before.status === def.ar && !text && !before.cancelled) return before;
+    const why = String(defer?.reason || '').trim().slice(0, 80);
+    const line = until
+      ? `حالة المتابعة: ${def.ar}${why ? ` — ${why}` : ''} — موعد المتابعة: ${until.toISOString()}${text ? ` — ${text}` : ''}`
+      : `حالة المتابعة: ${def.ar}${text ? ` — ${text}` : ''}`;
+    const doc = await this.model.findOneAndUpdate({ _id: id, orderOutcome: { $in: ['', null] } }, {
+      $set: { status: def.ar, cancelled: false, deferReminderSent: false, escalationLevel: 0,
+        ...(until ? { deferredUntil: until, deferReason: 'abandoned_call_later', deferNote: text, escalationBaseline: until }
+          : { deferredUntil: null, escalationBaseline: at }),
+        ...(def.settled ? { closedAt: at } : {}) },
+      $push: { comments: { authorId: actor.id, authorName: actor.name, kind: 'note', edited: false, text: line, createdAt: at, updatedAt: at } },
+    }, { new: true }).lean();
+    if (doc && until) {
+      try {
+        const recipients = await this.notifications?.notifyFollowUpSchedule({ id, orderRef: doc.orderRef, responsibleId: doc.responsibleId,
+          until: until.toISOString(), reason: 'abandoned_call_later' }, false, actor.id, actor.name);
+        for (const r of recipients || []) this.presence.emitToUser(r, 'followup:notify', { id, orderRef: doc.orderRef, reason: 'تم تحديد موعد المتابعة', fromName: actor.name });
+      } catch (err: any) { this.logger.warn(`Abandoned call-later notification failed: ${err.message}`); }
+    }
+    try { this.presence.emitEvent('followup:changed', { action: 'update', id }); } catch { /* best effort */ }
+    return doc;
+  }
+
+  /** The checkout became an order (customer paid, or staff converted it): close the trail with the order. */
+  async closeAbandoned(checkoutId: string, code: 'converted' | 'recovered', detail: string): Promise<void> {
+    try {
+      const def = abandonedFuStatusByCode(code);
+      const at = new Date();
+      const doc = await this.model.findOneAndUpdate({ abandonedCheckoutId: checkoutId, status: { $ne: def.ar } }, {
+        $set: { status: def.ar, resolution: detail, closedAt: at, deferredUntil: null },
+        $push: { comments: { authorId: 'system', authorName: 'النظام', kind: 'note', edited: false,
+          text: `${def.ar}${detail ? ` — ${detail}` : ''}`, createdAt: at, updatedAt: at } },
+      }, { new: true }).lean();
+      if (doc) this.presence.emitEvent('followup:changed', { action: 'update', id: String(doc._id) });
+    } catch (err: any) {
+      this.logger.warn(`Abandoned follow-up close failed for ${checkoutId}: ${err.message}`);
     }
   }
 

@@ -53,7 +53,9 @@ const html = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
       shown: Number(qs('#sp-result-count')?.querySelector('b')?.textContent || 0),
       stage: _orderStateMeta(_shopifyOrders[3], 'shopify').key,
     }));
-    assert.deepEqual(await snapshot(), { counts: [5, 0, 2, 2, 1, 1, 2], shown: 5, stage: 'IN_TRANSIT' });
+    // All · ship without deposit · deposit paid · no deposit · paid online · deposit paid & in stock · stock blocked ·
+    // shipping postponed · confirmation postponed · starred (the list grew: paid online, the two postponements).
+    assert.deepEqual(await snapshot(), { counts: [5, 0, 2, 2, 0, 1, 1, 0, 0, 2], shown: 5, stage: 'IN_TRANSIT' });
     assert.equal(await page.evaluate(() => _spOrderStatusKey(_shopifyOrders[3])), 'confirmed');
     await page.evaluate(() => {
       window._previousShopifyRow = document.querySelector('#shopify-orders-table-body tr.sp-order-row');
@@ -63,7 +65,7 @@ const html = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
       && window._previousShopifyRow && !window._previousShopifyRow.isConnected);
     assert.equal((await snapshot()).stage, 'DELIVERED');
     await page.evaluate(() => { _spStarOnly = true; renderShopifyOrders(); });
-    assert.deepEqual((await snapshot()).counts, [2, 0, 1, 1, 1, 0, 2]);
+    assert.deepEqual((await snapshot()).counts, [2, 0, 1, 1, 0, 1, 0, 0, 0, 2]);
     await page.evaluate(() => { _shopifyStatusFilter = 'deposit-paid'; renderShopifyOrders(); });
     assert.equal((await snapshot()).shown, 1);
     assert.equal((await snapshot()).counts[6], 1);

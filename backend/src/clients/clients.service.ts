@@ -1,8 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { Connection, Model } from 'mongoose';
 import { buildClientProfiles, clientCode, clientPhone, shopifyContact } from './client-profile.util';
 import { toLatinDigits } from '../shared/digits.util';
+import { normalizeCity } from '../shared/normalize-city.util';
+import { SEGMENT_KEYS, SEGMENT_RULES, badgeOf, deliveredSpend, governorateOf, segmentContext, segmentSort, segmentValue, segmentsFor } from './client-segments.util';
 
 const COMMON = '_id client phone customerEmail shopifyCustomerId ref total deposit remaining date transactionDate createdAt shopifyCreatedAt '
   + 'cancelled payStatus cancelReason cancelReasonCode shippingAddress shippingCity shippingGov';
@@ -13,7 +15,8 @@ export class ClientsService {
     @InjectModel('ReturnRequest') private readonly returns: Model<any>,
     @InjectModel('FollowUp') private readonly followups: Model<any>,
     @InjectModel('ClientContact') private readonly contacts: Model<any>,
-    @InjectModel('Complaint') private readonly complaints: Model<any>) {}
+    @InjectModel('Complaint') private readonly complaints: Model<any>,
+    @Optional() @InjectConnection() private readonly connection?: Connection) {}
 
   private profileRead: Promise<any[]> | null = null;
 
@@ -25,22 +28,27 @@ export class ClientsService {
     try { return await task; } finally { if (this.profileRead === task) this.profileRead = null; }
   }
   private async readProfiles() {
-    const [transactions, orders, returns, followups, contacts] = await Promise.all([
-      this.transactions.find({ type: 'مبيعات' }).select(COMMON + ' type shopifyOrderId pickupStatus deliveredAt bostaStatus bostaShippingStatus failedDelivery shipIssueState'
+    const [transactions, orders, returns, followups, contacts, carts] = await Promise.all([
+      this.transactions.find({ type: 'مبيعات' }).select(COMMON + ' type depMethod depositReceipts.source depositReceipts.amount shopifyOrderId pickupStatus deliveredAt bostaStatus bostaShippingStatus failedDelivery shipIssueState'
         + ' bostaOrderId deliverySource shipCo carrierCode shipmentAttempts.bostaOrderId afterSales.caseId afterSales.shipments'
         + ' afterSales.role afterSales.kind afterSales.caseRef afterSales.originalTransactionId afterSales.originalRef afterSales.creditApplied'
         + ' bostaIsDelayed bostaDeliveryException.code bostaLastTrackingUpdate.status bostaLastTrackingUpdate.reason bostaLastTrackingUpdate.reasonAr').lean().exec(),
-      this.orders.find().select(COMMON + ' shopifyId status shipWithoutDeposit depositAmount depositReceipts.status depositReceipts.amount rawData.customer.id rawData.customer.email rawData.contact_email rawData.email').lean().exec(),
+      this.orders.find().select(COMMON + ' shopifyId status shipWithoutDeposit depositAmount depositReceipts.status depositReceipts.amount depositReceipts.source rawData.customer.id rawData.customer.email rawData.contact_email rawData.email').lean().exec(),
       this.returns.find().select('originalTransactionId originalRef returnTxId returnTxRef approvedAt createdAt total reason reasonDetails requestKind status reversedAt'
         + ' workflow.version workflow.ref workflow.stage workflow.approvedAt workflow.receivedAt workflow.replacementTxId workflow.replacementRef'
         + ' workflow.quote.refundDue workflow.quote.collectDue workflow.quote.creditApplied workflow.refund.amount workflow.collection.amount').lean().exec(),
       this.followups.find({ reason: 'عملية تأكيد الطلب', status: 'العميل ألغى الطلب', cancelled: { $ne: true }, autoSource: { $ne: 'shipping-issue' } })
         .select('transactionId shopifyOrderId status reason resolution orderOutcome cancelled autoSource').lean().exec(),
       this.contacts.find().select('key email updatedAt').sort({ updatedAt: -1 }).lean().exec(),
+      // Listed abandoned checkouts (shopifyabandonedcheckouts) — a customer with only a cart still has a profile.
+      this.connection?.db ? this.connection.db.collection('shopifyabandonedcheckouts').find({ listedAt: { $exists: true } }, {
+        projection: { client: 1, phone: 1, email: 1, shopifyCreatedAt: 1, listedAt: 1, 'money.total': 1, state: 1, cartNo: 1, name: 1,
+          'followUp.status': 1, orderRef: 1, address: 1, 'raw.customer.id': 1 } }).toArray().catch(() => []) : Promise.resolve([]),
     ]);
     const normalized = orders.map((r: any) => ({ ...r, customerEmail: r.customerEmail || shopifyContact(r.rawData).customerEmail,
       shopifyCustomerId: r.shopifyCustomerId || shopifyContact(r.rawData).shopifyCustomerId }));
-    const profiles = buildClientProfiles(transactions, normalized, returns, followups);
+    const cartRows = (carts as any[]).map(c => ({ ...c, raw: undefined, shopifyCustomerId: c.raw?.customer?.id != null ? String(c.raw.customer.id) : '' }));
+    const profiles = buildClientProfiles(transactions, normalized, returns, followups, cartRows);
     const overrides = new Map(contacts.map((r: any) => [r.key, r.email]));
     const aliasOwners = new Map<string, Set<string>>();
     for (const p of profiles) for (const alias of [...p.phones.map(phone => 'p:' + clientPhone(phone)), ...p.emails.map(email => 'e:' + email)]) {
@@ -63,24 +71,52 @@ export class ClientsService {
         emailSource: hasOverride ? 'manual' : p.email ? 'shopify' : '' };
     });
   }
-  async list(page = 1, includeTotal = false, query = '') {
+  /**
+   * The customers list, by segment (owner, Dec 4, 2026 — client-segments.util.ts). `segment` / `gov` narrow it;
+   * every reply also carries each segment's count + value (within the chosen governorate) and the governorates'
+   * counts (within the chosen segment), so the bar and the chips always describe what a click would show.
+   * Totals only — no name leaves through them (the list's page rule still applies to the rows).
+   */
+  async list(page = 1, includeTotal = false, query = '', segment = '', gov = '', withKpi = true) {
     const pageSize = 30;
-    let profiles = (await this.profiles())
-      .map(({ history, addresses, returns, emails, ...profile }) => profile)
-      .sort((a: any, b: any) => (Number(b.stats?.orders) || 0) - (Number(a.stats?.orders) || 0));
+    const all = await this.profiles();
+    const ctx = segmentContext(all);
+    const items = all.map((p: any) => ({ p, segs: segmentsFor(p, ctx), gov: governorateOf(p) }));
+    const seg = (SEGMENT_KEYS as readonly string[]).includes(segment) ? segment : '';
+    const g = gov === 'none' ? 'none' : gov ? normalizeCity(gov) || '' : '';
+    const govMatch = (x: { gov: string }) => !g || (g === 'none' ? !x.gov : x.gov === g);
+    const inGov = items.filter(govMatch);
+    const segments = Object.fromEntries(SEGMENT_KEYS.map(k => {
+      const members = inGov.filter(x => x.segs.includes(k));
+      return [k, { count: members.length, value: Math.round(members.reduce((n, x) => n + segmentValue(x.p, k), 0) * 100) / 100 }];
+    }));
+    const govCounts = new Map<string, number>();
+    for (const x of items) if (!seg || x.segs.includes(seg as any)) govCounts.set(x.gov || 'none', (govCounts.get(x.gov || 'none') || 0) + 1);
+    const govs = [...govCounts].map(([name, count]) => ({ gov: name, count })).sort((a, b) => b.count - a.count);
+    let rows = items.filter(x => (!seg || x.segs.includes(seg as any)) && govMatch(x));
     const tokens = toLatinDigits(String(query || '')).normalize('NFKC').trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-    if (tokens.length) profiles = profiles.filter((profile: any) => {
-      const searchable = toLatinDigits([profile.name, ...(profile.phones || []), profile.phone, profile.email]
+    if (tokens.length) rows = rows.filter(({ p }) => {
+      const searchable = toLatinDigits([p.name, ...(p.phones || []), p.phone, p.email]
         .filter(Boolean).join(' ')).normalize('NFKC').toLocaleLowerCase();
       return tokens.every(token => searchable.includes(token));
     });
-    const rows = profiles.slice((page - 1) * pageSize, page * pageSize);
+    const order = seg ? segmentSort(seg) : (a: any, b: any) => (Number(b.stats?.orders) || 0) - (Number(a.stats?.orders) || 0);
+    rows.sort((a, b) => order(a.p, b.p));
+    const slice = rows.slice((page - 1) * pageSize, page * pageSize)
+      .map(({ p, segs, gov: place }) => {
+        const { history, addresses, returns, emails, abandoned, ...profile } = p;
+        // `spent` = what the customer actually paid for, i.e. delivered orders (owner, Dec 4, 2026 — replaces «المتبقي» in the list).
+        return { ...profile, segments: segs, badge: badgeOf(segs), gov: place, spent: deliveredSpend(p).spend };
+      });
     return {
-      rows,
+      rows: slice,
       page,
       pageSize,
-      hasMore: page * pageSize < profiles.length,
-      ...(includeTotal ? { total: profiles.length } : {}),
+      hasMore: page * pageSize < rows.length,
+      ...(includeTotal ? { total: rows.length } : {}),
+      segment: seg, gov: g, rules: SEGMENT_RULES,
+      // Segment / governorate counts and values are KPIs — admins only (owner, Dec 4, 2026); others get the names.
+      ...(withKpi ? { customers: inGov.length, segments, govs } : { govs: govs.map(x => ({ gov: x.gov })) }),
     };
   }
   async profile(key: string) {
@@ -102,6 +138,12 @@ export class ClientsService {
   async orderProfile(id: string, source = 'shopify') {
     if (!id) throw new NotFoundException('سجل العميل غير متاح');
     const profiles = await this.profiles();
+    // A cart's window opens its customer's profile (owner, Dec 4, 2026).
+    if (source === 'abandoned') {
+      const owner = profiles.find(p => (p.abandoned || []).some((c: any) => c.id === id));
+      if (!owner) throw new NotFoundException('سجل العميل غير متاح');
+      return owner;
+    }
     let profile = profiles.find(p => p.history.some((r: any) => source === 'transaction'
       ? r.source === 'transaction' && r.id === id : r.orderId === id || r.source === 'shopify' && r.id === id)
       || source === 'transaction' && p.returns.some((r: any) => r.id === id));

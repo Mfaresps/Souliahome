@@ -17,6 +17,7 @@
 .dlc:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .dlc-vault{flex:0 0 34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--bg-alt,var(--surface2));border:1px solid var(--border)}
 .dlc-vault img,.dlc-vault svg{max-width:20px;max-height:20px}
+.dlc-vault .pmb-logo{max-width:28px}
 .dlc-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .dlc-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .dlc-amt{font-size:15px;line-height:1.3;white-space:nowrap}
@@ -41,3 +42,8 @@ body.dark-mode .dlc.is-pending::before{background:#fbbf24}
 .dep-log-group-title th{padding:12px;background:var(--bg-alt,var(--surface2));color:var(--text);font-size:13px;text-align:start;border-top:1px solid var(--border)}
 .dep-log-group-title span,.dlc-group-title span{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;margin-inline-start:8px;padding:0 6px;border-radius:999px;background:var(--surface);color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
 .dlc-group{display:flex;flex-direction:column;gap:6px}.dlc-group-title{display:flex;align-items:center;margin:8px 2px 0;font-size:13px;color:var(--text)}
+
+.dep-log-group.is-unapproved .dep-log-group-title th,.dlc-group.is-unapproved .dlc-group-title{background:color-mix(in srgb,#b42332 6%,var(--surface));color:#a64b55}
+.dep-log-group.is-unapproved .dep-log-group-title span,.dlc-group.is-unapproved .dlc-group-title span{background:color-mix(in srgb,#b42332 9%,var(--surface));color:inherit}
+.dlc-group.is-unapproved .dlc-group-title{padding:8px 10px;border-radius:7px}
+body.dark-mode .dep-log-group.is-unapproved .dep-log-group-title th,body.dark-mode .dlc-group.is-unapproved .dlc-group-title{color:#e5a0a7}

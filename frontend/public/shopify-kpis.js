@@ -40,8 +40,31 @@ function _spkClampPeriod() {
 function _spkSyncAccess(days) {
   const toggle = document.getElementById('sp-kpi-toggle');
   if (toggle) toggle.hidden = !days;
+  _spSyncTabReport(days);
+}
+/* ── One «تقرير» in the page header, one report per tab (owner, Dec 4, 2026) ──
+   «السلات المتروكة» has its own report (SouliaAbandoned.openReport — pink, same view / download /
+   share / copy); every other tab keeps the orders report unchanged. */
+function _spReportTab() {
+  return typeof _spSubnavTab !== 'undefined' && _spSubnavTab === 'abandoned'
+    && window.SouliaAbandoned?.openReport ? 'abandoned' : 'orders';
+}
+function _spSyncTabReport(days) {
   const report = document.getElementById('sp-tools-report');
-  if (report) report.hidden = !days || !_spkCanShare();
+  if (!report) return;
+  const abn = _spReportTab() === 'abandoned';
+  if (days === undefined) days = _spkDays();
+  report.hidden = !_spkCanShare() || (abn ? !window.SouliaAbandoned.can() : !days);
+  const label = report.querySelector('span');
+  if (label) {
+    const key = abn ? 'spAbnReport' : 'spCompactReport';
+    label.setAttribute('data-i18n', key);
+    if (typeof t === 'function') label.textContent = t(key);
+  }
+}
+function _spOpenTabReport() {
+  if (_spReportTab() === 'abandoned') return window.SouliaAbandoned.openReport();
+  return _spkOpenReport();
 }
 function _spkLimitText() {
   const days = _spkDays();

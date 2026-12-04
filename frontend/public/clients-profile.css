@@ -47,3 +47,113 @@ body.dark-mode .cp-good{background:#193c2c;color:#9ad5b6}body.dark-mode .cp-warn
 .cp-private-hint svg{flex-shrink:0;opacity:.8}
 .cp-private-lock{display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
 .cp-private-lock:hover{color:var(--text)}
+/* Abandoned carts on the profile (owner, Dec 4, 2026) — the carts page's pink for carts still waiting, grey once decided. */
+/* «الفواتير والطلبات» | «السلات المتروكة» — two tabs of one card (owner, Dec 4, 2026); underline = the chosen tab. */
+.cp-tabs{display:flex;align-items:stretch;gap:4px;min-width:0;overflow-x:auto}
+.cp-tab{display:inline-flex;align-items:center;gap:7px;padding:6px 4px 9px;margin-inline-end:14px;border:0;border-bottom:2px solid transparent;background:none;color:var(--muted);font:inherit;font-size:1rem;font-weight:600;white-space:nowrap;cursor:pointer;transition:color .15s,border-color .15s}
+.cp-tab:hover{color:var(--text)}
+.cp-tab[aria-selected=true]{color:var(--text);border-bottom-color:var(--primary)}
+.cp-tab:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:4px}
+.cp-tab .cp-count{font-weight:600}
+.cp-orders .cp-filters[hidden],#cp-order-search[hidden]{display:none}
+.cp-orders #cp-order-results .cp-table-scroll{margin-top:4px}
+.cp-name-carts{color:#BE185D}body.dark-mode .cp-name-carts{color:#F9A8D4}
+.cp-cart-st{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:6px;font-size:11px;font-weight:600;border:1px solid var(--border);color:var(--muted)}
+.cp-cart-new{border-color:rgba(236,72,153,.4);background:#FCE7F3;color:#BE185D}
+.cp-cart-done{border-color:rgba(22,163,74,.35);color:#15803d}
+body.dark-mode .cp-cart-new{background:rgba(236,72,153,.2);color:#FBCFE8}
+body.dark-mode .cp-cart-done{color:#86efac}
+/* ── Customers toolbar (owner, Dec 4, 2026): ONE field like the Shopify orders / carts tabs —
+   [segment ▾ | governorate ▾ | 🔍 search | sort · grid/list · ⋯]; the chosen rule on a quiet line under it.
+   Menus: one accent (primary) for what is chosen; counts/values (admins only) quiet and tabular. */
+.cs-field{position:relative;display:flex;align-items:center;gap:4px;min-height:48px;margin:0 0 10px;padding:4px 6px;border:1px solid var(--border);border-radius:12px;background:var(--surface);box-shadow:0 1px 2px rgba(15,23,42,.04);transition:border-color .15s,box-shadow .15s}
+.cs-field:focus-within{border-color:color-mix(in srgb,var(--primary) 45%,var(--border));box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 12%,transparent)}
+.cs-inline{display:flex;align-items:center;gap:2px;flex-shrink:0}
+.cs-inline:empty{display:none}.cs-field:not(.has-segs)>.cs-sep:first-of-type{display:none}
+.cs-sep{width:1px;height:22px;background:var(--border);flex-shrink:0;margin:0 4px}
+.cs-search-ic{display:inline-flex;flex-shrink:0;color:var(--muted);padding-inline-start:4px}
+#page-clients .cs-field #clients-search{flex:1;min-width:120px;width:auto;height:38px;min-height:0;border:0!important;background:transparent;padding:0 6px;color:var(--text);font:inherit;outline:none;box-shadow:none!important}
+#page-clients .cs-field #clients-search::-webkit-search-cancel-button{cursor:pointer}
+.cs-dd{position:relative}
+.cs-trigger{display:inline-flex;align-items:center;gap:8px;height:38px;max-width:260px;padding:0 8px;border:0;border-radius:9px;background:transparent;color:var(--text);font:inherit;text-align:start;cursor:pointer;transition:background-color .15s}
+.cs-trigger:hover,.cs-dd.is-open .cs-trigger{background:var(--bg-alt)}
+.cs-trigger:focus-visible,.cs-icon-btn:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
+.cs-trigger-ico{display:inline-flex;flex-shrink:0;color:var(--muted)}
+.cs-dd.is-set .cs-trigger-ico{color:var(--primary)}
+.cs-trigger-val{font-size:.85rem;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cs-dd.is-set .cs-trigger-val{color:var(--primary)}
+.cs-trigger-n{flex-shrink:0;min-width:26px;height:20px;padding:0 7px;border-radius:999px;background:var(--bg-alt);color:var(--text);font-size:.7rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.cs-dd.is-set .cs-trigger-n{background:var(--primary);color:#fff}
+.cs-chev{flex-shrink:0;color:var(--muted);transition:transform .2s ease}
+.cs-dd.is-open .cs-chev{transform:rotate(180deg)}
+.cs-tools{display:flex;align-items:center;gap:2px;flex-shrink:0}
+.cs-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;min-height:0;padding:0;border:0;border-radius:9px;background:transparent;color:var(--muted);cursor:pointer;transition:background-color .15s,color .15s}
+.cs-icon-btn:hover,.cs-tool-dd.is-open .cs-icon-btn{background:var(--bg-alt);color:var(--text)}
+.cs-view{display:inline-flex;align-items:center;gap:2px;padding:2px;margin:0 2px;border-radius:10px;background:var(--bg-alt)}
+.cs-view .cs-icon-btn{width:32px;height:32px}
+.cs-view .cs-icon-btn[aria-pressed=true]{background:var(--surface);color:var(--primary);box-shadow:0 1px 2px rgba(15,23,42,.1)}
+@keyframes csPopIn{from{opacity:0;transform:translateY(-6px) scale(.985)}to{opacity:1;transform:none}}
+.cs-pop{position:absolute;top:calc(100% + 8px);inset-inline-start:0;z-index:60;width:340px;max-width:calc(100vw - 24px);padding:6px;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:0 18px 44px rgba(15,23,42,.16),0 2px 6px rgba(15,23,42,.06);transform-origin:top center;animation:csPopIn .16s cubic-bezier(.2,.8,.2,1)}
+.cs-pop-tool{inset-inline-start:auto;inset-inline-end:0;width:260px}
+.cs-pop-seg{max-height:min(70vh,520px);overflow-y:auto;overscroll-behavior:contain}
+.cs-pop-g{display:flex;align-items:center;gap:6px;margin-top:6px;padding:8px 10px 4px;border-top:1px solid var(--border);font-size:.68rem;font-weight:700;color:var(--muted)}
+.cs-pop-g svg{flex-shrink:0}
+.cs-opt{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:7px 10px;border:0;border-radius:9px;background:none;color:var(--text);font:inherit;font-size:.84rem;text-align:start;cursor:pointer;transition:background-color .12s}
+.cs-opt[hidden]{display:none}
+.cs-opt:hover,.cs-opt:focus-visible{background:var(--bg-alt);outline:none}
+.cs-opt.is-on{background:var(--primary-pale,#edf5f0);color:var(--primary);font-weight:650}
+.cs-opt-ico{display:inline-flex;width:15px;flex-shrink:0;color:var(--muted)}
+.cs-opt-ico:empty{display:none}
+.cs-opt-name{flex:1;min-width:0}
+.cs-opt-kpi{display:flex;flex-direction:column;align-items:flex-end;flex-shrink:0;line-height:1.2;font-variant-numeric:tabular-nums}
+.cs-opt-kpi b{font-size:.82rem;font-weight:700}
+.cs-opt-kpi small{font-size:.66rem;color:var(--muted);font-weight:500}
+.cs-check{flex-shrink:0;color:var(--primary)}
+.cs-find{display:flex;align-items:center;gap:8px;margin:2px 2px 6px;padding:0 10px;height:38px;border:1px solid var(--border);border-radius:10px;background:var(--bg-alt);color:var(--muted)}
+.cs-find:focus-within{border-color:var(--primary);background:var(--surface)}
+.cs-find input{flex:1;min-width:0;width:auto;height:36px;min-height:0;border:0!important;background:transparent;padding:0;color:var(--text);font:inherit;font-size:.82rem!important;outline:none;box-shadow:none!important}
+/* ⚠ The app's global field rules (width:100%, padding, border, a green focus ring) reached this box and drew a second
+   bordered field inside it, with the placeholder under the icon (owner: «fix»). One field only — the label is the frame. */
+#page-clients .cs-find input,#page-clients .cs-find input:focus,#page-clients .cs-find input:focus-visible,#page-clients .cs-find input:hover{
+  flex:1 1 auto!important;width:auto!important;min-width:0!important;height:34px!important;min-height:0!important;margin:0!important;
+  padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;outline:0!important;box-shadow:none!important;text-indent:0!important}
+#page-clients .cs-find input::-webkit-search-cancel-button{cursor:pointer}
+#page-clients .cs-find svg{flex-shrink:0}
+.cs-pop-list{max-height:min(56vh,380px);overflow-y:auto;overscroll-behavior:contain}
+.cs-none{padding:16px 10px;text-align:center;font-size:.8rem;color:var(--muted)}
+.cs-rule-line:empty{display:none}
+.cs-rule-line{display:flex;align-items:center;gap:10px;margin:-2px 0 12px;padding:0 4px;font-size:.8rem;color:var(--muted);line-height:1.5}
+.cs-rule-txt{flex:1;min-width:0}
+.cs-rule-txt b{color:var(--text);font-weight:650}
+.cs-clear{flex-shrink:0;border:0;background:none;padding:0;color:var(--primary);font:inherit;font-size:.78rem;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:760px){
+  .cs-field{flex-wrap:wrap;padding:6px}
+  .cs-inline{width:100%;justify-content:space-between}
+  .cs-inline .cs-dd{flex:1;min-width:0}.cs-inline .cs-dd:first-child{flex:1.5}.cs-trigger{width:100%;max-width:none}
+  .cs-field>.cs-sep:first-of-type{display:none}
+  .cs-search-ic{border-top:1px solid var(--border)}
+  #page-clients .cs-field #clients-search{flex-basis:0}
+  .cs-pop{width:min(340px,calc(100vw - 32px))}
+}
+@media(prefers-reduced-motion:reduce){.cs-pop{animation:none}.cs-chev{transition:none}}
+.cs-badge{display:inline-flex;align-items:center;margin-inline-start:6px;padding:0 7px;border-radius:5px;background:var(--bg-alt);color:var(--muted);font-size:10px;font-weight:600;line-height:18px;white-space:nowrap;vertical-align:middle}
+.cs-badge-caution{background:#FEF3C7;color:#92400E}
+.cs-badge-cart-open,.cs-badge-cart-only{background:#FCE7F3;color:#BE185D}
+.cs-badge-top-value,.cs-badge-high-aov,.cs-badge-frequent{background:var(--primary-pale,#edf5f0);color:var(--primary)}
+body.dark-mode .cs-badge-caution{background:rgba(217,119,6,.18);color:#FCD34D}
+body.dark-mode .cs-badge-cart-open,body.dark-mode .cs-badge-cart-only{background:rgba(236,72,153,.2);color:#FBCFE8}
+/* Customers list = one line per customer (owner, Dec 4, 2026): no stacked sub-lines, ~44px rows. */
+.cp-table-rows th,.cp-table-rows td{padding:9px 14px;vertical-align:middle;white-space:nowrap}
+.cp-table-rows .cp-c-sel{width:1%;padding-inline-end:4px}
+.cp-table-rows .cp-c-name{max-width:320px}
+.cp-row-name{display:flex;align-items:center;gap:8px;min-width:0}
+.cp-row-name .cp-client-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-row-name .cs-badge{margin:0;flex-shrink:0}
+.cp-table-rows .cp-c-phone{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px}
+.cp-table-rows .cp-c-orders{font-variant-numeric:tabular-nums}
+.cp-row-note{margin-inline-start:6px;padding:0 6px;border-radius:4px;background:var(--bg-alt);color:var(--muted);font-size:10px;font-weight:600;line-height:17px}
+.cp-table-rows .cp-c-num{text-align:end;font-variant-numeric:tabular-nums}
+.cp-table-rows .cp-c-spent{font-weight:650}
+.cp-table-rows tbody tr:hover td{background:var(--bg-alt)}
+@media(max-width:760px){.cp-table-rows .cp-c-phone{display:none}}
+

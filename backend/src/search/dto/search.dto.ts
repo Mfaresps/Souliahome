@@ -15,7 +15,8 @@ export interface SearchResultItem {
     | 'supplier'
     | 'complaint'
     | 'after_sales'
-    | 'shopify_order';
+    | 'shopify_order'
+    | 'abandoned_cart';
   readonly title: string;
   readonly subtitle: string;
   readonly icon: string;

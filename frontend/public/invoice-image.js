@@ -173,10 +173,16 @@ async function buildCompactInvoiceCanvas(tx, preview = false) {
   } else {
     const paid = purchase ? Math.max(0, (Number(tx.total) || 0) - remaining)
       : (exchange && remaining > 0 ? remaining : Math.max(0, Number(tx.deposit) || 0) + pendingDeposit);
-    pair(purchase || exchange ? label('المدفوع', 'Paid') : label('العربون', 'Deposit'), money(paid));
+    // A Paymob payment is a payment, never a «deposit». The customer reads «أونلاين / Online» and, small, the way
+    // they paid (wallet, Visa card …) — never the gateway's name (owner, Dec 3, 2026).
+    const paymob = !purchase && !exchange && typeof _isPaymobPaidTx === 'function' && _isPaymobPaidTx(tx);
+    pair(purchase || exchange ? label('المدفوع', 'Paid') : paymob ? label('المدفوع · أونلاين', 'Paid · Online') : label('العربون', 'Deposit'), money(paid));
+    const way = paymob && typeof _onlinePayWayLabel === 'function' ? _onlinePayWayLabel(tx, en) : '';
+    if (way) text(way, 15, false, '#5f6f66');
     if (pendingDeposit > 0) text(pendingLabel + ' · ' + money(pendingDeposit), 14, false, '#a16207');
     if (!tx.cancelled && !(typeof isStatusCancelled === 'function' && isStatusCancelled(tx.payStatus))) {
-      pair(label('المتبقي', 'Remaining'), money(remaining), true);
+      if (!purchase && remaining <= 0.004 && paid > 0) pair(label('المتبقي', 'Remaining'), label('مدفوع بالكامل', 'Fully paid'), true);
+      else pair(label('المتبقي', 'Remaining'), money(remaining), true);
     }
   }
   const fixedHeight = rows.reduce((sum, row) => sum + row.height, margin * 2);

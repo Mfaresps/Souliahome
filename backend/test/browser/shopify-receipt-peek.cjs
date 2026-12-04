@@ -38,7 +38,7 @@ const publicDir = path.resolve(__dirname, '../../../frontend/public');
           transferDateText: '07 Nov 2026 11:07 AM', submittedBy: 'Malak Abbas',
           submittedAt: '2026-11-07T09:08:00Z', reviewedBy: 'Fares', vaultTxNo: 'SAL-1221',
         };
-        const order = { _id: 'order-1', status: 'pending', cancelled: false, depositReceipts: [receipt] };
+        const order = { _id: 'order-1', status: 'pending', cancelled: false, total: 1000, depositReceipts: [receipt] };
         const host = document.createElement('main');
         host.style.cssText = 'width:min(100%,390px);box-sizing:border-box;padding:12px;background:var(--bg);';
         host.innerHTML = _spPeekReceiptsHtml(order, false, false, false);

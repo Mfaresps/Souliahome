@@ -63,7 +63,9 @@ export function managedRoleRequiredPermissions(path: string, method: string, bod
     return ['categories-view'];
   }
   // The Shopify follow-up board reads the follow-up list; writing a follow-up still needs complaints.
-  if (starts('/followups')) return read ? ['complaints','shopify-followup-board'] : ['complaints'];
+  // «السلات المتروكة» works through the follow-up trail (notes, calls, deferral), so its holders read and
+  // write follow-ups too (Dec 4, 2026).
+  if (starts('/followups')) return read ? ['complaints','shopify-followup-board','shopify-abandoned'] : ['complaints','shopify-abandoned'];
   if (starts('/customer-service-playbook')) {
     if (route.includes('/export')) return ['csp-export'];
     if (route.includes('/import')) return ['csp-import'];

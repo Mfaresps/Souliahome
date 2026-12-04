@@ -115,6 +115,349 @@ Owner's rules: a right password on a device that is not trusted is not enough fo
   revert-checked: dropping the employee rule fails 2). Compiled API loads. **Not clicked through in a browser /
   not tried with real SMTP.**
 
+## Paymob — Online Payments Recorded as Ordinary Deposits (Dec 3, 2026)
+
+Backend `backend/src/paymob/` (rules `paymob.util.ts`, API `paymob-api.service.ts`, `paymob-payments.service.ts`,
+routes `/paymob/*`, registered inside ShopifyModule); frontend `paymob.js/.css` (`window.SouliaPaymob`, classes
+`pmb-*`, clicks `data-pmb-act`). ⚠ Never `pm-*`: that prefix belongs to the profile menu and the product modal —
+`.pm-switch` (the dark-mode toggle) squeezed the «تسجيل تلقائي» switch onto its neighbours.
+  Brand: the official wordmark `frontend/public/paymob-logo.svg` (from paymob.com, 148×32, plain paths) — ⚠ drawn in
+  WHITE, so it is always a CSS mask painted with `currentColor` (`.pmb-logo`: ink on light, light on dark; ink inside
+  the white provider brand box) — used ONCE per screen for headings (settings tab/card, vault tab, log window). Small /
+  repeated spots use the owner's square icon `frontend/public/paymob-icon.png` (96 px, `.pmb-mark`): payMethodIcon,
+  receipt tile and row, vault strip tile, deposit log. The booked banner shows a ✓ (the payment row below already
+  carries the icon) — the brand appears once in the order's payment card.
+- **Fields shown (match the Paymob dashboard one to one):** Transaction ID #…, Order ID #…, Merchant order ID, Payment
+  method (wallet + masked / card brand + last 4 + issuer bank), Other References (`other_endpoint_reference`), Full name
+  (billing), Created, Total / Total Fees / Net amount, Integration ID #…, payout date, vault entry — Arabic label + the
+  Paymob term (`paymobFactRows`). Stored on the receipt `paymob` + the payment record; a refresh fills them on payments
+  booked earlier. Shopify orders table: the Paymob amount and a blue «مدفوع إلكترونيًا» / «Paid Online» tag are ONE segmented badge (⚠ never «Pay online» — an instruction to pay; owner, Dec 3, 2026) (`.pmb-paidpill` → `.spdep-approved` + `.pmb-payonline`, follows the UI language): the pill owns the radius and clips; ⚠ the orders table paints the amount on its inner `<bdi>` (own radius/padding, shopify-workspace.css), which the pill flattens — or a rounded green box floats inside a square half.
+- **Linking (verified on live #3354 · Paymob 587541800):** the Shopify transaction (gateway «Paymob», `status:success`,
+  `test:false`) carries `receipt.payment_id`; Paymob stores the same value as its order's `merchant_order_id`.
+  Shopify never holds the Paymob transaction id. ⚠ `payment_gateway_names` lists every method TRIED (failed attempts)
+  and `financial_status:'paid'` also appears on COD orders after delivery — neither proves a payment.
+- **Booking:** a payment is booked only after Paymob's inquiry says success · live · not pending/voided · same amount ·
+  same link · this store. ⚠ «This store» = any host Shopify reports for it (`ShopifyAdminService.getShopHosts`:
+  configured handle «soulia-2», permanent «tscxpn-ze.myshopify.com» — what Paymob records — and «soulia.store»; cached
+  6 h; unknown → the store check is skipped). Comparing the handle alone put the real #3354 in review («متجر آخر»).
+  It becomes an ordinary deposit receipt (`source:'paymob'`, method `Paymob`, id
+  `dr_pm_<paymobTxId>`, no image, `needsReview:false`) pushed «معلق» and approved through the SAME `approve()` → vault
+  «ديبوزت مبيعات» into the new **Paymob segment** → remaining / COD drop. Staff cannot type, edit, withdraw or reject a
+  Paymob deposit (`validateEntry(…, allowPaymob)` only for system receipts).
+- **Words (owner, Dec 3, 2026):** stored as a deposit receipt, but SHOWN as a payment — «مدفوع إلكترونيًا», «تفاصيل
+  الدفعة», «ردّ المبلغ», summary «المدفوع» (not «العربون»), banner «مدفوع بالكامل عبر Paymob — لا تحصيل عند الاستلام» /
+  «مدفوع جزئيًا…». `_spReceiptRowHtml` hands a `source:'paymob'` receipt to `SouliaPaymob.receiptRowHtml` (no image /
+  sender / OCR; the wordmark is the method name, never repeated as text). Remaining 0 in the quick view is green (`is-zero`).
+  **The transaction number is always a link** (owner, Dec 3, 2026): `SouliaPaymob.txLinkHtml(id, paidAt)` → `dashboardUrl` =
+  `https://eg.dashboard.paymob.com/transactions/<id>?status=all&start_date=<paid day − 29>&end_date=<paid day>` (the owner's
+  format; digits only, a bad date drops the window), new tab, `noopener noreferrer`, click stops at the link. Used in the
+  payment details, the deposit-log window, the short payment line and the vault tab. «الصافي · Net amount» is the one
+  highlighted fact (`is-net`, green box, light + dark); «رسوم Paymob · Total Fees» is a red minus (`.pmb-neg`, −16.91). «تفاصيل الدفعة» opens/closes through `_spPeekDetailsClick` (eased, like the other receipts) and keeps its state across redraws (`_spPeekDetailsOpen`). **«مدفوع أونلاين» in the filters (Dec 3, 2026)**: Shopify filter list key `paid-online` (`SP_FILTERS` + `_spPaidOnline` ⚠ ≡ server `filterKeys`/`paidOnline` in `getOrdersSummaryPage`: an approved Paymob receipt; KPIs paid online · fully paid · orders); transactions-log drawer method «مدفوع أونلاين» = stored value `Paymob`; deposit history: vault list has «مدفوع أونلاين (Paymob)», both lists are the app's own (`_pmEnhanceSelects`, `data-icons="pay-method"`), and «الطلب أو العميل أو الموظف أو رقم العملية» also finds Paymob Transaction / Order / Merchant order ID, Other References and the vault entry (`depositHistory`); the sender box finds the Paymob payer name. **Order audit table + new-order notices (Dec 4, 2026)**: audit rows carry `paidOnline` (`order-audit.service.ts` `paidOnlineOf`, ⚠ ≡ `_spPaidOnline`); the payment cell shows the deposit column's segmented badge «430 | مدفوع أونلاين» (`_auditPaidOnlineHtml`), a registered row keeps its status under it, Shopify's raw financial status is translated (`_auditPayStatusLabel`: pending → «غير مدفوع» …), and «حالة الدفع» has «مدفوع أونلاين» (`paid-online`, registered or not, never cancelled). A new order paid at checkout (`orderPaidOnlineAtCheckout` in paymob.util: Shopify `paid` AND a Paymob gateway, or a booked Paymob receipt) gets the wire line «الدفع: مدفوع أونلاين» in `notifyOrderAssigned` (⚠ parsed by the toast and `_buildMentionCardHtml` → `_paidOnlineTagHtml`, `.pmb-online-tag`; English «Payment: Paid online» in `_localizeSysText`) and `paidOnline` on the push («· Paid online»). **«مسار الطلب» opens / closes softly (Dec 4, 2026)**: `.ord-timeline-body` is a one-row grid animating `minmax(0,0fr)` → `minmax(0,1fr)` (⚠ a bare `0fr` keeps the steps' padding as its minimum — 25px stayed visible), .34s ease-out, the steps fade and rise a little, the hairline fades with them; it used max-height 0 → 2600px, which closed after a long dead pause. The header is a keyboard button (`role=button`, Enter/Space, `aria-expanded` kept true by `_invLogOpenMarkup`, `_invLogExpandPane` and the quick view). Reduced motion: instant. **⚠ The served app is SPLIT — put shared helpers before the «Shopify Orders» marker (Dec 4, 2026)**: `frontend/scripts/build-runtime.cjs` moves everything after `// ===================== Shopify Orders =====================` into `shopify-orders-route.js` (lazy) and `renderInvoiceViewPage` / `showInvoiceDetail` / `buildOrderTimelineSection` into `invoice-views-route.js` (lazy). Earlier code calling a Shopify-part function gets a PROMISE stand-in (truthy, «[object Promise]» in HTML); code inside an extracted part gets NOTHING (ReferenceError). The paid-online helpers (`_isPaymobPaidTx`, `_txHasPaymob`, `_salePaidHeadKey`, `_onlinePayWayLabel`, `_paidOnlineTagHtml`, `_spPaidOnline`) sat in the Shopify part → the invoice page threw «_txHasPaymob is not defined» and «مسار الطلب» vanished — only in the served build; tests on `public/index.html` passed. They now live in one block before the marker; the quick view loads `invoiceViews` itself when `buildOrderTimelineSection` is missing (`_spPeekTimelineHtml`, placeholder meanwhile). Test the served build: `test/browser/runtime-split.cjs` (after `node frontend/scripts/build-runtime.cjs`; revert-checked: the pre-fix build fails with that error). **Under the order number: Shopify's wording (Dec 4, 2026)**: `_spPlacedText(o, iso)` → «December 2, 2026 at 11:43 pm from Online Store» / «2 ديسمبر 2026 الساعة 11:43 م من المتجر الإلكتروني» (Cairo, Latin digits, built from parts). Source = `ShopifyOrder.sourceName` (new field, Shopify `source_name`, written at creation; old orders filled once at start-up from `rawData.source_name`): web → Online Store, pos → Point of Sale, shopify_draft_order → Draft Orders, iphone/android → Shopify app, an app id → «an app»; unknown → left out. **Quick view header = «العميل» | «عنوان الشحن» (Dec 4, 2026)**: two labelled blocks (`.sp-pk-blk-cust` / `.sp-pk-blk-ship`, `.sp-pk-blk-lbl`), side by side from 900px (a hairline between), stacked below; the customer block = name (profile link, brand colour, underlined on hover only — owner), phone + copy, email (`customerEmail`, mailto), order history; the address block shows «—» when there is none. The initials circle was removed (owner: it said nothing) with `_spPeekInitials` and all its rules; the old layered header rules (avatar column, `:has()` three-column grid, phone overrides) were replaced by ONE block at the end of shopify-order-peek.css. The timeline section is wrapped so a drawing error never stops the quick view. **«مسار الطلب» shared by the invoice and the Shopify quick view (Dec 4, 2026)**: ONE builder, `buildOrderTimelineSection(tx, { order, pending })`. `_tlOrderHistorySpecs` adds the order's own history: one step per receipt (order + sale copies merged BY ID — approved, awaiting review, rejected, withdrawn, Paymob «paid online», refunded with reason/by/vault entry), deposit lines without a receipt once each, edits (order + sale `editHistory` merged by time ±5 s + author — one approved edit is written on both), a pending / rejected edit request, the active contact and shipping postponement, the assignment. It replaced the single «deposit» step when it draws payments (`ownsPayments`). Quick view: `_spPeekTimelineHtml` under the payment card (pending order via `_spTimelineTxOf` with «تأكيد وتسجيل الطلب» pending; confirmed via its sale), closed by default (`_spPeekTlOpen`). Invoice: `_tlOrderFor(tx)` reads the order once by Shopify id (`GET /shopify/orders/detail/shopify:<id>`, no rawData, cached 60 s, redraws the open invoice once). The Edits / Payments tabs keep the details; the timeline is the chronological overview. **«سجل الدفعة» — the Paymob payment log (Dec 4, 2026)**: `GET /paymob/log?orderId=|txId=` (`paymentLog`, perm `shopify-orders`) merges, oldest first: Paymob's side (record history: verified, booked, review, refund due, `paymob-refunded` — now written when a Paymob refund is first seen — receipt-missing …), our books (receipt `refundedAt/By/Reason/refundVaultTxNo`, `paymobReductions`, the sale's cancellation, after-sales refunds booked «Paymob»), the fee expense and the payout; Paymob's local `paidAt` → ISO by `cairoLocalIso`. A state that did not change is no longer re-written to the history on every check (`repeat`). Shown by `SouliaPaymob.payLogHtml`/`mountLogs` (lazy, once): inside «تفاصيل الدفعة» (loads when opened — document-level `toggle` capture) and as the invoice-page tab «سجل Paymob» (`_txHasPaymob`). Rows: Cairo time «03/12 · 20:28» (⚠ built from parts — the Arabic formatter slips a direction mark in), a dot by tone, one sentence, then reason · by · vault entry small (⚠ numbers/ids/masked numbers in `<bdi dir="ltr">`). **Transactions log shipping cell = Shopify's (Dec 4, 2026)**: the list projection (`SUMMARY_FIELDS`) lacked `freeShipping` / `shippingDiscount*`, so a free-shipping sale showed «EGP 120» in Movements while Shopify showed «Free» — added; the column header lost its truck icon and both header and cells align end, like Shopify. **A booked payment missing from its order (Dec 4, 2026 — #3354 after a live sync)**: a backup restore / «مزامنة من النسخة الحية» replaces orders and vault entries but not `paymobpayments` (live has none), so the record said «booked» while the order had no payment — the order looked paid to the guard yet showed the full amount to collect (Bosta would charge a customer who paid). `receiptMissing` (pending: no receipt with the id; confirmed: no deposit line) is checked in `processPayment` (→ book again / review) and in `reconcilePayment` (→ record `booking`, order `paymob.status: 'pending'` so the confirm guard holds it and the next sweep re-books). The order banner no longer says «refunded» for every booked-without-payment case: missing (amber) · refunded in our books only, `paymob.refundState` due-at-paymob (amber, «نفّذ الرد من لوحة Paymob») · refunded at Paymob (neutral); the tick only when paid. **«العرابين» tab badge + pending colour (Dec 4, 2026)**: the badge counted receipts awaiting review only in `_shopifyOrders` — in the paged list that is ONE page, so pending receipts elsewhere showed no number. `getOrdersSummaryPage` now returns `depositReviewCount` (admins; ⚠ same rule as `getDepositReviewOrders`) and `_spSetDepositTabCount` uses it on every page load; the full review queue wins once loaded. A deposit awaiting review is amber with a clock in the deposit column (`.spdep-pend-amt`, shopify-workspace.css), never plain text beside the green approved money. **System-wide check before deploy (Dec 4, 2026)**: ⚠ the edit window's «تصحيح خزنة العربون» had no «Paymob» option, so a Paymob receipt's select fell to «كاش» and ANY save of a Paymob-paid sale moved the money into the cash vault — now the row is locked (`_spReceiptVaultFieldsHtml`, `.is-paymob`) and `planDepositVaultCorrections` refuses a move from/to Paymob. After-sales refund can be «Paymob — الرد من لوحة Paymob» (only when the original sale was paid via Paymob; refunds only) and `bookSide` counts those case refunds, so a return refunded in the Paymob dashboard matches instead of becoming a review. «مدفوع أونلاين» tag: transactions log paid cell (`_movPaidOnlineHtml`, list rows carry only `depMethod`), prep workspace header. Dashboard vault card has a Paymob row (grid auto-fit). Lists where staff PICK a vault to pay from (expenses, supplier, returns, carrier settlement, new deposits) deliberately keep Paymob out — it only receives. `vault-balance.service.ts` (`vaultbalances`) is a parallel module no screen calls; not updated. **No second deposit on a fully paid order**: `_spCanAddDeposit` also needs room (`_spReceiptAmountCap` ≡ server `depositCapFor` = total − approved − waiting) — no «+», and `openSpReceiptForm` / `openSpNoImageDeposit` refuse with `spDepNoRoom` before any upload (the server already refused at submit, after the photo).
+  **Every place the money is shown (owner, Dec 3, 2026)**: `_isPaymobPaidTx(tx)` (index.html, beside `_spInvoiceVaultLabel`)
+  = every paid line came through Paymob. Invoice page: «المدفوع · Paymob», payment card «مدفوع إلكترونيًا», timeline
+  step «الدفع الإلكتروني عبر Paymob» (`tlPaymobPaid`), status «مدفوع بالكامل» (`_salePaidHeadKey` — only when the
+  prepayments themselves cover the total, never because COD was collected). Invoice window «مدفوع إلكترونيًا · Paymob».
+  ⚠ **Customer copies never name the gateway** (owner, Dec 3, 2026): invoice image (`invoice-image.js`) «المدفوع · أونلاين» /
+  «Paid · Online» + a small grey line with the way paid, «المتبقي: مدفوع بالكامل»; printed invoice «أونلاين · محفظة إلكترونية».
+  The way = `_onlinePayWayLabel(tx, en)` from the receipt's `paymob.sourceType`/`cardBrand`: محفظة إلكترونية · بطاقة Visa /
+  Mastercard · بطاقة بنكية · valU · منفذ دفع نقدي · تقسيط, '' when unknown. Staff screens keep «Paymob». Edit window: «المدفوع · Paymob» +
+  «مدفوع بالكامل» (`_spPaidMethodsText`). Shopify status column «مدفوع بالكامل / Fully Paid» (`fully-paid`, server
+  `confirmation()` + `_spConfirmationStatus`) when the deposit covers the total, else «عربون مدفوع». Customer profile
+  rows carry `paidVia` (`client-profile.util.ts`) → «مدفوع بالكامل · Paymob» / «مدفوع إلكترونيًا · Paymob».
+  Test: `test/browser/paymob-paid-surfaces.cjs` (12 × ar/en), 1 case in
+  `client-profile.spec.ts`.
+  «سجل العربون»: a Paymob row carries `paymob {transactionId, sourceType, masked, paidAt, valueDate}` (deposit-receipt-
+  history.util) and opens `SouliaPaymob.logDetailsHtml` — no image request, no sender/bank; `_depLogDate` now uses Latin
+  digits (`ar-EG-u-nu-latn`, it printed ٠٣ ديسمبر for every row).
+- **Paymob vault segment** (`vaultPaymob`, `balPaymob`, `VAULT_SEGMENT_FIELD/LABEL`, `vaultSegmentsTotal` in
+  `vault/vault-segment.util.ts`): money paid online, not yet paid out. ⚠ The only segment allowed below zero
+  (`segmentAllowsNegative`) — Paymob nets later refunds/fees from the next payout. Included in `vaultBalance`, backup,
+  restore and reset. Receive-only: not offered as «pay from» anywhere.
+- **Record:** collection `paymobpayments` (`_id` = Paymob transaction id, unique `paymentId`), plus `paymobpayouts`
+  (PMO-0001) and `paymobfeedays` (claim per day). `order.paymob` = the order state (none · test · pending · review ·
+  booked · dismissed) — written only by the service.
+- **Confirm guard** `paymobConfirmBlock` (approveOrder + demand-planning `confirmBlocks` reason `paymob`): refuses a
+  pending order whose Paymob payment is not booked (or never checked while Shopify says paid via Paymob), under review,
+  or while a partial refund is being written. Otherwise Bosta would collect the full amount from a customer who paid.
+- **Triggers:** orders/create + orders/updated webhooks (background, 3 s), cron every 10 min (unchecked/pending/review
+  pending orders of the last 10 days + booked payments due for a refresh: hourly for 7 days, 3-hourly to 60 days, daily to
+  180 — settled payments too, refunds come after settlement), «مزامنة Paymob» on the order (any `shopify-orders` holder; works even when auto-booking is off). Off by default
+  (`settings.paymobEnabled`, switch in Vault ← Paymob, needs `PAYMOB_API_KEY`).
+- **Refunds:** Paymob's cumulative refunded amount vs what our books show (receipt refunded/reduced on a pending order;
+  on a confirmed sale the cancelled deposit line − shipping kept in Paymob after a failed delivery + overpayment refunds
+  completed with method «Paymob»). Paymob more → booked automatically where unambiguous: pending order = full refund
+  (`refundApproved`) or partial (`reducePaymobReceipt`: intent → keyed vault entry → amount, crash-safe); confirmed
+  active sale with an overpayment that covers it = `OrderCreditService` refund via Paymob (`completeRefund` now accepts
+  `Paymob`). Anything else → review «refund-unbooked». **Every refund Paymob reports is announced once** to every active admin (mention «نظام Paymob», `txId: 'paymob:<transaction id>'` → `openPaymobVault()`; claim on `refundNoticed`): «استرداد من Paymob» (booked automatically) · «تم الاسترداد في Paymob» (matches what we booked first) · «… يحتاج مراجعة» (red, with the reason) — text from `refundNoticeText` (⚠ wire format, parsed by `_paymobSysNotice` in the card and the notification centre). The system never sends a refund to Paymob (owner, Dec 3, 2026: no control from the system for now). Books more → «due-at-paymob» (refund the customer in the
+  Paymob dashboard). Cancelling here keeps the existing behaviour (vault refunded at once).
+- **Fees:** one approved expense per finished Cairo day (cron 01:15, or «ترحيل الرسوم»), category
+  «رسوم الدفع الإلكتروني» (⚠ stored value), account Paymob, `descItems` = one line per order
+  («#3354 — 430.00 ج — رسوم 14.83 + ضريبة 2.08 = 16.91 — عملية …»), `expenseNo` PMF-<day>-<hash>; a late payment gets
+  its own row for that day. Fee = Paymob `accept_fees_cents_int + vat_cents_int` (2.75% + 3 EGP + 14% VAT on #3354).
+- **Payouts:** «تسجيل تحويل Paymob» — payments whose `value_date` has come, expected = paid − refunded − fees, the
+  amount that arrived; −amount Paymob segment, +amount chosen vault (source «تحويل Paymob», not income); the
+  difference shown, booked only when ticked (fee expense, or back into Paymob). Reversible unless a difference was booked.
+- **Admin actions (Vault ← Paymob, admin only):** «استبعاد» (order holds no Paymob money, reason recorded),
+  «سجّلها على الفاتورة» (order confirmed before booking → `bookPaymobOnSale`; refused while a Bosta shipment carries the
+  COD — lower it at Bosta first), «تحديث من Paymob», payout reverse.
+- **Settings ← التكاملات ← Paymob** (5th provider tab, card `#stg-paymob-card`, `renderSettings`): the CONNECTION only —
+  status (running / paused / not connected, last check), the automatic-booking switch, the keys, «كيف يعمل الربط», a link to
+  Vault ← Paymob. ⚠ Owner's rule (Dec 3, 2026): no money in Settings — amounts, fees, payouts and «needs action» live in the
+  vault tab only (`settingsStatus` returns configured/source/hmacSet/enabled/lastCheckedAt and nothing else).
+  `GET /paymob/settings`, `POST /paymob/credentials`, `POST /paymob/test {apiKey?}` (admin).
+- **Keys:** typed in that card (`settings.paymobApiKey` / `paymobHmacSecret`), else the environment (`PAYMOB_API_KEY`,
+  Jenkins credential `soulia-paymob-api-key`, optional in both pipelines). ⚠ The API key is tested with Paymob BEFORE it
+  is saved (a refused / half-copied key is never stored); never returned (`stripSensitive` gives `paymobApiKeySet` +
+  `paymobApiKeySource`), never in a backup; the cached token is dropped on change; clearing the last key switches automatic
+  booking off. HMAC is stored for a future direct callback — unused today.
+  ⚠ Until a key exists, paid Paymob orders stay held from confirmation (sync needs the key) — admins can «استبعاد».
+- Scenarios handled (each tested): live payment · duplicates/concurrency (one receipt, one vault entry) · test mode ·
+  failed attempts then COD/Instapay · Paymob not visible yet (pending, then review after 6 h) · amount / link / store /
+  currency mismatch · paid more than the order (edited down before booking) · same payment on two orders · partial and
+  full refund before confirming · cancel here then refund at Paymob · edited down after confirming · refund larger than
+  the overpayment · cancelled sale incl. failed delivery with shipping kept · confirmed before booking · live Bosta COD ·
+  order cancelled before booking · fees per day · payouts with a difference · staff edits refused.
+- Not done: Paymob's own callback endpoint (the Shopify app relies on the integration's callback URL — do not change it
+  without testing), refunds initiated from the system (done in the Paymob dashboard), refund fees appear only as a payout
+  difference. Tests: `test/unit/paymob-util.spec.ts` (31), `test/integration/paymob-payments.service.spec.ts` (28, scratch
+  Mongo; revert-checked: dropping the receipt-id guard, the shipping-kept rule or the overpayment limit each fails),
+  `test/browser/paymob.cjs` (80, ar/en, dark, 390; #3354 quick view + deposit-log window; header controls neither overlap nor spill; settings card, key save/refuse; wordmark never white-on-white). **Not deployed; not run against a live order end to end.**
+
+## «السلات المتروكة» — Shopify Abandoned Checkouts in the Order Flow (Dec 4, 2026)
+
+A customer who typed their details at Shopify checkout and did not pay. Backend `backend/src/shopify/abandoned/`
+(rules `abandoned-checkout.util.ts`, `abandoned-checkouts.service.ts`, routes `/shopify/abandoned-checkouts/*`, raw
+collections `shopifyabandonedcheckouts` + `shopifyabandonedconfig`, in the backup lists); frontend
+`shopify-abandoned.js/.css` (`window.SouliaAbandoned`, classes `abn-*`), tab `#shopify-orders/abandoned`.
+- **Arrival**: a read of Shopify `GET /checkouts.json?updated_at_min=` every 30 s (cursor with 2-min overlap; works
+  with no Shopify setup) + webhooks `checkouts/create|update` when registered (faster). Both → `ingest`. Listed only
+  once the customer typed a phone or email (`isFollowable`); a paid one (`completed_at`) is never listed. ⚠ The first
+  writer to set `listedAt` assigns (`EmployeeShiftService.resolveAssignee`, same as orders) and notifies — webhook and
+  read never notify twice. ⚠ The FIRST read imports the last 48 h quietly (no notices). **One full read** (config
+  `backfilledAt`, `backfill()`) then imports every checkout Shopify still lists, page by page (`since_id`, 250 each), so
+  the page shows Shopify's whole count (local: 169 read → 163 open). A checkout untouched > 48 h comes in
+  `backfilled:true`, listedAt = its Shopify date (keeps the 7-day rate true), with NO assignee and NO follow-up
+  (`ensureFollowUps` skips it) — weeks of carts must not land on one employee as follow-ups with reminders. The first
+  person to set a status takes it (`setStatus`, atomic on an empty `assignedTo`); an admin assignment opens its follow-up.
+  Then `reconcileRecovered(0)` links any of them already ordered through the same checkout.
+  **The system is the reference (owner, Dec 4, 2026)**: EVERY checkout Shopify sends is stored with its whole payload
+  (`raw`, + `lastSeenAt`) — also one with no phone/email yet and one paid before we saw it (`recovered`) — and nothing
+  in the module ever deletes one, so carts Shopify purges stay here. Only `listedAt` ones are shown or counted (`LISTED`
+  in counts / list / summary); a closed one keeps its display fields, Shopify's later payload goes to `raw`. The full read
+  is versioned (`BACKFILL_VERSION` 2 — raise it to re-read). Local: 171 stored = 165 listed + 6 paid. A refused read (401/403) is
+  stored as `lastError:'permission'` and retried every 10 min; the tab says to add `read_orders`.
+- **Short number (owner, Dec 4, 2026)**: every stored checkout gets `cartNo` from an atomic counter
+  (`shopifyabandonedconfig` `_id:'cart-seq'`), shown as **C153** (`cartRef` in the util ⇄ `refOf` in the page; Shopify's
+  14-digit number in the tooltip, still searchable; «C153» / «153» finds it). The follow-up's `orderRef` = C153, ticket
+  `FU-<day>-C153`, mention `txRef` too. Phones are stored as 01XXXXXXXXX (`localPhone`; a foreign number is kept as
+  typed). `numberCarts()` (start-up, background, idempotent) numbers old checkouts oldest first and rewrites their
+  follow-ups' ref / ticket (day kept) / phone. A gap in the numbers is possible (two simultaneous first writes).
+  **Global search** (Dec 4, 2026): «C174» / «#C174» / «C#174» (`cartNumberOf`, the C is required) → that listed cart
+  ALONE (type `abandoned_cart`, `searchAbandonedCartByNo`; orders whose ref merely contains 174 are left out); not found →
+  the normal search. Needs `shopify-abandoned` (or -convert / admin). Click → `SouliaAbandoned.open(id)` (goes to the tab,
+  opens the cart window). Tests: 3 cases in `search-relevance.spec.ts`.
+  Follow-ups table «الطلب / العميل» (all follow-ups): «#C172» on top (`<bdi dir="ltr">`, so «#» stays before the number in
+  ar and en), the customer's name under it on one line, no phone (WhatsApp has its own column); ticket column 150px,
+  order column 170px (`.fu-oc*` beside the `#fu-table` widths).
+- **Notice text (owner, Dec 4, 2026)**: wire = «سلة متروكة جديدة: <customer>» + «الإجمالي: N EGP» (no phone, no
+  employee). Shown through `_abnSysNotice(m)` (index.html, beside `_secSysNotice`; parses older rows with «لك / لدى X» and
+  «الهاتف» too) as «سلة متروكة جديدة» / «New abandoned cart» + «العميل: X · القيمة: N EGP» with a cart icon
+  (`_STZ_ICONS.cart`) — never «نظام السلات المتروكة»: the mention card, the notification list (`eventType:'abandoned'`
+  in notification-feed.js) and the toast.
+- **Notice**: mention «نظام السلات المتروكة», `txId: 'abandoned:<id>'` → `SouliaAbandoned.open(id)`, to the assignee +
+  admins. ⚠ First line never contains «مُسند» (would fire the new-order cha-ching). Badge on the tab: open count
+  (admin) / assigned to me (staff), live via socket `shopify:abandoned-changed`.
+- **Follow-up = the follow-ups module, reason «متابعة سلة متروكة»** (owner, Dec 4, 2026 — replaced the first
+  version's own outcome list): every listed checkout gets ONE follow-up (`FollowUpsService.openForAbandonedCheckout`,
+  unique `abandonedCheckoutId`, `orderRef` `C<name>`, ticket FU-…, assigned like the checkout, opening line + any older
+  outcomes as trail). Same trail, call attempts n/3, deferral, 12h/24h reminders and follow-ups page. Its OWN statuses,
+  worded for an abandoned cart: `shared/abandoned-followup.constants.ts` `ABANDONED_FU_STATUSES` (⚠ `ar` is stored;
+  mirrored in index.html `ABANDONED_FU_STATUSES` → FU_STATUS_STYLES / _FU_STATUS_EN / FU_SETTLED_STATUSES /
+  _FU_DONE_STATUSES / `fuStatusOptionsFor`): new · no-answer · call-later · link-sent · hesitant · will-complete ·
+  settled not-interested / wrong-number / duplicate · system converted / recovered. Settled ones are in `DONE_STATUSES`.
+  **One endpoint for every status**: `POST /shopify/abandoned-checkouts/:id/status {status: code | Arabic, note?}`
+  (writes the trail line; a settled status closes the checkout, an open one reopens it; system statuses → 400; a
+  checkout that became an order → 409). `GET …/statuses` lists all 11. ⚠ The follow-up schema hooks
+  (`post findOneAndUpdate/save` → `mirrorAbandonedFollowUp`) copy EVERY follow-up change onto the checkout
+  (`followUp` summary, owner, open ↔ closed) — the trail window and the follow-ups page need no extra code. The cron
+  opens missing follow-ups every 30 s even when the Shopify read is skipped. Managed roles: `shopify-abandoned` now
+  reads/writes `/followups` (`managed-role-access.ts`). When it becomes an order → `closeAbandoned` (converted /
+  recovered + the order ref in the trail).
+- **Orders-tab concept (owner, Dec 4, 2026, round 3)**: the search is the orders tab's combined field
+  (`.abn-field`: views as a «All ▾» dropdown `#abn-vsel`/`#abn-vpop` — the underline tabs are gone — | search | export
+  icon); day separator rows `tr.abn-day` (the orders tab's `_spDayLabel` + full date, colspan 9); a checkbox per row +
+  select-all (this page, indeterminate) → selection bar `#abn-bulk` (count, total, «إسناد», «تصدير», ✕); the owner photo
+  is a button → the assign window (the orders tab's `sp-asg-*` markup, open-cart count per employee =
+  `assignmentCounts` from the list; bulk = one `POST …/:id/reassign` each, failures stay selected); pager = the orders
+  tab's `sp-pagination` worded for checkouts (rules shared via `:is(#shopify-pagination,#abn-pager)` in
+  shopify-responsive.css; `limit` 15/30/50/100). **Excel export**: `GET …/export?ids=|view&q` (≤5000, no `raw`) →
+  `XLSX.writeFile`, which the app gates — without «data-export» a manager code first (OTP). Columns fit 1280 with no
+  sideways scroll («آخر تحديث» hides ≤1366px). Cells = the orders table's (owner, round 4): «#C172 · 1:43 م · حديث»
+  on ONE line (`.abn-refline`; time via `_spOrderTimeLabel(…, true)`; «حديث / Recent» < 24 h in BLUE `.abn-recent` —
+  the orders badge is lime), the customer name only (no phone; the same-day note stays under it when present), items =
+  the orders «N صنف ⌄» button (`mov-items-btn`) opening a `mov-items-popover` list (`#abn-ipop`: photo, name, variant,
+  SKU, qty, line total; Escape / outside click / scroll close it; a repaint keeps it). Formal wording (owner): views
+  «قيد المتابعة · المُسندة إليّ · المُستعادة · المُغلقة · جميع السلات»; KPIs «السلات قيد المتابعة», «قيمة السلات قيد
+  المتابعة» (جنيه قابلة للاستعادة), «المُستعادة خلال 7 أيام», «نسبة الاستعادة خلال 7 أيام» — never «مفتوحة».
+  **KPI strip = the orders tab's report strip** (owner, Dec 4, 2026): head «<b>اليوم</b> · date» + a calendar button
+  opening `SouliaDateRange` (اليوم · أمس · آخر 3 أيام · آخر 7 أيام · آخر 30 يومًا · custom; remembered per user,
+  `soulia_abn_period`); four flat tiles — السلات المتروكة · قيد المتابعة · المُستعادة (each «بقيمة X جنيه») · نسبة
+  الاستعادة — for the checkouts the customer LEFT in the period (`summary({from,to})` ← list `kpiFrom/kpiTo`,
+  `shopifyCreatedAt` compared with `$toDate` because it carries an offset). Looks come from metrics-strip.css, whose
+  `#sp-kpi` rules now read `:is(#sp-kpi,#abn-kpis)` (4 columns here); order-density.css sizes both (≥84px, 28/26px).
+  **Customer profile from a cart (owner, Dec 4, 2026)**: a customer who only left a cart has a profile. `ClientsService`
+  reads listed carts (`shopifyabandonedcheckouts`, optional connection) into `buildClientProfiles(…, carts)`: a cart joins
+  its customer by Shopify customer id → the phone/email's single Shopify owner → an existing p:/e: profile, else
+  starts its own. Carts are listed (`profile.abandoned`, `stats.abandoned/abandonedOpen`), NEVER counted as orders;
+  `lastOrder` stays '' without orders («لم يطلب بعد»). `GET /clients/order-profile?source=abandoned&id=<cart>`; the
+  cart window's name = `SouliaClients.customerLink({_id, client}, 'abandoned')` (key `order:abandoned:<id>`). The
+  profile's «السلات المتروكة» is a TAB beside «الفواتير والطلبات» in one card (`profileTab`; a carts-only customer opens on it);
+  a cart number opens the cart window via `SouliaAbandoned.open`.
+  Test: 1 case in `clients-profile-api.spec.ts`.
+  **Table status colours (owner, Dec 4, 2026)**: only carts still needing someone stand out — «لم يُتواصل مع
+  العميل بعد» and a callback whose time has come («حان موعد التواصل») are pink; every status where a decision was
+  taken (in progress, promised, recovered, closed) is grey; a callback still ahead («تواصل: …») is amber.
+  CSS only, table scope. View «مؤجّلة التواصل» (`later`): open carts whose follow-up status is «طلب التواصل في وقت
+  لاحق», soonest callback first (`followUp.deferredUntil`), counted in `counts().later`.
+  **Cart window status picker (owner, Dec 4, 2026)**: statuses in order of use (`STATUS_ORDER` / `byImportance`,
+  display only — also the bulk window): no answer · link sent · call later · promised · hesitant · not contacted;
+  then not interested · wrong number · duplicate · expired. The list is exactly as wide as its field and
+  `placeDd()` opens it down or up within the scrolling panel (it was clipped). Picking a NEW status shows a second
+  line: note + «تطبيق» (pink; red «تطبيق وإغلاق المتابعة» for a closing status) + «تراجع» — the word «حفظ» is gone.
+  «تحويل السلة إلى طلب» is a quiet outline button, filled pink only when the status is «وعد بإكمال الطلب», and not
+  drawn for a closed cart.
+  **Same picker on the follow-ups page (owner, Dec 4, 2026: «نفس التحكم من مكانين، ونفس النتيجة»)**: the status chip
+  of a cart follow-up (`fuOpenStatusMenu` → `SouliaAbandoned.openFollowUpStatus(btn, f, onSaved)`) opens `#abn-fu-menu`
+  — the SAME list (`statusListHtml`), note line (`applyRowHtml`) and «تأجيل التواصل» window, saved by the SAME
+  `POST …/:checkoutId/status` (never PATCH /followups); the reply's `followUpDoc` → `_fuApplyServerFollowUp`. Without
+  `shopify-abandoned` the page keeps its old list. List CSS is `:is(#sp-peek,#abn-fu-menu)`. ⚠ A resize (phone
+  keyboard) repositions it, never closes it.
+  **Smooth (owner: «بدون حدّية»)**: open / pick / «تراجع» repaint ONLY the picker (`repaintPick`, which re-syncs
+  the window's `_abnHtml` cache) — never the whole window. One-shot classes is-enter / is-leave / is-swap /
+  is-updated (removed on animationend): the list fades + slides (180 ms in, 120 ms out, up-variant when it opens
+  upward), the note line grows / folds its height, the field's label slides in, «تطبيق» becomes a spinner in place,
+  then the line folds, the window shows the saved state and the status chips glow pink once. Off under reduce-motion.
+  **Views list (owner, Dec 4, 2026)**: every view shows its real count (no «99+»; 0 quiet) and an icon
+  (`VIEW_ICON`); the chosen view is pink. `counts()` now also returns `done` / `closed` / `all` (⚠ same filters
+  as `list()`).
+  **Selection (owner, Dec 4, 2026)**: pink (checkboxes, row tint, bar — was the app green). Shift+click (or
+  Shift+Space) on a checkbox applies its new state to every row between it and the last clicked, on this page
+  (`toggleSel`, `selAnchor`; the shift key is read from mousedown/keydown — `change` carries none). Bar
+  «تغيير الحالة» → `openBulkStatus`: one status (call-later left out — it needs a time per customer) + optional
+  note, the SAME `POST …/:id/status` once per checkout; checkouts that became orders are skipped, failures stay
+  selected.
+  **Its own report (owner, Dec 4, 2026)**: the orders report rebuilt for the carts, in the page's pink —
+  `SouliaAbandoned.openReport()` (strip «تقرير» + the page header's ⋯ «تقرير السلات المتروكة»): a 1080px image
+  (carts + value, recovered + value, in follow-up + value, closed not recovered, recovery rate meter, author
+  stamp), «تحميل الصورة» / «مشاركة» / «نسخ النص». ⚠ Pink is the ONE colour (owner): top band, SOULIA, the
+  carts tile, the rate meter's fill; every other tile and text is neutral grey (no green/blue tints). Figures = `summary.period` (never recounted); closed value =
+  value − open − recovered. Share rule = the orders report's `_spRepCanShare`. The header button calls
+  `_spOpenTabReport()` (shopify-kpis.js), which picks the report by `_spSubnavTab`; `_spSyncTabReport()`
+  (called from `switchShopifySubnav`) swaps its label key (`spAbnReport` / `spCompactReport`). Other tabs keep
+  the orders report.
+  **Table look (owner, Dec 4, 2026)**: column lines = the orders table's (1px `--spw-rule` at the start of every cell
+  but the first, light #ECEFF1 / dark #383838). Status = a dot + plain text, FOUR tones only (`statusTone` →
+  `data-tone`): new = pink · in progress = amber · going well / became an order = green · closed = grey (muted text) —
+  used by the table, the window and the status list. A «طلب التواصل في وقت لاحق» row's status reads «تواصل: <time>»
+  («حان موعد التواصل» once due). Widths still fit 1280/1440 without sideways scroll (status ≤140px, customer ≤180px,
+  the time beside the number hidden ≤1366px). **Round 9 (owner)**: nothing is cut — the customer name has no width
+  cap and the «مُستعادة» badge in the table is ✓ + #ref (word in its tooltip); the status shows its whole words in a
+  framed rectangle (1px border + 9% fill of its tone; closed = border only). «آخر تحديث» = a light pink pill
+  (`.abn-ago`). Header «# السلة» / «Cart #», window title «#C171». The cart number in the table is a link
+  (`button.abn-ref-link`, `data-abn-open-cart`; pink + underline on hover, Enter works) that opens the cart window. ONE pink dashed line closes TODAY's carts — on the
+  day separator right after them (`tr.abn-day.is-after-today`; `dayParts().today`). Still fits 1280/1440.
+  ⚠ **Opening the Shopify page on another tab** (reload / link on «السلات المتروكة», the follow-up board…) never
+  loaded the orders — page entry loads them for the orders tab only — so coming back to «الطلبات» showed an empty
+  table. `switchShopifySubnav('orders')` now calls `loadShopifyOrders({ navigation: true })` when no server page is
+  loaded or in flight (`_spServerResponse` / `_spServerRequest`).
+  **Round 7 (owner)**: the status dropdown is our OWN list (`.abn-dd`, `data-abn-dd-pick`) — ⚠ never a <select>: the
+  app's select enhancer turned it into a flat list and lost the groups. The closing statuses sit under a lock header
+  «تُغلق المتابعة…», each with a red edge and «تُغلق»; picking one turns the button into a red «حفظ وإغلاق المتابعة».
+  **«طلب التواصل في وقت لاحق» opens the orders' «تأجيل التواصل» window** (shopify-confirm-deferral.js `openCustom` —
+  same markup via `formHtml`, same reasons, quick times, calendar, 14-day limit) → `POST …/status {status:'call-later',
+  deferUntil, deferReason, note}` → `FollowUpsService.setAbandonedStatus` sets `deferredUntil` (reason
+  `abandoned_call_later`, labelled in notifications.service), the trail line «… — موعد المتابعة: ISO», a «scheduled»
+  notice, and the deferred-reminder cron reminds the owner at that time; any other status clears it. call-later
+  without `deferUntil` → 400. The window shows «موعد التواصل: …» + «تعديل الموعد»; the table row a clock + time.
+  **Round 6 (owner, Dec 4, 2026)**: the window's status is ONE dropdown (two groups: keeps the
+  cart in follow-up / closes it; note + «حفظ» appear once a different status is picked); «تحويل السلة إلى طلب» is a
+  normal 36px button at the footer's end. New settled status **«انتهت مدة المتابعة»** (`expired`, for very old carts)
+  — the closing statuses are not-interested · wrong-number · duplicate · expired (+ the two system ones). The tab
+  number = `counts.active` for admins (carts in follow-up that are new or taken — old imported ones nobody picked up
+  are left out), `mine` for staff. **The page's colour is pink** (`--abn-pink` #EC4899 for the 28px figures, #DB2777 /
+  #BE185D where small text sits on pink — white on #EC4899 is only 3.5:1): KPI figures (a 0 stays neutral), «حديث»,
+  the tab number. Red = error/cancel; a cart is an opportunity. ⚠ A stray `@media (max-width:600px){` left unclosed
+  at the end of shopify-abandoned.css put every later rule on phones only — keep the braces balanced.
+  Every row is ONE line (cells `nowrap`, padding 6px → rows ≈ 40–46px); «ordered today» is a small pink mark
+  «✓ مُستعادة | #3354» («Recovered» in English) beside the name (`.abn-custline` + `.abn-sameday`, the full sentence in its tooltip) — no info/warning icon. Sizes = design-system.css:
+  number 14/600, time 12, name 14/400, button 13/500, total 14/600. ⚠ Never name a local `load` in shopify-abandoned.js — it shadows the
+  list reload. Browser check over a scratch copy: 27 (views, separators, pager, selection, OTP gate, bulk + single
+  assign incl. follow-ups, export content, ar/en dark/390).
+- **Page** (Dec 4, 2026, owner's layout): no title block (spacing like the other Shopify tabs); KPIs drawn with the
+  orders tab's own `spk-tile`s (open · open value · recovered in 7 days · recovery rate — `summary()`); one bar with
+  underline view tabs + search; a Shopify-style table (checkout · customer · items · total · follow-up status · last
+  update · contact icons quiet until hover · owner LAST, photo only with the name in `title`), cards on phones. The tab
+  count is red (⚠ the active-tab rule in shopify-tabs.css turns counts white — the selector carries 3 ids). «Ordered
+  today #ref» is a calm muted note with a small info icon, never a warning (owner). The window is the Shopify order
+  window's own frame (`#sp-peek`, `sp-pk-*`, `data-order="abn:<id>"`, `_spPeekId = null`): customer | address (no
+  contact-button row — owner), items, «قيمة السلة», recovery link, follow-up section with every status as a chip + note,
+  «إضافة ملاحظة أو مكالمة» → `openFuCommentPopup`, footer «تحويل السلة إلى طلب». ⚠ Background repaints wait while the
+  pointer is down (a rebuild under the pointer loses the click) and skip when nothing changed. ⚠ Uses `--abn-brand`
+  green: the app's `--primary` is grey in dark mode.
+- **Recovered**: `ShopifyService.handleOrder` → `onOrderCreated` links an order by `checkout_id` / `checkout_token`
+  (or our own draft's order id) → `state:'recovered'` + `orderRef`; a 5-min sweep catches missed links.
+- **Same-day warning** (owner: show, don't hide): an order from the same phone (last 10 digits) on the same Cairo day →
+  «له طلب اليوم #ref» on the row and the window (the recovery order itself excluded).
+- **«تحويل لطلب»** (perm `shopify-abandoned-convert`, owner's choice: in Shopify itself): `draftOrderPayload` (variant
+  lines, missing variant = custom line at the checkout price, checkout discount as one fixed amount, shipping as a
+  custom line) → `POST /draft_orders.json` → `PUT …/complete.json?payment_pending=true` (COD) → the order arrives by the
+  usual `orders/create` webhook and joins confirmation/deposit/shipping. ⚠ One order per checkout: atomic
+  `converting` claim (stale after 5 min) + the stored `draftOrderId` is reused. ⚠ If Shopify's draft total differs
+  from the checkout (> 1 EGP) nothing is completed: 409 `ABANDONED_TOTAL_CHANGED {draftTotal, expected}`, the page
+  asks, `acceptTotal` completes the SAME draft. Refused when the customer already paid (order with the token). A 403 →
+  «write_draft_orders» message, state put back. ⚠ Needs the Shopify app scope `write_draft_orders` **AND the store's
+  approval of it**: adding the scope to a new app version is not enough — until the merchant approves the updated
+  permissions (or reinstalls the app) a fresh token still lacks it and Shopify answers «requires merchant approval for
+  …draft_orders scope»; the message then says so. Checked Dec 4, 2026 (read-only `GET /admin/oauth/access_scopes.json`):
+  the live token had read/write_orders, order_edits, fulfillments — no draft-order scope yet.
+- **Perms**: `shopify-abandoned` (view + follow up, implies `shopify-orders`), `shopify-abandoned-convert` (implies
+  `shopify-abandoned`), reassign = `shopify-reassign`. Not granted by migration — admins see it; give roles the keys.
+- ⚠ The detail window is a fixed overlay at z 1250, NOT a `<dialog>` (a dialog's top layer would hide showConfirm).
+- Tests: `test/unit/abandoned-checkout.spec.ts` (6), `test/integration/abandoned-checkouts.service.spec.ts` (9, scratch
+  Mongo 27018; revert-checked: dropping the `listedAt` claim or the `converting` claim fails 2). Compiled API on a
+  scratch DB: routes, 403s, 503 when Shopify is not set; browser over the real stack: 24 checks (ar/en, dark, 390).
+  **Not deployed; not tried against the live Shopify store (checkout list, draft orders).**
+
+## Customers Page — Segments Instead of One List (Dec 4, 2026)
+
+The customers page opens on rule-based segments (owner-approved design). Rules in `backend/src/clients/client-segments.util.ts`
+(⚠ the page states each rule in words — clients-profile.js `segRule`/`SEG_NAME`, keep in step); nothing stored, no hidden score.
+- **Value**: top-value = top 20% by DELIVERED spend · high-aov = average delivered order ≥ 1.5 × store average.
+  **Frequency**: frequent = 3+ delivered · new = first order ≤ 30 days · lapsed = 2+ orders, none in 90 days.
+  **Opportunities**: cart-open = a cart still in follow-up · cart-only = carts, never ordered.
+  **Care**: returns (return or exchange) · failed (a delivery failed) · caution (assessment confirmFirst / depositRecommended / documentedFake).
+  **Location**: governorate of the latest address — `normalizeCity`, plus Shopify province CODES on stored carts (C, GZ, DK, SHR, KB…).
+- ⚠ **No «amount due» segment** (approved in the plan, dropped after measuring): 612 of 613 delivered orders with a remaining
+  amount were Bosta COD — the customer paid the courier; the remainder waits for the carrier settlement.
+- `GET /clients?segment=&gov=` (`gov=none` = no address) returns the page + every segment's count/value (within the chosen
+  governorate), governorate counts (within the chosen segment), `customers`, `rules`; rows carry `segments`, `badge`, `gov`.
+  A segment's list is sorted for it (most valuable / newest / latest cart…). Privacy unchanged (page 2+ needs `clients-browse`).
+- Toolbar = ONE field like the Shopify orders / carts tabs (`#clients-field`, owner): segment ▾ | governorate ▾ | search |
+  sort (admins) · grid/list · ⋯ (Excel / full copy / CSV); the chosen rule + «مسح الفلتر» on a line under it (`#clients-rule`).
+  Sort/view values live in hidden inputs `#clients-order-filter` / `#clients-view-mode` (the list reads them). The grey
+  filter card and its selects are gone.
+- List view is the DEFAULT (owner; `#clients-view-mode` value="list"); the grid is the toolbar toggle. List = ONE LINE per customer (~46px): name + segment badge | phone | orders («سلة فقط / بدون فاتورة» tag) |
+  assessment | delivery success | «إجمالي ما أنفقه» = `spent` (delivered orders' total, sent per row). «المتبقي» left the list
+  (a carrier-settlement figure, not customer debt); sort «الأعلى متبقي» → «الأعلى إنفاقًا».
+- Menus: `#clients-segments` = TWO MENUS (owner: menus, faster, formal): «الشريحة» (grouped, an icon per group,
+  «كل العملاء» first, ✓ on the chosen) and «المحافظة» (a search box first — Arabic or English name, Enter picks the first hit,
+  «لا توجد محافظة بهذا الاسم»), the chosen rule beside them + «مسح». ↑/↓/Enter/Escape, outside click closes. A badge per
+  customer (care first). ⚠ **Counts and values are admins only** — `list(…, withKpi)` sends staff the segment names and
+  `govs:[{gov}]` without counts/values (test: staff vs admin in `clients-profile-api.spec.ts`). The «متبقي / بدون فاتورة»
+  select was removed.
+- Local copy: 1,477 customers in ~0.4 s. Tests: `test/unit/client-segments.spec.ts` (6), 2 cases in `clients-profile-api.spec.ts`;
+  `test/browser/clients-profile.cjs` adapted (search instead of the removed filter) and passing.
+
 ## «لوحة متابعة Shopify» Has Its Own Permission — `shopify-followup-board` (Dec 2, 2026)
 
 The `#shopify-orders/follow-up` tab opened for anyone holding `complaints`. Now it needs
@@ -6883,6 +7226,8 @@ idea as «تجهيز بدون مسح» in the prep workspace.
 
 | Date | Change | Impact |
 |------|--------|--------|
+| Dec 4, 2026 | «السلات المتروكة»: Shopify abandoned checkouts read every 30 s, assigned and announced like orders, followed up by staff (call / WhatsApp with the recovery link / outcome), closed automatically when paid, or turned into a real Shopify order (completed draft, COD) | See "«السلات المتروكة» — Shopify Abandoned Checkouts" above |
+| Dec 3, 2026 | Paymob online payments: verified with Paymob and booked as ordinary deposits into a new Paymob vault segment; confirm guard, refunds followed both ways, one fee expense per day, payouts to the bank, Vault ← Paymob tab | See "Paymob — Online Payments Recorded as Ordinary Deposits" above |
 | Dec 1, 2026 | Deposit-receipt OCR reads the Arabic InstaPay screen: the precise reader no longer needs English branding, «ce» accepted as the orange EGP, a standalone «انستاباي» after the sender = Instapay | See "Deposit Receipt OCR — the Arabic InstaPay Screen" above |
 | Nov 29, 2026 | Sign-in page redesigned: bright white, logo as a faint background mark, mouse-following background, the quote «Little details change everything», official social icons; login logic unchanged | See "Login Page — Bright Redesign" above |
 | Nov 29, 2026 | Sign-in page shows the accounts saved on this device (photo + name, «متابعة» → password only), with a «إزالة الحسابات من هذا المتصفح» window; no saved account → the ordinary form | See "Login Page — Saved Accounts «متابعة»" above |

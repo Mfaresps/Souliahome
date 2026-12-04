@@ -17,6 +17,7 @@ import {
   UseInterceptors,
   UploadedFile,
   Request,
+  Optional,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
@@ -25,6 +26,7 @@ import { Request as ExpressRequest, Response } from 'express';
 import { ShopifyService } from './shopify.service';
 import { DepositReceiptsService, MAX_RECEIPT_UPLOAD_BYTES, ReceiptActor } from './deposit-receipts.service';
 import { DepositAutoApproveService } from './deposit-auto-approve.service';
+import { PaymobPaymentsService } from '../paymob/paymob-payments.service';
 import { DepositNoImageDto, DepositReceiptEntryDto, DepositReceiptReasonDto } from './dto/deposit-receipt.dto';
 import { visibleReceipts } from './deposit-receipts.util';
 import { JwtAuthGuard } from '../core/guards/jwt-auth.guard';
@@ -35,6 +37,7 @@ import { RequirePerms } from '../core/decorators/perms.decorator';
 import { OrderEditActor, OrderEditInput } from './order-edit.util';
 import { UpdateTransactionDto } from '../transactions/dto/transaction.dto';
 import { DepositObjectionDto, ShippingDecisionDto } from './dto/deposit-decision.dto';
+import { AbandonedCheckoutsService } from './abandoned/abandoned-checkouts.service';
 
 function editActorOf(req: any): OrderEditActor {
   return { ...actorOf(req), role: req.user?.role || '', perms: req.user?.perms || [] };
@@ -57,6 +60,8 @@ export class ShopifyController {
     private readonly shopifyService: ShopifyService,
     private readonly depositReceipts: DepositReceiptsService,
     private readonly depositAutoApprove: DepositAutoApproveService,
+    @Optional() private readonly paymob?: PaymobPaymentsService,
+    @Optional() private readonly abandoned?: AbandonedCheckoutsService,
   ) {}
 
   // استقبال webhook من Shopify (بدون auth)
@@ -80,11 +85,15 @@ export class ShopifyController {
     this.logger.log(`📦 Shopify Webhook: ${topic}`);
 
     if (topic === 'orders/create') {
-      return this.shopifyService.handleOrder(req.body);
+      const res = await this.shopifyService.handleOrder(req.body);
+      this.paymob?.queueFromWebhook(req.body); // checks a Paymob payment in the background (never blocks)
+      return res;
     }
 
     if (topic === 'orders/updated') {
-      return this.shopifyService.handleOrderUpdate(req.body);
+      const res = await this.shopifyService.handleOrderUpdate(req.body);
+      this.paymob?.queueFromWebhook(req.body);
+      return res;
     }
 
     // orders/edited contains an order_edit delta, not a complete order. Resolve
@@ -99,6 +108,11 @@ export class ShopifyController {
 
     if (topic === 'fulfillments/create' || topic === 'fulfillments/update') {
       return this.shopifyService.handleFulfillment(req.body);
+    }
+
+    // «السلات المتروكة» — optional: without these webhooks the 30-second read still finds them.
+    if (topic === 'checkouts/create' || topic === 'checkouts/update') {
+      return this.abandoned ? this.abandoned.handleWebhook(req.body) : { received: true, handled: false };
     }
 
     // ⚠ الستة المسجَّلة في Shopify كلها متعالَجة أعلاه. هذا السطر يمسك أي topic يُضاف في

@@ -223,3 +223,9 @@ body.dark-mode .spdep-entry-modal .spdep-form-footer #spdep-submit-btn{color:#0f
   #modal-content.spdep-entry-modal,#modal-content.spdep-entry-modal.spdep-layout-ready,.spdep-entry-modal .spdep-optional::details-content,.spdep-entry-modal .spdep-vault-chip,.spdep-entry-modal .spdep-remove-confirm{transition:none!important}
   .spdep-entry-modal .spdep-reveal-char{animation:none}
 }
+
+.spdep-duplicate-evidence{display:grid;gap:4px;padding:8px 10px;margin:8px 0;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;line-height:1.5}
+.spdep-duplicate-evidence>strong{font-size:11px;color:var(--muted);font-weight:500}
+.spdep-duplicate-evidence ul{display:grid;gap:3px;list-style:none;margin:0;padding:0}
+.spdep-duplicate-evidence li{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px}
+.spdep-duplicate-evidence bdi{font-weight:600;overflow-wrap:anywhere}

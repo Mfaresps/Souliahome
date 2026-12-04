@@ -39,6 +39,7 @@ import {
   round2,
 } from './deposit-receipts.util';
 import { reconcile } from '../shared/payment-reconciliation.util';
+import { PAYMOB_METHOD } from '../vault/vault-segment.util';
 
 export interface ReceiptActor {
   id: string;
@@ -168,11 +169,14 @@ export class DepositReceiptsService {
     throw new ForbiddenException('هذا الإيصال رفعه موظف آخر');
   }
 
-  private validateEntry(amount: unknown, method: unknown): { amount: number; method: string } {
+  /** ⚠ `Paymob` is accepted only for a receipt the system itself booked from Paymob (`allowPaymob`).
+   *  Staff can never type a Paymob deposit — it would skip the confirmation from Paymob. */
+  private validateEntry(amount: unknown, method: unknown, allowPaymob = false): { amount: number; method: string } {
     const n = typeof amount === 'string' ? Number(amount) : amount;
     if (!isValidDepositAmount(n)) {
       throw new BadRequestException('المبلغ غير صالح — يجب أن يكون رقماً موجباً بحد أقصى منزلتين عشريتين');
     }
+    if (allowPaymob && method === PAYMOB_METHOD) return { amount: round2(n as number), method };
     if (typeof method !== 'string' || !(DEPOSIT_VAULT_METHODS as readonly string[]).includes(method)) {
       throw new BadRequestException('الخزنة غير معروفة');
     }
@@ -236,6 +240,30 @@ export class DepositReceiptsService {
     return warnings;
   }
 
+  /** Resolve a conflict to persisted documents; an identity lock alone is not proof of an invoice. */
+  private async duplicateReceiptError(input: { receiptId?: string; sha?: string; reference?: string; excludeId?: string; reason?: string }): Promise<BadRequestException> {
+    const selectors: any[] = [];
+    if (input.receiptId) selectors.push({ id: input.receiptId });
+    if (input.sha) selectors.push({ imageSha256: input.sha });
+    if (input.reference) selectors.push({ transferReference: input.reference }, { 'ocr.reference': input.reference });
+    if (!selectors.length) return new BadRequestException({ code: 'DEPOSIT_RECEIPT_VERIFY_REQUIRED', message: 'يلزم التحقق من الإيصال قبل المحاولة مجددًا.' });
+    const receiptMatch = { $or: selectors, status: { $ne: 'مسودة' }, ...(input.excludeId ? { id: { $ne: input.excludeId } } : {}) };
+    const [order, manual, invoice] = await Promise.all([
+      this.orderModel.findOne({ depositReceipts: { $elemMatch: receiptMatch } }).select('ref depositReceipts').lean().exec(),
+      this.manualReceiptModel ? this.manualReceiptModel.findOne({ $and: [{ $or: selectors.map(match => Object.fromEntries(Object.entries(match).map(([key,value]) => ['receipt.' + key,value]))) }, { 'receipt.status': { $ne: 'مسودة' } }, ...(input.excludeId ? [{ receiptId: { $ne: input.excludeId } }] : [])] }).select('ref receipt transactionId').lean().exec() : Promise.resolve(null),
+      this.txModel.findOne({ $or: [{ depositReceipts: { $elemMatch: receiptMatch } }, { depositRequests: { $elemMatch: receiptMatch } }] }).select('ref depositReceipts depositRequests').lean().exec(),
+    ]);
+    const matches: Array<{ recordType: string; recordId: string; ref: string }> = [];
+    if (invoice) matches.push({ recordType: 'invoice', recordId: String(invoice._id), ref: cleanRef(invoice.ref) });
+    if (order) matches.push({ recordType: 'order', recordId: String(order._id), ref: cleanRef(order.ref) });
+    if (manual && !invoice) matches.push({ recordType: 'receipt', recordId: String(manual.transactionId || manual._id), ref: cleanRef(manual.ref) });
+    return new BadRequestException({
+      code: matches.length ? 'DEPOSIT_RECEIPT_DUPLICATE' : 'DEPOSIT_RECEIPT_VERIFY_REQUIRED',
+      message: matches.length ? 'الإيصال مستخدم في عربون مسجل بالفعل.' : 'الإيصال محجوز، لكن تعذّر التحقق من السجل المرتبط به. يرجى مراجعة المدير.',
+      matchReason: input.reason || 'image', duplicates: matches,
+    });
+  }
+
   /** Mongo's unique _id prevents cross-order and cross-process image/transfer reuse. */
   private identities() {
     return this.orderModel.db.collection<{ _id: string; receiptId: string; createdAt: string; claimedAt?: string; phase?: 'claiming' | 'committed' }>('depositreceiptidentities');
@@ -258,8 +286,10 @@ export class DepositReceiptsService {
   }
 
   private async reserveIdentity(keys: string[], receiptId: string): Promise<void> {
+    let activeKey = '';
     try {
       for (const key of [...new Set(keys)].sort()) {
+        activeKey = key;
         try {
           await this.identities().updateOne({ _id: key, receiptId },
             { $set: { phase: 'claiming', claimedAt: new Date().toISOString() }, $setOnInsert: { createdAt: new Date().toISOString() } }, { upsert: true });
@@ -270,7 +300,10 @@ export class DepositReceiptsService {
         }
       }
     } catch (error) {
-      if ((error as any)?.code === 11000) throw new BadRequestException('صورة الإيصال أو رقم التحويل مستخدم بالفعل — لا يمكن تسجيل نفس العربون مرتين');
+      if ((error as any)?.code === 11000) {
+        const held = await this.identities().findOne({ _id: activeKey });
+        throw await this.duplicateReceiptError({ receiptId: held?.receiptId, reason: activeKey.startsWith('transfer:') ? 'transfer-reference' : 'image' });
+      }
       throw error;
     }
   }
@@ -283,12 +316,12 @@ export class DepositReceiptsService {
     const keys = [`image:${sha}`, `raw:${rawSha}`];
     const held = await this.identities().find({ _id: { $in: keys } }).toArray();
     for (const lock of held) {
-      if (lock.phase === 'committed') throw new BadRequestException('هذه الصورة مستخدمة في إيصال عربون مؤكد بالفعل');
+      if (lock.phase === 'committed') throw await this.duplicateReceiptError({receiptId:lock.receiptId});
       const order = await this.orderModel.findOne({ 'depositReceipts.id': lock.receiptId }).select('depositReceipts').lean().exec();
       const receipt = (order?.depositReceipts || []).find((r: DepositReceipt) => r.id === lock.receiptId);
       const manual = this.manualReceiptModel && await this.manualReceiptModel.findOne({ receiptId: lock.receiptId }).select('receipt').lean().exec();
       if ((receipt && receipt.status !== 'مسودة') || (manual?.receipt && manual.receipt.status !== 'مسودة')) {
-        throw new BadRequestException('هذه الصورة مستخدمة في إيصال عربون مؤكد بالفعل');
+        throw await this.duplicateReceiptError({receiptId:lock.receiptId});
       }
     }
     const order = await this.orderModel.exists({ depositReceipts: { $elemMatch: {
@@ -296,12 +329,12 @@ export class DepositReceiptsService {
     const manual = this.manualReceiptModel && await this.manualReceiptModel.exists({
       'receipt.imageSha256': sha, 'receipt.status': { $ne: 'مسودة' },
     });
-    if (order || manual) throw new BadRequestException('هذه الصورة مستخدمة في إيصال عربون مؤكد بالفعل');
+    if (order || manual) throw await this.duplicateReceiptError({sha});
   }
 
   private async reserveTransfer(r: DepositReceipt): Promise<void> {
     const duplicates = await this.findDuplicates(r.imageSha256, r.transferReference ?? r.ocr?.reference ?? '', r.id);
-    if (duplicates.length) throw new BadRequestException('الإيصال أو رقم التحويل مستخدم في عربون آخر — لا يمكن اعتماده مرة ثانية');
+    if (duplicates.length) throw await this.duplicateReceiptError({ sha:r.imageSha256, reference:r.transferReference ?? r.ocr?.reference ?? '', excludeId:r.id, reason:duplicates.some(w=>w.code==='same-image')?'image':'transfer-reference' });
     const reference = String(r.transferReference ?? r.ocr?.reference ?? '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
     const keys = [`image:${r.imageSha256}`];
     if (r.rawSha256) keys.push(`raw:${r.rawSha256}`);
@@ -762,6 +795,7 @@ export class DepositReceiptsService {
     const { amount, method } = this.validateEntry(body?.amount, body?.method);
     const order = await this.loadPendingOrder(orderId);
     const r = this.findReceipt(order, receiptId);
+    if (r.source === 'paymob') throw new BadRequestException('عربون Paymob يُسجَّل من Paymob نفسها — لا يُعدَّل يدويًا');
     if (r.status !== 'مسودة') throw new BadRequestException('هذا الإيصال أُرسل بالفعل');
     this.assertOwner(r, actor);
 
@@ -915,6 +949,7 @@ export class DepositReceiptsService {
     const { amount, method } = this.validateEntry(body?.amount, body?.method);
     const order = await this.loadPendingOrder(orderId);
     const r = this.findReceipt(order, receiptId);
+    if (r.source === 'paymob') throw new BadRequestException('عربون Paymob يُسجَّل من Paymob نفسها — لا يُعدَّل يدويًا');
     if (r.status !== 'معلق') throw new BadRequestException('لا يمكن تعديل إيصال تمت مراجعته');
     this.assertOwner(r, actor);
     // The manager's OTP approved exactly this amount and vault — an edit would bypass it.
@@ -958,6 +993,7 @@ export class DepositReceiptsService {
     const order = await this.orderModel.findById(orderId).exec();
     if (!order) throw new NotFoundException('الأوردر غير موجود');
     const r = this.findReceipt(order, receiptId);
+    if (r.source === 'paymob') throw new BadRequestException('عربون Paymob يُسجَّل من Paymob نفسها — لا يُعدَّل يدويًا');
     if (r.status !== 'مسودة' && r.status !== 'معلق') throw new BadRequestException('لا يمكن سحب إيصال تمت مراجعته');
     this.assertOwner(r, actor);
     const res = await this.orderModel.updateOne(
@@ -1053,12 +1089,14 @@ export class DepositReceiptsService {
     const ref = cleanRef(claimed.ref);
     let entry: any;
     try {
-      this.validateEntry(r.amount, r.method);
+      this.validateEntry(r.amount, r.method, r.source === 'paymob');
       await this.reserveTransfer(r);
       entry = await this.vaultService.addSystemEntry(
         r.amount,
         r.method,
-        `عربون مبيعات #${ref} — ${claimed.client || ''} (Shopify — ${r.noImage ? 'بدون صورة تحويل' : 'إيصال تحويل'})`,
+        r.source === 'paymob'
+          ? `عربون مبيعات #${ref} — ${claimed.client || ''} (Shopify — دفع إلكتروني Paymob، عملية ${r.paymob?.transactionId || ''})`
+          : `عربون مبيعات #${ref} — ${claimed.client || ''} (Shopify — ${r.noImage ? 'بدون صورة تحويل' : 'إيصال تحويل'})`,
         businessDate(),
         'ديبوزت مبيعات',
         ref,
@@ -1090,10 +1128,173 @@ export class DepositReceiptsService {
     return { success: true, vaultEntryId: String(entry?._id || ''), vaultTxNo: entry?.txNo || '' };
   }
 
+  /**
+   * Books a payment Paymob itself confirmed as an ordinary approved deposit receipt (paymob/).
+   * Same path as any receipt: pushed «معلق», then `approve` claims it and moves the vault once.
+   * ⚠ The receipt id is derived from the Paymob transaction (`dr_pm_<id>`), and the push matches only
+   *   while no receipt with that id exists — a second sync, a retry or two workers book it once.
+   *   A crash between push and approve is finished by the next call (approve recovers its own lease).
+   * Returns null when the order cannot take it (not pending, cancelled, cancel in progress, or the
+   * amount is above what is left of the order) — the caller turns that into a review item.
+   */
+  async bookPaymobReceipt(orderId: string, input: {
+    receiptId: string; amount: number; transactionId: string; paymentId: string; paymobOrderId: string;
+    feeTotal: number; sourceType: string; masked: string; paidAt: string; valueDate: string;
+    integrationId?: string; otherReference?: string; payerName?: string; cardBrand?: string; issuerBank?: string;
+  }): Promise<{ receiptId: string; vaultEntryId: string; vaultTxNo: string; amount: number } | null> {
+    const system: ReceiptActor = { id: '', username: 'paymob', name: 'Paymob', isAdmin: true };
+    const amount = round2(input.amount);
+    if (!(amount > 0)) return null;
+    const id = input.receiptId;
+    const existing = await this.orderModel.findById(orderId).select('depositReceipts status cancelled').lean().exec();
+    if (!existing) throw new NotFoundException('الأوردر غير موجود');
+    let r = (existing.depositReceipts || []).find((x) => x.id === id);
+    if (!r) {
+      const now = new Date().toISOString();
+      const receipt: DepositReceipt = {
+        id, status: 'معلق', source: 'paymob',
+        imageKey: '', imageSha256: `paymob:${input.transactionId}`, imageBytes: 0, imageDeleted: false,
+        transferReference: `paymob:${input.transactionId}`, transferDateText: input.paidAt,
+        amount, method: PAYMOB_METHOD,
+        ocr: { amount: null, method: '', pattern: '', reference: '', dateText: '', confident: false, ran: false, ms: 0 },
+        needsReview: false, warnings: [], uploadedAt: now, submittedBy: 'Paymob', submittedById: '', submittedAt: now,
+        paymob: {
+          transactionId: input.transactionId, paymentId: input.paymentId, paymobOrderId: input.paymobOrderId,
+          paidAmount: amount, feeTotal: input.feeTotal, sourceType: input.sourceType, masked: input.masked,
+          paidAt: input.paidAt, valueDate: input.valueDate,
+          integrationId: input.integrationId || '', otherReference: input.otherReference || '', payerName: input.payerName || '',
+          cardBrand: input.cardBrand || '', issuerBank: input.issuerBank || '',
+        },
+      };
+      const pushed = await this.orderModel.findOneAndUpdate(
+        { _id: orderId, status: 'pending', cancelled: { $ne: true }, receiptCancelLock: { $in: ['', null] },
+          'depositReceipts.id': { $ne: id }, $expr: receiptBudgetExpr(amount, id) },
+        { $push: { depositReceipts: receipt } },
+        { new: true },
+      ).exec();
+      if (!pushed) {
+        const again = await this.orderModel.findById(orderId).select('depositReceipts').lean().exec();
+        r = (again?.depositReceipts || []).find((x) => x.id === id);
+        if (!r) return null;
+      } else r = this.findReceipt(pushed, id);
+    }
+    if (r.status === 'معتمد' && r.vaultEntryId) return { receiptId: id, vaultEntryId: r.vaultEntryId, vaultTxNo: r.vaultTxNo || '', amount: r.amount };
+    if (r.status !== 'معلق' && r.status !== 'معتمد') return null;
+    try {
+      const res = await this.approve(orderId, id, system);
+      return { receiptId: id, vaultEntryId: res.vaultEntryId, vaultTxNo: res.vaultTxNo, amount: r.amount };
+    } catch (error) {
+      // Still «معلق» (the approve put it back) — leave it for the next sync, it cannot be touched by staff.
+      this.logger.warn(`Paymob receipt ${id} on ${orderId} not booked yet: ${(error as Error).message}`);
+      throw error;
+    }
+  }
+
+  /**
+   * A Paymob payment on an order that was confirmed BEFORE the payment was booked: added to the sale
+   * as a deposit line (vault «ديبوزت مبيعات» → Paymob segment, keyed by the receipt id, so a retry
+   * writes once), the remaining / COD follow. Admin action only (paymob controller).
+   * ⚠ Refused while a Bosta shipment is live: its COD is fixed at Bosta and would still collect the
+   *   full amount — the admin lowers the COD at Bosta first.
+   */
+  async bookPaymobOnSale(txId: string, input: {
+    receiptId: string; amount: number; transactionId: string; paymentId: string; paymobOrderId: string;
+    feeTotal: number; sourceType: string; masked: string; paidAt: string; valueDate: string;
+    integrationId?: string; otherReference?: string; payerName?: string; cardBrand?: string; issuerBank?: string;
+  }, by: string): Promise<{ vaultTxNo: string; remaining: number }> {
+    const tx: any = await this.txModel.findById(txId).lean().exec();
+    if (!tx) throw new NotFoundException('الفاتورة غير موجودة');
+    const id = input.receiptId;
+    const existingLine = (tx.deposits || []).find((d: any) => d.receiptId === id);
+    if (existingLine) return { vaultTxNo: existingLine.vaultTxNo || '', remaining: reconcile(tx).remaining };
+    const blocked = this.saleDepositBlock(tx);
+    if (blocked) throw new BadRequestException(blocked);
+    if (String(tx.bostaOrderId || '').trim() && !['DELETED', 'CANCELED', 'CANCELLED', 'TERMINATED', 'REJECTED'].includes(String(tx.bostaStatus || '').toUpperCase())) {
+      throw new BadRequestException(`للطلب شحنة بوسطة بمبلغ تحصيل ثابت — عدّل مبلغ التحصيل في بوسطة إلى ${round2(Math.max(0, reconcile(tx).remaining - input.amount))} ج أولًا، ثم سجّل الدفعة`);
+    }
+    const amount = round2(input.amount);
+    if (amount > reconcile(tx).remaining + DEPOSIT_TOLERANCE) throw new BadRequestException('دفعة Paymob أكبر من المتبقي على الفاتورة');
+    const ref = cleanRef(tx.ref);
+    const entry: any = await this.vaultService.addSystemEntry(amount, PAYMOB_METHOD,
+      `عربون مبيعات #${ref} — ${tx.client || ''} (دفع إلكتروني Paymob، عملية ${input.transactionId})`,
+      businessDate(), 'ديبوزت مبيعات', ref, { customer: tx.client }, by, { receiptId: id, transactionId: String(tx._id) });
+    const now = new Date().toISOString();
+    const vaultTxNo = entry?.txNo || '';
+    const deposit = { id, amount, method: PAYMOB_METHOD, note: 'عربون — دفع إلكتروني Paymob (مؤكَّد من Paymob)', date: now, by: 'Paymob',
+      source: 'deposit-receipt', receiptId: id, vaultTxNo };
+    const snapshot = { id, amount, method: PAYMOB_METHOD, imageKey: '', imageDeleted: false, needsReview: false, source: 'paymob',
+      paymob: { transactionId: input.transactionId, paymentId: input.paymentId, paymobOrderId: input.paymobOrderId, paidAmount: amount,
+        feeTotal: input.feeTotal, sourceType: input.sourceType, masked: input.masked, paidAt: input.paidAt, valueDate: input.valueDate,
+        integrationId: input.integrationId || '', otherReference: input.otherReference || '', payerName: input.payerName || '',
+        cardBrand: input.cardBrand || '', issuerBank: input.issuerBank || '' },
+      submittedBy: 'Paymob', submittedAt: now, reviewedBy: by, reviewedAt: now, vaultTxNo, transferReference: `paymob:${input.transactionId}` };
+    const after = reconcile({ ...tx, deposit: round2((Number(tx.deposit) || 0) + amount), deposits: [...(tx.deposits || []), deposit] });
+    const written = await this.txModel.updateOne({ _id: tx._id, cancelled: { $ne: true }, 'deposits.receiptId': { $ne: id } }, {
+      $set: { remaining: after.remaining, payStatus: after.remaining <= 0.009 ? 'مكتمل' : 'معلق' },
+      $inc: { deposit: amount }, $push: { deposits: deposit, depositReceipts: snapshot } }).exec();
+    if (!written.modifiedCount) this.logger.error(`Paymob deposit ${id} booked to the vault (${vaultTxNo}) but the sale was not updated — check ${txId}`);
+    if (tx.shopifyOrderId) await this.depositMetafields?.requestSync(String(tx.shopifyOrderId), 'deposit-receipt').catch(() => undefined);
+    this.emitSale(txId, id, 'معتمد');
+    return { vaultTxNo, remaining: after.remaining };
+  }
+
+  /**
+   * Paymob returned PART of a payment before the order was confirmed (the order was edited down):
+   * the receipt's amount drops by it and the Paymob segment pays it out — one vault entry, keyed by
+   * the refund (`key` = Paymob's cumulative refunded cents), so a repeated sync writes nothing new.
+   * Order: vault entry first (idempotent), then the conditional amount change (only while the amount
+   * is still the one read and this key is not recorded).
+   */
+  async reducePaymobReceipt(orderId: string, receiptId: string, refund: number, key: string): Promise<{ amount: number; vaultTxNo: string } | null> {
+    const order = await this.orderModel.findById(orderId).lean().exec();
+    if (!order) throw new NotFoundException('الأوردر غير موجود');
+    const r = (order.depositReceipts || []).find((x) => x.id === receiptId);
+    if (!r || r.source !== 'paymob' || r.status !== 'معتمد' || !r.vaultEntryId) return null;
+    if (order.status !== 'pending' || order.cancelled) return null;
+    // 1. A reduction left half-done by a crash is finished first, with ITS amount and key.
+    const open = (r.paymobReductions || []).find((x: any) => x.state === 'booking');
+    let pending: { key: string; amount: number } | null = open ? { key: open.key, amount: open.amount } : null;
+    if (!pending) {
+      const amountOff = round2(refund);
+      if (!(amountOff > 0) || (r.paymobReductions || []).some((x) => x.key === key)) return null;
+      if (amountOff >= r.amount - DEPOSIT_TOLERANCE) return null; // a full refund goes through refundApproved
+      // 2. Record the intent (only while the amount is the one read and nothing else is in progress).
+      const claimed = await this.orderModel.updateOne(
+        { _id: order._id, status: 'pending', cancelled: { $ne: true }, receiptCancelLock: { $in: ['', null] },
+          depositReceipts: { $elemMatch: { id: receiptId, status: 'معتمد', amount: r.amount, 'paymobReductions.state': { $ne: 'booking' }, 'paymobReductions.key': { $ne: key } } } },
+        { $push: { 'depositReceipts.$.paymobReductions': { key, amount: amountOff, state: 'booking', at: new Date().toISOString(), vaultTxNo: '' } } },
+      ).exec();
+      if (!claimed.modifiedCount) return null;
+      pending = { key, amount: amountOff };
+    }
+    // 3. The vault entry — idempotent by key: a retry returns the entry already written.
+    const ref = cleanRef(order.ref);
+    const entry = await this.vaultService.addSystemEntry(
+      -pending.amount, PAYMOB_METHOD,
+      `رد جزء من عربون #${ref} — ${order.client || ''} (استرداد Paymob، عملية ${r.paymob?.transactionId || ''})`,
+      businessDate(), 'إلغاء', ref, { customer: order.client }, 'Paymob',
+      { receiptId: `${receiptId}~${pending.key}`, shopifyOrderId: String(order._id) },
+    );
+    // 4. Finish: lower the amount and close the reduction (matches only while it is still open).
+    const fresh = await this.orderModel.findById(order._id).select('depositReceipts').lean().exec();
+    const cur = (fresh?.depositReceipts || []).find((x) => x.id === receiptId);
+    if (!cur) return null;
+    const next = round2(cur.amount - pending.amount);
+    const reductions = (cur.paymobReductions || []).map((x: any) => (x.key === pending!.key ? { ...x, state: 'done', vaultTxNo: entry?.txNo || '' } : x));
+    const res = await this.orderModel.updateOne(
+      { _id: order._id, depositReceipts: { $elemMatch: { id: receiptId, amount: cur.amount, paymobReductions: { $elemMatch: { key: pending.key, state: 'booking' } } } } },
+      { $set: { 'depositReceipts.$.amount': next, 'depositReceipts.$.paymobReductions': reductions } },
+    ).exec();
+    if (!res.modifiedCount) return null;
+    await this.refreshDerived(String(order._id));
+    this.emit(String(order._id), receiptId, 'معتمد');
+    return { amount: next, vaultTxNo: entry?.txNo || '' };
+  }
+
   async reject(orderId: string, receiptId: string, admin: ReceiptActor, reason = '') {
     if (!admin.isAdmin) throw new ForbiddenException('مراجعة العربون للمدير فقط');
     const saved = await this.orderModel.findOneAndUpdate(
-      { _id: orderId, depositReceipts: { $elemMatch: { id: receiptId, status: 'معلق' } } },
+      { _id: orderId, depositReceipts: { $elemMatch: { id: receiptId, status: 'معلق', source: { $ne: 'paymob' } } } },
       {
         $set: {
           'depositReceipts.$.status': 'مرفوض',

@@ -443,6 +443,9 @@ describe('SOULIA notification message formats', () => {
   it('formats item quantities in both languages and omits invalid counts', () => {
     expect(notificationBody('order', '2771', { itemCount: 1 }, 'en')).toBe('Order #2771 · 1 item · New Order Received');
     expect(notificationBody('order', '2771', { itemCount: 5 }, 'ar')).toBe('الطلب #2771 · عدد القطع: 5 · تم استلام طلب جديد');
+    // Paid online at checkout (Paymob): the push says so.
+    expect(notificationBody('order', '3354', { orderTotal: 430, itemCount: 1, paidOnline: true }, 'en')).toBe('Order #3354 · EGP 430 · Paid online · 1 item · New Order Received');
+    expect(notificationBody('order', '3354', { orderTotal: 430, paidOnline: true }, 'ar')).toContain('· مدفوع أونلاين');
     expect(notificationBody('order', '2771', { itemCount: 5, assignedToYou: true }, 'en')).toBe('Order #2771 · 5 items · Assigned to You');
     for (const itemCount of [-1, NaN, Infinity, 1.5]) {
       expect(notificationBody('order', '2771', { itemCount }, 'en')).toBe('Order #2771 · New Order Received');

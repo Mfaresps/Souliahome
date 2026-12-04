@@ -119,6 +119,7 @@
       offset = match.index + match[0].length;
     }
     formatted += escHtml(String(description).slice(offset));
+    if (n.refType === 'fu' || n.eventType === 'followup' || n.eventType === 'comment') formatted = '<strong class="notification-comment-copy">' + formatted + '</strong>';
     return n.eventType === 'deliveryPostponed' ? 'notification-delivery-postponed' : n.eventType === 'delivered' ? '<span class="notification-delivered-copy">' + check + formatted + '</span>' : formatted;
   };
   window.souliaMarkNotificationsOpened = function (openedAt = Date.now()) {
@@ -192,6 +193,12 @@
         eventType: 'mention', type: 'info', icon: ICON('info'), ts: mention.ts,
         page: 'movements', refType: 'mention', refId: id };
       if (sec) Object.assign(item, { title: sec.title, desc: sec.detailText, eventType: 'security' });
+      // «نظام Paymob» refund notices: the same short title + one line as the mention card.
+      const pmb = !sec && typeof _paymobSysNotice === 'function' ? _paymobSysNotice(mention) : null;
+      if (pmb) Object.assign(item, { title: (pmb.ref ? '#' + pmb.ref + ' · ' : '') + pmb.title, desc: pmb.detailText, page: 'vault' });
+      // «نظام السلات المتروكة»: «سلة متروكة جديدة», the customer and the value, with a cart icon.
+      const abn = !sec && !pmb && typeof _abnSysNotice === 'function' ? _abnSysNotice(mention) : null;
+      if (abn) Object.assign(item, { title: abn.title, desc: abn.detailText, eventType: 'abandoned', actorUserId: '', actorAvatar: '' });
       merged.push(item);
     }
     merged.push(...input.filter(n => !consumed.has(n.id)));
@@ -214,6 +221,7 @@
     approval: '<path d="m5 12 4 4L19 6"/><circle cx="12" cy="12" r="10"/>',
     security: '<path d="m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6Z"/><path d="M12 7v6m0 3h.01"/>',
     followup: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    abandoned: '<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h2.6l2.4 11.6a1.6 1.6 0 0 0 1.6 1.3h8.7a1.6 1.6 0 0 0 1.6-1.2L21 8H6.1"/>',
     default: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M10 21h4"/>',
   };
   window.souliaNotificationAvatarFailed = function (img) {

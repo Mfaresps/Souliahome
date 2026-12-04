@@ -209,6 +209,73 @@
   }
   function close() { document.getElementById('scd-modal')?.remove(); }
 
+  /** The window's markup — shared by Shopify orders (`open`) and other records (`openCustom`). */
+  function formHtml(o) {
+    return `<form class="sp-postpone-dialog scd-dialog"${o.submit ? ` onsubmit="${o.submit}"` : ''}>
+      <header><div><span class="sp-postpone-eyebrow">${o.eyebrow}</span><h3>${H(tx('تأجيل التواصل مع العميل', 'Postpone customer contact'))}</h3></div><button type="button" class="sp-postpone-close" onclick="document.getElementById('scd-modal').remove()" aria-label="${H(tx('إغلاق', 'Close'))}">&times;</button></header>
+      <p class="scd-intro">${H(o.intro)}</p>
+      ${o.count ? `<p class="scd-count">${H(tx(`سبق تأجيل التواصل ${o.count} ${o.count === 1 ? 'مرة' : 'مرات'}`, `Already postponed ${o.count} time${o.count === 1 ? '' : 's'}`))}</p>` : ''}
+      <div class="scd-cols"><div class="scd-col">
+      <span class="sp-postpone-field-label">${H(tx('السبب', 'Reason'))}</span>
+      <div class="scd-reasons" role="radiogroup">${SCD_REASONS.map(([code]) => `<label class="scd-chip"><input type="radio" name="scd-reason" value="${code}" ${o.reasonCode === code ? 'checked' : ''} onchange="document.getElementById('scd-note-wrap').classList.toggle('is-required', this.value==='other')"><span>${H(reasonLabel(code))}</span></label>`).join('')}</div>
+      <label id="scd-note-wrap" class="scd-note${o.reasonCode === 'other' ? ' is-required' : ''}"><span>${H(tx('ملاحظة', 'Note'))}<em>${H(tx('(اختيارية — مطلوبة مع «سبب آخر»)', '(optional — required for «Other»)'))}</em></span><textarea id="scd-note" maxlength="240" rows="3" dir="auto" placeholder="${H(tx('مثال: الاتصال بعد الساعة 7 مساءً', 'e.g. call after 7 PM'))}">${H(o.note || '')}</textarea></label>
+      </div><div class="scd-col">
+      <span class="sp-postpone-field-label">${H(tx('موعد التواصل', 'Contact at'))}</span>
+      <div class="scd-quick">${o.quick.map(([v, l]) => `<button type="button" data-v="${H(v)}" aria-pressed="${v === o.initial}" onclick="_scdPickTime(this)">${H(l)}</button>`).join('')}</div>
+      <div class="sp-postpone-calendar scd-cal" id="scd-calendar">${calendarHtml()}</div>
+      <div class="sp-postpone-time-row scd-time" id="scd-time">${timeHtml()}</div>
+      </div></div>
+      <p class="scd-err" role="alert"></p>
+      <footer>${o.remove ? `<button type="button" class="sp-postpone-remove" data-scd-remove${o.remove === true ? '' : ` onclick="${o.remove}"`}>${H(tx('إلغاء التأجيل', 'Remove postponement'))}</button>` : ''}<button type="button" class="sp-postpone-secondary" onclick="document.getElementById('scd-modal').remove()">${H(tx('إلغاء', 'Cancel'))}</button><button type="submit" class="sp-postpone-primary">${H(tx('حفظ الموعد', 'Save time'))}</button></footer></form>`;
+  }
+  function mount(m) {
+    m.addEventListener('click', e => { if (e.target === m) close(); });
+    m.addEventListener('keydown', e => { if (e.key !== 'Escape') return; e.stopPropagation(); if (timeOpen) { timeOpen = ''; redrawPicker(true); return; } close(); });
+    document.body.append(m);
+    m.querySelector('.scd-dialog')?.setAttribute('tabindex', '-1'); m.querySelector('.scd-dialog')?.focus({ preventScroll: true });
+  }
+  /** Reads and checks the form (same rules as the orders): → {dueAt, reasonCode, reasonText, note} or null (error shown). */
+  function readForm(form) {
+    const err = form.querySelector('.scd-err');
+    const reasonCode = form.querySelector('input[name="scd-reason"]:checked')?.value || '';
+    const note = (document.getElementById('scd-note')?.value || '').trim();
+    const dueAt = typeof _spCairoLocalToISO === 'function' ? _spCairoLocalToISO(pickLocal()) : '';
+    if (!reasonCode) { err.textContent = tx('اختر سبب التأجيل.', 'Choose a reason.'); return null; }
+    if (reasonCode === 'other' && note.length < 3) { err.textContent = tx('اكتب السبب في الملاحظة.', 'Write the reason in the note.'); document.getElementById('scd-note')?.focus(); return null; }
+    if (!dueAt || Date.parse(dueAt) <= Date.now() + 60000) { err.textContent = tx('اختر موعدًا قادمًا.', 'Choose a future time.'); return null; }
+    if (Date.parse(dueAt) > Date.now() + 14 * 86400000) { err.textContent = tx('الموعد يجب أن يكون خلال 14 يومًا.', 'Choose a time within 14 days.'); return null; }
+    const r = SCD_REASONS.find(x => x[0] === reasonCode);
+    return { dueAt, reasonCode, reasonText: r ? r[1] : '', note };
+  }
+  /**
+   * The same «تأجيل التواصل» window for another record (abandoned carts — owner, Dec 4, 2026):
+   * opts {eyebrow (escaped HTML), intro, initialISO, count, reasonCode, note, save(v) → Promise, remove?() → Promise}.
+   */
+  function openCustom(opts) {
+    close();
+    const quick = quickTimes();
+    const initial = opts.initialISO && Date.parse(opts.initialISO) > Date.now() ? cairoInput(Date.parse(opts.initialISO)) : quick[2][0];
+    setPick(initial);
+    timeOpen = '';
+    const m = document.createElement('div');
+    m.id = 'scd-modal'; m.className = 'sp-postpone-overlay';
+    m.innerHTML = formHtml({ eyebrow: opts.eyebrow || '', intro: opts.intro || '', count: opts.count || 0, reasonCode: opts.reasonCode || '', note: opts.note || '',
+      quick, initial, submit: '', remove: typeof opts.remove === 'function' ? true : '' });
+    const form = m.querySelector('form');
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const v = readForm(form); if (!v) return;
+      const btn = form.querySelector('[type="submit"]'); btn.disabled = true; form.querySelector('.scd-err').textContent = '';
+      try { await opts.save(v); close(); toast(tx('تم تأجيل التواصل حتى ', 'Contact postponed until ') + whenShort(v.dueAt)); }
+      catch (er) { form.querySelector('.scd-err').textContent = er.message || tx('تعذّر حفظ الموعد.', 'Could not save.'); btn.disabled = false; }
+    });
+    form.querySelector('[data-scd-remove]')?.addEventListener('click', async () => {
+      try { await opts.remove(); close(); toast(tx('تم إلغاء تأجيل التواصل', 'Postponement removed')); }
+      catch (er) { toast(er.message || tx('تعذّر الإلغاء', 'Could not remove'), true); }
+    });
+    mount(m);
+  }
+
   async function open(id) {
     const order = (typeof _spOrderById === 'function' && _spOrderById(id)) || await (typeof _spEnsureFullOrder === 'function' ? _spEnsureFullOrder(id).catch(() => null) : null);
     if (!order) return;
@@ -221,26 +288,13 @@
     timeOpen = '';
     const m = document.createElement('div');
     m.id = 'scd-modal'; m.className = 'sp-postpone-overlay';
-    m.innerHTML = `<form class="sp-postpone-dialog scd-dialog" onsubmit="saveSpConfirmDeferral(event,'${H(String(id))}')">
-      <header><div><span class="sp-postpone-eyebrow">Shopify &#183; #${H(String(order.ref || '').replace(/^#+/, ''))}${order.client ? ' &#183; ' + H(order.client) : ''}</span><h3>${H(tx('تأجيل التواصل مع العميل', 'Postpone customer contact'))}</h3></div><button type="button" class="sp-postpone-close" onclick="document.getElementById('scd-modal').remove()" aria-label="${H(tx('إغلاق', 'Close'))}">&times;</button></header>
-      <p class="scd-intro">${H(tx('لم يُؤكَّد الطلب بعد — يُحسب ضمن «متابعة» ويصلك تنبيه في الموعد.', 'Not confirmed yet — counted under «Follow-up»; you are reminded at the time.'))}</p>
-      ${old && old.count ? `<p class="scd-count">${H(tx(`سبق تأجيل التواصل ${old.count} ${old.count === 1 ? 'مرة' : 'مرات'}`, `Already postponed ${old.count} time${old.count === 1 ? '' : 's'}`))}</p>` : ''}
-      <div class="scd-cols"><div class="scd-col">
-      <span class="sp-postpone-field-label">${H(tx('السبب', 'Reason'))}</span>
-      <div class="scd-reasons" role="radiogroup">${SCD_REASONS.map(([code]) => `<label class="scd-chip"><input type="radio" name="scd-reason" value="${code}" ${old?.reasonCode === code ? 'checked' : ''} onchange="document.getElementById('scd-note-wrap').classList.toggle('is-required', this.value==='other')"><span>${H(reasonLabel(code))}</span></label>`).join('')}</div>
-      <label id="scd-note-wrap" class="scd-note${old?.reasonCode === 'other' ? ' is-required' : ''}"><span>${H(tx('ملاحظة', 'Note'))}<em>${H(tx('(اختيارية — مطلوبة مع «سبب آخر»)', '(optional — required for «Other»)'))}</em></span><textarea id="scd-note" maxlength="240" rows="3" dir="auto" placeholder="${H(tx('مثال: الاتصال بعد الساعة 7 مساءً', 'e.g. call after 7 PM'))}">${H(old?.note || '')}</textarea></label>
-      </div><div class="scd-col">
-      <span class="sp-postpone-field-label">${H(tx('موعد التواصل', 'Contact at'))}</span>
-      <div class="scd-quick">${quick.map(([v, l]) => `<button type="button" data-v="${H(v)}" aria-pressed="${v === initial}" onclick="_scdPickTime(this)">${H(l)}</button>`).join('')}</div>
-      <div class="sp-postpone-calendar scd-cal" id="scd-calendar">${calendarHtml()}</div>
-      <div class="sp-postpone-time-row scd-time" id="scd-time">${timeHtml()}</div>
-      </div></div>
-      <p class="scd-err" role="alert"></p>
-      <footer>${old ? `<button type="button" class="sp-postpone-remove" onclick="cancelSpConfirmDeferral('${H(String(id))}')">${H(tx('إلغاء التأجيل', 'Remove postponement'))}</button>` : ''}<button type="button" class="sp-postpone-secondary" onclick="document.getElementById('scd-modal').remove()">${H(tx('إلغاء', 'Cancel'))}</button><button type="submit" class="sp-postpone-primary">${H(tx('حفظ الموعد', 'Save time'))}</button></footer></form>`;
-    m.addEventListener('click', e => { if (e.target === m) close(); });
-    m.addEventListener('keydown', e => { if (e.key !== 'Escape') return; e.stopPropagation(); if (timeOpen) { timeOpen = ''; redrawPicker(true); return; } close(); });
-    document.body.append(m);
-    m.querySelector('.scd-dialog')?.setAttribute('tabindex', '-1'); m.querySelector('.scd-dialog')?.focus({ preventScroll: true });
+    m.innerHTML = formHtml({
+      eyebrow: `Shopify &#183; #${H(String(order.ref || '').replace(/^#+/, ''))}${order.client ? ' &#183; ' + H(order.client) : ''}`,
+      intro: tx('لم يُؤكَّد الطلب بعد — يُحسب ضمن «متابعة» ويصلك تنبيه في الموعد.', 'Not confirmed yet — counted under «Follow-up»; you are reminded at the time.'),
+      count: old && old.count ? old.count : 0, reasonCode: old?.reasonCode || '', note: old?.note || '', quick, initial,
+      submit: `saveSpConfirmDeferral(event,'${H(String(id))}')`, remove: old ? `cancelSpConfirmDeferral('${H(String(id))}')` : '',
+    });
+    mount(m);
   }
 
   window._scdPickTime = btn => {
@@ -359,7 +413,7 @@
     btn.disabled = !(base && gateOk());
   }
 
-  window.SouliaConfirmDeferral = { awaitsConfirmation, active, isDue, badgeHtml, menuItemHtml, peekHtml, headHtml, reasonLabel };
+  window.SouliaConfirmDeferral = { awaitsConfirmation, active, isDue, badgeHtml, menuItemHtml, peekHtml, headHtml, reasonLabel, openCustom, whenShort };
   window.SouliaAddrCheck = { check, checkHtml, gateOk, sync };
   window._spConfirmDeferralActive = active;
   window.openSpConfirmDeferral = open;

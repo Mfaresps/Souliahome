@@ -168,7 +168,8 @@ export class OrderCreditService {
   async completeRefund(id: string, moveId: string, body: { method: string; date?: string; reference?: string }, actor: CreditActor) {
     this.assertAdmin(actor);
     const method = String(body.method || '').trim();
-    if (!['كاش', 'فودافون كاش', 'Instapay', 'تحويل بنكي'].includes(method)) throw new BadRequestException('اختر الخزنة التي خرج منها المبلغ');
+    // 'Paymob' = the customer was refunded from the Paymob dashboard (the Paymob clearing segment pays it).
+    if (!['كاش', 'فودافون كاش', 'Instapay', 'تحويل بنكي', 'Paymob'].includes(method)) throw new BadRequestException('اختر الخزنة التي خرج منها المبلغ');
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? String(body.date) : new Date().toISOString().slice(0, 10);
     const tx = await this.loadSale(id);
     const o = tx.toObject();

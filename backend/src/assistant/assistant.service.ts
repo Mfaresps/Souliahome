@@ -855,7 +855,7 @@ export class AssistantService {
     const topic = L('الخزنة', 'Vault');
     if (!this.can(user, 'admin')) return this.denied('vault', L('أرصدة الخزنة', 'Vault balances'), L, topic);
     const s: any = await this.settings.getSettings();
-    const segs = [[L('كاش', 'Cash'), s.vaultCash], [L('فودافون كاش', 'Vodafone Cash'), s.vaultVodafone], ['Instapay', s.vaultInstapay], [L('تحويل بنكي', 'Bank'), s.vaultBank]];
+    const segs = [[L('كاش', 'Cash'), s.vaultCash], [L('فودافون كاش', 'Vodafone Cash'), s.vaultVodafone], ['Instapay', s.vaultInstapay], [L('تحويل بنكي', 'Bank'), s.vaultBank], ...((Number(s.vaultPaymob) || 0) !== 0 ? [[L('Paymob (لم يُحوَّل بعد)', 'Paymob (not paid out yet)'), s.vaultPaymob]] : [])];
     const total = segs.reduce((x, r) => x + (Number(r[1]) || 0), 0);
     return {
       intent: 'vault', status: 'answered' as const,

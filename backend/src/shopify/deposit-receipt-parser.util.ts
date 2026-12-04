@@ -116,7 +116,7 @@ const FEE_LINE = /fee|total|deducted|الرسوم|الإجمالي|الاجما�
 // the later "الإجمالي" is the fee-inclusive amount.
 const PRIMARY_WALLET_AMOUNT = /[إا]جمال[يى]\s+المبل[غع]/i;
 const PAYMENT_AMOUNT_LABEL = /قيمة\s*ال(?:دفع|دقع|اقع)\s*[:：]?/;
-const WALLET_DETAILS_START = /^(?:من|إلى|الى|from|to|الرسوم|fees?|رقم\s+العملية|transaction\s+id)(?:\s|[:：]|$)/i;
+const WALLET_DETAILS_START = /^(?:من|إلى|الى|from|to|track\s+transaction|send\s+money|الرسوم|fees?|رقم\s+العملية|transaction\s+id)(?:\s|[:：]|$)/i;
 
 const SUCCESS_LINE = /success|approved transaction|your transaction|بنجاح|بنجاج|تمت العملية|تم الدفع/i;
 
@@ -230,6 +230,11 @@ function fromSuccessHeading(lines: string[]): number | null {
   return null;
 }
 
+function isInstapayAddressTransfer(text: string): boolean {
+  // New receipts retain these two controls even when grey From/To/@instapay labels vanish in OCR.
+  return /track\s+transaction/i.test(text) && /send\s+money/i.test(text);
+}
+
 function detectVault(text: string, hasTransferSentence: boolean): { method: ReceiptVault; pattern: ReceiptPattern } {
   if (USSD_MARKER.test(text) && (hasTransferSentence || PHONE.test(text))) {
     return { method: 'فودافون كاش', pattern: 'ussd' };
@@ -243,7 +248,7 @@ function detectVault(text: string, hasTransferSentence: boolean): { method: Rece
   // «vkswr3420@@instapay» — a black/white pass can read the @ twice.
   const handleText = recipientText.replace(/\s*@[\s@]*/g, '@').replace(/insta\s+pay/gi, 'instapay');
   const handles = handleText.match(INSTAPAY_HANDLE) || [];
-  const brandedInstapay = /insta\s*pay|mnstapay|\bipn\b|powered\s*by|living exp|نفقات المعيشة|مصاريف المعيشة/i.test(text) || handles.length > 0;
+  const brandedInstapay = isInstapayAddressTransfer(text) || /insta\s*pay|mnstapay|\bipn\b|powered\s*by|living exp|نفقات المعيشة|مصاريف المعيشة/i.test(text) || handles.length > 0;
   const walletDetails = /transaction\s*(?:id|date)|total amount deducted|رقم العملية|تاريخ العملية|تكلفة المعاملة|نوع العملية|حالة العملية/i.test(text)
     || (/الرسوم/.test(text) && /تم الدفع بنجا/.test(text));
   // The Vodafone Cash app's own receipt is recognisable by its labels even when its Arabic-Indic
@@ -252,7 +257,7 @@ function detectVault(text: string, hasTransferSentence: boolean): { method: Rece
   const bankWalletDestination = /(?:[إا]ل[يى]\s+(?:ال)?محفظ[هة]|طريقة\s+الدفع\s*[:：.]?\s*محفظ[تن][يى]|محفظ[تن][يى]\s+طريقة\s+الدفع)/i.test(text);
   if (!brandedInstapay && bankWalletDestination) return { method: 'فودافون كاش', pattern: 'wallet-app' };
   if (walletDetails && !brandedInstapay) return { method: PHONE.test(text) || vodafoneAppLabels ? 'فودافون كاش' : '', pattern: 'wallet-app' };
-  if (INSTAPAY_MARKER.test(text) || handles.length) {
+  if (INSTAPAY_MARKER.test(text) || handles.length || isInstapayAddressTransfer(text)) {
     if (WALLET_DESTINATION.test(destinationText)) return { method: 'فودافون كاش', pattern: 'instapay' };
     // A photographed screen can split the destination label or read its I as l/1.
     // Require the To label: a sender's @instapay address cannot identify the receiving vault.
@@ -409,7 +414,7 @@ export function parseReceiptText(rawText: string, walletLayout = false): ParsedR
   const paymentLabel = lines.findIndex(line => PAYMENT_AMOUNT_LABEL.test(line));
   const paymentLines = paymentLabel < 0 ? [] : [lines[paymentLabel].replace(PAYMENT_AMOUNT_LABEL, '').trim(), lines[paymentLabel + 1] || ''];
   const payment = paymentLines.map(line => /^\d{1,7}(?:\.\d{1,2})?$/.test(line) ? asAmount(line) : null).find(value => value != null) ?? null;
-  const currency = fromCurrencyMarker(lines, INSTAPAY_MARKER.test(text) || /@\s*insta\s*pay\b/i.test(text));
+  const currency = fromCurrencyMarker(lines, isInstapayAddressTransfer(text) || INSTAPAY_MARKER.test(text) || /@\s*insta\s*pay\b/i.test(text));
   const amountConflict = transfer != null && primaryWallet.amount != null && transfer !== primaryWallet.amount;
   const amount = ambiguous || primaryWallet.ambiguous || amountConflict ? null : transfer ?? primaryWallet.amount ?? payment ?? currency ?? fromSuccessHeading(lines) ?? (walletLayout ? fromWalletFigure(lines) : null);
   const { method, pattern } = detectVault(text, transfer != null);

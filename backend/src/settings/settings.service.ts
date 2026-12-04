@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
 import { LIVE_SYNC_HEADER, checkLiveBackup, exportUrl, liveSyncConfig } from './live-sync.util';
+import { VAULT_TOTAL_SUM, segmentAllowsNegative, vaultSegmentField, vaultSegmentsTotal } from '../vault/vault-segment.util';
 import { CARRIERS, carrierCodeFromName, carrierCodeFromLooseName } from '../shared/carriers.constants';
 import {
   R2Config,
@@ -334,6 +335,12 @@ export class SettingsService {
     // Replace bostaApiKey with a masked flag — never expose raw key to frontend
     obj['bostaApiKeySet'] = !!(obj['bostaApiKey'] as string);
     delete obj['bostaApiKey'];
+    // Paymob keys: flags only (where the key comes from), never the key.
+    obj['paymobApiKeySet'] = !!obj['paymobApiKey'] || !!process.env.PAYMOB_API_KEY;
+    obj['paymobApiKeySource'] = obj['paymobApiKey'] ? 'settings' : process.env.PAYMOB_API_KEY ? 'server' : '';
+    obj['paymobHmacSecretSet'] = !!obj['paymobHmacSecret'] || !!process.env.PAYMOB_HMAC_SECRET;
+    delete obj['paymobApiKey'];
+    delete obj['paymobHmacSecret'];
     // Same treatment for the webhook secret
     obj['bostaWebhookSecretSet'] = !!(obj['bostaWebhookSecret'] as string);
     delete obj['bostaWebhookSecret'];
@@ -396,6 +403,34 @@ export class SettingsService {
       clientId: s?.shopifyClientId || process.env.SHOPIFY_CLIENT_ID || '',
       clientSecret: s?.shopifyClientSecret || process.env.SHOPIFY_CLIENT_SECRET || '',
     };
+  }
+
+  /** Paymob keys from Settings first, else the server environment. */
+  async getPaymobCredentials(): Promise<{ apiKey: string; hmacSecret: string; source: '' | 'settings' | 'server' }> {
+    const s: any = await this.settingsModel.findOne().select('paymobApiKey paymobHmacSecret').lean().exec();
+    const stored = String(s?.paymobApiKey || '').trim();
+    const env = String(process.env.PAYMOB_API_KEY || '').trim();
+    return {
+      apiKey: stored || env,
+      hmacSecret: String(s?.paymobHmacSecret || '').trim() || String(process.env.PAYMOB_HMAC_SECRET || '').trim(),
+      source: stored ? 'settings' : env ? 'server' : '',
+    };
+  }
+
+  /** Saves the Paymob keys typed in Settings (only the fields given; '' clears that field). */
+  async savePaymobCredentials(input: { apiKey?: string; hmacSecret?: string }): Promise<void> {
+    const settings = await this.getSettings();
+    const set: Record<string, string> = {};
+    if (typeof input.apiKey === 'string') set.paymobApiKey = input.apiKey.trim();
+    if (typeof input.hmacSecret === 'string') set.paymobHmacSecret = input.hmacSecret.trim();
+    if (!Object.keys(set).length) return;
+    await this.settingsModel.updateOne({ _id: settings._id }, { $set: set }).exec();
+  }
+
+  /** Paymob integration switch (paymob/). Its own setter: the field is in no DTO, so PUT /settings can never flip it. */
+  async setPaymobEnabled(enabled: boolean): Promise<void> {
+    const settings = await this.getSettings();
+    await this.settingsModel.updateOne({ _id: settings._id }, { $set: { paymobEnabled: !!enabled } }).exec();
   }
 
   async saveShopifyConfig(input: { webhookSecret?: string; storeName?: string; accessToken?: string; clientId?: string; clientSecret?: string }): Promise<void> {
@@ -775,12 +810,13 @@ export class SettingsService {
   ): Promise<SettingsDocument> {
     const settings = session ? await this.getSettings(session) : await this.getSettings();
     if (!Number.isFinite(amount)) throw new BadRequestException('مبلغ الخزنة غير صالح');
-    const field = ({ vodafone:'vaultVodafone', instapay:'vaultInstapay', bank:'vaultBank' } as Record<string,string>)[segment] || 'vaultCash';
+    const field = vaultSegmentField(segment);
+    const mayGoNegative = segmentAllowsNegative(segment);
     const updated = await this.settingsModel.findOneAndUpdate({ _id: settings._id,
-      ...(session && amount < 0 ? { $expr: { $gte: [{ $ifNull: [`$${field}`, 0] }, -amount] } } : {}),
+      ...(session && amount < 0 && !mayGoNegative ? { $expr: { $gte: [{ $ifNull: [`$${field}`, 0] }, -amount] } } : {}),
     }, [
       { $set: { [field]: { $add: [{ $ifNull: [`$${field}`, 0] }, amount] } } },
-      { $set: { vaultBalance: { $sum: ['$vaultCash','$vaultVodafone','$vaultInstapay','$vaultBank'] } } },
+      { $set: { vaultBalance: { $sum: VAULT_TOTAL_SUM } } },
     ], { new: true, ...(session ? { session } : {}) }).exec();
     if (!updated) throw new BadRequestException('تعذر تحديث رصيد الخزنة');
     return updated;
@@ -790,16 +826,17 @@ export class SettingsService {
   async adjustReceiptVaultBalance(segment: string, amount: number, key: string, session?: ClientSession): Promise<SettingsDocument> {
     if (!key || !Number.isFinite(amount) || amount === 0) throw new BadRequestException('عملية العربون غير صالحة');
     const settings = session ? await this.getSettings(session) : await this.getSettings();
-    const field = ({ vodafone:'vaultVodafone', instapay:'vaultInstapay', bank:'vaultBank' } as Record<string,string>)[segment] || 'vaultCash';
+    const field = vaultSegmentField(segment);
+    const mayGoNegative = segmentAllowsNegative(segment);
     const result = await this.settingsModel.findOneAndUpdate({
       _id: settings._id, vaultReceiptOperations: { $ne: key },
-      ...(amount < 0 ? { [field]: { $gte: -amount } } : {}),
+      ...(amount < 0 && !mayGoNegative ? { [field]: { $gte: -amount } } : {}),
     }, [
       { $set: {
         [field]: { $add: [{ $ifNull: [`$${field}`, 0] }, amount] },
         vaultReceiptOperations: { $concatArrays: [{ $ifNull: ['$vaultReceiptOperations', []] }, [key]] },
       } },
-      { $set: { vaultBalance: { $sum: ['$vaultCash','$vaultVodafone','$vaultInstapay','$vaultBank'] } } },
+      { $set: { vaultBalance: { $sum: VAULT_TOTAL_SUM } } },
     ], { new: true, ...(session ? { session } : {}) }).exec();
     if (result) return result;
     const currentQuery = this.settingsModel.findById(settings._id);
@@ -1028,6 +1065,7 @@ export class SettingsService {
     'complaints',
     'complaintevidence',
     'shopifyorders',
+    'shopifyabandonedcheckouts',
     'depositreceiptidentities',
     'followups',
     'mentions',
@@ -1108,7 +1146,7 @@ export class SettingsService {
     const config = { ...raw };
     for (const key of ['_id', '__v', 'createdAt', 'updatedAt', 'vaultPass', 'bostaApiKey',
       'bostaWebhookSecret', 'shopifyWebhookSecret', 'shopifyStoreName', 'shopifyAccessToken', 'shopifyClientId', 'shopifyClientSecret', 'r2SecretAccessKey', 'vaultBalance', 'vaultCash', 'vaultVodafone',
-      'vaultInstapay', 'vaultBank', 'vaultReceiptOperations', 'r2LastRun']) delete config[key];
+      'vaultInstapay', 'vaultBank', 'vaultPaymob', 'vaultReceiptOperations', 'r2LastRun', 'paymobApiKey', 'paymobHmacSecret']) delete config[key];
     return config;
   }
 
@@ -1196,6 +1234,7 @@ export class SettingsService {
         vaultVodafone: settings?.vaultVodafone || 0,
         vaultInstapay: settings?.vaultInstapay || 0,
         vaultBank: settings?.vaultBank || 0,
+        vaultPaymob: settings?.vaultPaymob || 0,
         vaultReceiptOperations: settings?.vaultReceiptOperations || [],
       },
       offers: {
@@ -1392,6 +1431,7 @@ export class SettingsService {
     'expensepayees',
     'complaints',
     'shopifyorders',
+    'shopifyabandonedcheckouts',
     'followups',
     'mentions',
     'discountotps',
@@ -1477,6 +1517,7 @@ export class SettingsService {
           settings.vaultVodafone = 0;
           settings.vaultInstapay = 0;
           settings.vaultBank = 0;
+          settings.vaultPaymob = 0;
           settings.vaultBalance = 0;
           settings.discountCodes = [];
           settings.discountBundles = [];
@@ -2017,8 +2058,9 @@ export class SettingsService {
           settings.vaultVodafone = Number(backupData.vault_balances.vaultVodafone) || 0;
           settings.vaultInstapay = Number(backupData.vault_balances.vaultInstapay) || 0;
           settings.vaultBank = Number(backupData.vault_balances.vaultBank) || 0;
+          settings.vaultPaymob = Number(backupData.vault_balances.vaultPaymob) || 0;
           settings.vaultReceiptOperations = Array.isArray(backupData.vault_balances.vaultReceiptOperations) ? backupData.vault_balances.vaultReceiptOperations.filter((key: unknown) => typeof key === 'string') : [];
-          settings.vaultBalance = settings.vaultCash + settings.vaultVodafone + settings.vaultInstapay + settings.vaultBank;
+          settings.vaultBalance = vaultSegmentsTotal(settings);
           restoreResults['vault_balances'] = 1;
         }
         if (backupData.offers) {
@@ -2174,7 +2216,7 @@ export class SettingsService {
     customers:      ['clients', 'suppliers', 'purchaseorders', 'supplierreturnorders', 'supplierledgerentries', 'supplierreturnstatements', 'supplierreturnstatementimages', 'purchaseinvoiceimages'],
     expenses:       ['expenses', 'expensepayees'],
     vault:          ['vaultentries', 'vaultbalances'],
-    other:          ['brandlogos', 'complaints', 'complaintevidence', 'followups', 'tags', 'shopifyorders', 'depositreceiptidentities', 'orderaudits', 'mentions',
+    other:          ['brandlogos', 'complaints', 'complaintevidence', 'followups', 'tags', 'shopifyorders', 'shopifyabandonedcheckouts', 'depositreceiptidentities', 'orderaudits', 'mentions',
                      'drafts', 'discountotps', 'securityauditlogs', 'employeeshifts',
                      'employeeleaves', 'employeeperformancelogs', 'demandanalysislogs', 'users',
                      'knowledgefolders', 'knowledgecards', 'knowledgeauditlogs', 'knowledgeimportlogs'],
@@ -2465,14 +2507,15 @@ export class SettingsService {
     const currentSettings = await this.settingsModel.findOne().exec();
     const bv = backupData?.vault_balances;
     preview['vault_balances'] = {
-      backupVaultTotal:  bv ? (Number(bv.vaultCash||0)+Number(bv.vaultVodafone||0)+Number(bv.vaultInstapay||0)+Number(bv.vaultBank||0)) : null,
-      currentVaultTotal: currentSettings ? ((currentSettings.vaultCash||0)+(currentSettings.vaultVodafone||0)+(currentSettings.vaultInstapay||0)+(currentSettings.vaultBank||0)) : null,
+      backupVaultTotal:  bv ? vaultSegmentsTotal(bv) : null,
+      currentVaultTotal: currentSettings ? vaultSegmentsTotal(currentSettings) : null,
       backupDetails:  bv || null,
       currentDetails: currentSettings ? {
         vaultCash:      currentSettings.vaultCash,
         vaultVodafone:  currentSettings.vaultVodafone,
         vaultInstapay:  currentSettings.vaultInstapay,
         vaultBank:      currentSettings.vaultBank,
+        vaultPaymob:    currentSettings.vaultPaymob || 0,
       } : null,
     };
 
@@ -2513,8 +2556,9 @@ export class SettingsService {
             settings.vaultVodafone = Number(backupData.vault_balances.vaultVodafone) || 0;
             settings.vaultInstapay = Number(backupData.vault_balances.vaultInstapay) || 0;
             settings.vaultBank = Number(backupData.vault_balances.vaultBank) || 0;
+            settings.vaultPaymob = Number(backupData.vault_balances.vaultPaymob) || 0;
             settings.vaultReceiptOperations = Array.isArray(backupData.vault_balances.vaultReceiptOperations) ? backupData.vault_balances.vaultReceiptOperations.filter((key: unknown) => typeof key === 'string') : [];
-            settings.vaultBalance = settings.vaultCash + settings.vaultVodafone + settings.vaultInstapay + settings.vaultBank;
+            settings.vaultBalance = vaultSegmentsTotal(settings);
             await settings.save();
             restoreResults['vault_balances'] = 1;
           }

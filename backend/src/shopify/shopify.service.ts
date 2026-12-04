@@ -84,11 +84,15 @@ import { depositFromShopifyNote } from './shopify-note-deposit.util';
 import { shopifyDiscountCodesOf } from './shopify-discount-codes.util';
 import { DEPOSIT_NO_PENDING_REQUESTS, depositOrderConflict } from './deposit-order-conflict.util';
 import { ReportUser, shopifyReportAllows, canSeeShopifyDepositTotals } from '../shared/shopify-report-access.util';
+import { orderPaidOnlineAtCheckout, paymobConfirmBlock } from '../paymob/paymob.util';
+import { AbandonedCheckoutsService } from './abandoned/abandoned-checkouts.service';
 
 @Injectable()
 export class ShopifyService {
   @PushOptional() @PushInject(NotificationsService) private readonly notifications?: NotificationsService;
   @PushOptional() @PushInject(FollowUpsService) private readonly followUpsService?: FollowUpsService;
+  // Links a new order to the abandoned checkout it came from («السلات المتروكة» → recovered).
+  @PushOptional() @PushInject(AbandonedCheckoutsService) private readonly abandonedCheckouts?: AbandonedCheckoutsService;
 
   async reactToComment(id: string, commentId: string, userId: string, userName: string, reaction: unknown) {
     const result = await setCommentReaction(this.shopifyOrderModel, id, commentId, false, userId, userName, reaction, async event => {
@@ -178,6 +182,14 @@ export class ShopifyService {
    * get their bundle data read. Order records only — sales are never touched. Background, never throws.
    */
   onModuleInit(): void {
+    // Orders saved before `sourceName` existed: copy it out of the stored Shopify payload once (idempotent).
+    setTimeout(() => {
+      this.shopifyOrderModel.updateMany(
+        { $or: [{ sourceName: { $exists: false } }, { sourceName: '' }], 'rawData.source_name': { $nin: [null, ''] } },
+        [{ $set: { sourceName: '$rawData.source_name' } }] as any,
+      ).exec().then((r: any) => { if (r?.modifiedCount) this.logger.log(`Order source backfill: ${r.modifiedCount} order(s)`); })
+        .catch((e: Error) => this.logger.warn(`Order source backfill failed: ${e.message}`));
+    }, 12000);
     setTimeout(() => {
       (async () => {
         // ⚠ $elemMatch, not a plain $nin on the array path: $nin [null] fails an order that mixes
@@ -319,6 +331,7 @@ export class ShopifyService {
       const order = await this.shopifyOrderModel.create({
         shopifyId,
         ref,
+        sourceName: String(orderData.source_name || ''),
         client: clientName,
         phone: clientPhone,
         ...shopifyContact(orderData),
@@ -384,10 +397,11 @@ export class ShopifyService {
       // Tell open Orders workspaces to revalidate their current page after the
       // saved order (including its assignment/deposit summary) is visible.
       this.emit('shopify:order-created', { id: String(order._id) });
+      void this.abandonedCheckouts?.onOrderCreated(orderData, order);
       // Bundle name/quantity come from GraphQL — read in the background, never delaying this webhook.
       this.refreshBundlesSoon(order._id, orderData);
       const itemCount = items.reduce((sum, item) => sum + item.qty, 0);
-      await this.notifications?.enqueue('order', 'order:shopify:' + shopifyId, order.ref, 'shopify:' + order._id, undefined, undefined, { orderTotal: order.total, itemCount, assignedUserId: order.assignedTo || undefined });
+      await this.notifications?.enqueue('order', 'order:shopify:' + shopifyId, order.ref, 'shopify:' + order._id, undefined, undefined, { orderTotal: order.total, itemCount, assignedUserId: order.assignedTo || undefined, ...(orderPaidOnlineAtCheckout(order) ? { paidOnline: true } : {}) });
       return { saved: true, id: String(order._id) };
     } catch (err) {
       this.logger.error(`❌ خطأ: ${err.message}`);
@@ -412,6 +426,8 @@ export class ShopifyService {
         forAssignee ? `أوردر جديد مُسند إليك: #${cleanRef}` : `أوردر جديد مُسند إلى ${assigneeName}: #${cleanRef}`,
         `العميل: ${order.client || '-'}`,
         `الإجمالي: ${order.total || 0} EGP`,
+        // ⚠ Wire line, parsed by the page (toast + notification card) into a «Paid online» badge.
+        ...(orderPaidOnlineAtCheckout(order) ? ['الدفع: مدفوع أونلاين'] : []),
       ].join('\n');
 
     const admins = await this.usersService.findAdmins();
@@ -1241,6 +1257,14 @@ export class ShopifyService {
 
   /** Full single-order read for the workspace. The caller applies receipt visibility. */
   async getOrderDetail(orderId: string): Promise<ShopifyOrderDocument> {
+    // «shopify:<Shopify order id>» — the invoice of a confirmed sale reads its order's pre-confirmation history
+    // (receipts, edits, deferrals) for the shared order timeline. The raw Shopify payload is not needed there.
+    const byShopify = /^shopify:(\d{1,20})$/.exec(String(orderId || ''));
+    if (byShopify) {
+      const o = await this.shopifyOrderModel.findOne({ shopifyId: byShopify[1] }).select('-rawData').lean();
+      if (!o) throw new NotFoundException('Order not found');
+      return o as ShopifyOrderDocument;
+    }
     if (!/^[a-f\d]{24}$/i.test(orderId)) throw new BadRequestException('Invalid order id');
     const order = await this.shopifyOrderModel.findById(orderId).lean();
     if (!order) throw new NotFoundException('Order not found');
@@ -1357,18 +1381,23 @@ export class ShopifyService {
       if (o.cancelled || o.shopifyCancelled || tags.includes('cancelled')) return 'cancelled';
       if (o.status === 'rejected') return 'rejected';
       const d = deposit(o);
-      if (d.amount > 0) return 'deposit-paid';
+      // Paid in full (a Paymob checkout, or deposits covering the whole order) reads «Fully Paid», not «Deposit Paid».
+      // ⚠ Mirrored by `_spConfirmationStatus` in index.html.
+      if (d.amount > 0) return d.amount >= (Number(o.total) || 0) - 0.5 ? 'fully-paid' : 'deposit-paid';
       if (d.pending.some((r: any) => Number(r.amount) > 0)) return 'deposit-review';
       if (o.shipWithoutDeposit && !recorded(o)) return 'no-deposit';
       if (tags.includes('needs_support')) return 'attention';
       if (tags.includes('confirmed') || o.confirmationApproved || o.status === 'approved') return 'easy';
       return 'attention';
     };
-    const filterKeys = ['ship-without-deposit', 'deposit-paid', 'no-deposit', 'deposit-paid-in-stock', 'stock-blocked', 'shipping-postponed', 'confirmation-deferred'];
+    const filterKeys = ['ship-without-deposit', 'deposit-paid', 'paid-online', 'no-deposit', 'deposit-paid-in-stock', 'stock-blocked', 'shipping-postponed', 'confirmation-deferred'];
+    // Paid online = an approved Paymob payment on the order. ⚠ Mirrored by SP_FILTERS «paid-online» in index.html.
+    const paidOnline = (o: any) => (o.depositReceipts || []).some((r: any) => r?.source === 'paymob' && r.status === 'معتمد' && Number(r.amount) > 0);
     const matchesCard = (o: any, key: string) => {
       const block = stockBlock(o);
       if (key === 'ship-without-deposit') return !o.cancelled && !!o.shipWithoutDeposit && !recorded(o);
       if (key === 'deposit-paid') return !o.cancelled && recorded(o);
+      if (key === 'paid-online') return !o.cancelled && paidOnline(o);
       if (key === 'no-deposit') return !o.cancelled && !recorded(o);
       if (key === 'deposit-paid-in-stock') return !o.cancelled && o.status === 'pending' && recorded(o) && !block.missing && !block.short;
       if (key === 'stock-blocked') return !o.cancelled && o.status === 'pending' && !!(block.missing || block.short);
@@ -1535,7 +1564,15 @@ export class ShopifyService {
       // The list never needs the OCR record, audit trails, or private image key.
       const receipts = (o.depositReceipts || []).map((r: any) => ({ id: r.id, status: r.status, amount: r.amount, method: r.method,
         imageDeleted: r.imageDeleted, submittedById: r.submittedById, submittedBy: r.submittedBy,
-        submittedAt: r.submittedAt, reviewedAt: r.reviewedAt, workflow: r.workflow, needsReview: r.needsReview }));
+        submittedAt: r.submittedAt, reviewedAt: r.reviewedAt, workflow: r.workflow, needsReview: r.needsReview,
+        // A Paymob deposit shows its own card (no image): the source + the masked payer, never the full number.
+        ...(r.source === 'paymob' ? { source: 'paymob', vaultTxNo: r.vaultTxNo || '', vaultEntryId: r.vaultEntryId || '', paymob: {
+          transactionId: r.paymob?.transactionId || '', paymentId: r.paymob?.paymentId || '', paymobOrderId: r.paymob?.paymobOrderId || '',
+          sourceType: r.paymob?.sourceType || '', masked: r.paymob?.masked || '', paidAt: r.paymob?.paidAt || '', valueDate: r.paymob?.valueDate || '',
+          paidAmount: r.paymob?.paidAmount || 0, feeTotal: r.paymob?.feeTotal || 0, otherReference: r.paymob?.otherReference || '',
+          integrationId: r.paymob?.integrationId || '', payerName: r.paymob?.payerName || '', cardBrand: r.paymob?.cardBrand || '',
+          issuerBank: r.paymob?.issuerBank || '' }, paymobReductions: r.paymobReductions || [] } : {}) }));
+      // ⚠ The masked payer only — never a full card / wallet number.
       return { ...o, depositReceipts: receipts,
         customerOrderCount: customerCounts.get(phoneKey(o.phone || o.clientPhone))?.size || 0,
         unshippedSiblings: (siblingsByPhone.get(phoneKey(o.phone || o.clientPhone)) || []).filter(x => String(x.id) !== String(o._id)),
@@ -1550,6 +1587,10 @@ export class ShopifyService {
     return { rows, page: actualPage, limit, total, allCount: orders.length,
       pendingCount: orders.filter(o => o.status === 'pending').length, tabCount: tab === 'pending' ? orders.filter(o => o.status === 'pending').length : orders.length,
       filterCounts, baseCount: cardBase.length, assignmentCounts,
+      // The «العرابين» tab badge: receipts awaiting a manager over ALL orders (the page holds only one page of them).
+      // ⚠ Same rule as getDepositReviewOrders; admins only (the review queue is admin-only).
+      depositReviewCount: (viewer as any)?.role === 'admin' ? orders.reduce((n, o: any) => n + (o.depositReceipts || [])
+        .filter((r: any) => r.status === 'معلق' && (r.workflow?.version !== 2 || r.workflow.stage === 'requested')).length, 0) : null,
       starredCount: cardBase.filter(o => (!statusFilter || matchesCard(o, statusFilter)) && !!o.starred).length,
       filteredIds: filtered.filter(o => o.status === 'pending' && !o.cancelled).map(o => String(o._id)),
       selectionRows: filtered.filter(o => o.status === 'pending' && !o.cancelled).map(o => {
@@ -1612,6 +1653,10 @@ export class ShopifyService {
       throw new BadRequestException({ code: 'SHOPIFY_SHIPPING_POSTPONED', dueAt: shippingPostponement.dueAt, message: 'هذا الأوردر مؤجل للشحن حتى الموعد المحدد' });
     }
     if (order.itemSyncConflict) throw new BadRequestException('راجع تعارض أصناف Shopify قبل التحضير والشحن');
+    // A Paymob payment not booked yet would leave the deposit at 0 and Bosta would collect the full
+    // amount from a customer who already paid online (paymob/paymob.util.ts).
+    const paymobBlock = paymobConfirmBlock(order);
+    if (paymobBlock) throw new BadRequestException({ code: paymobBlock.code, message: paymobBlock.message });
     if (order.editRequest?.status === 'معلق') throw new BadRequestException('راجع طلب تعديل الأوردر قبل التحضير والشحن');
     // An edit left Soulia's total different from what Shopify charged: confirming needs an explicit acknowledgement.
     const divergence: any = (order as any).shopifyDivergence;
@@ -1688,7 +1733,7 @@ export class ShopifyService {
       id: r.id,
       amount: r.amount,
       method: r.method,
-      note: r.noImage ? 'عربون — بدون صورة تحويل (معتمد)' : 'عربون — إيصال تحويل معتمد',
+      note: r.source === 'paymob' ? 'مدفوع إلكترونيًا عبر Paymob (مؤكَّد من Paymob)' : r.noImage ? 'عربون — بدون صورة تحويل (معتمد)' : 'عربون — إيصال تحويل معتمد',
       date: r.reviewedAt || now.toISOString(),
       by: r.submittedBy,
       source: 'deposit-receipt',
@@ -1708,6 +1753,8 @@ export class ShopifyService {
       imageDeleted: !!r.imageDeleted,
       noImage: !!r.noImage,
       noImageReason: r.noImageReason || '',
+      // A Paymob payment keeps what the invoice, its print and image show (masked payer only).
+      ...(r.source === 'paymob' ? { source: 'paymob', paymob: r.paymob || null } : {}),
       needsReview: !!r.needsReview,
       submittedBy: r.submittedBy,
       submittedAt: r.submittedAt,

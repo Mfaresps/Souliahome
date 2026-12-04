@@ -18,6 +18,8 @@ export const STAFF_TYPES = TYPES.filter(type => !(ADMIN_TYPES as readonly string
 export interface NotificationDetails { followupAt?: string; followupReason?: string; afterSalesAction?: string; editRequestId?: string; releaseVersion?: string; announcementText?: string; announcementCategory?: string; pointDelta?: number; pointReason?: string; weekly?: boolean; balance?: number; earned?: number; deducted?: number; assignedUserId?: string; assignedToYou?: boolean; actionKey?: string; status?: 'pending' | 'approved' | 'rejected' | 'modified'; changedFields?: string[]; expiresAt?: string; actorUserId?: string; actorName?: string; amount?: number; pendingApproval?: boolean; vaultName?: string; commentId?: string | number; receiptId?: string; depositId?: string; commentText?: string; followupComment?: boolean; orderTotal?: number; itemCount?: number; deliveryStatus?: string; }
 export interface NotificationDetails { postponedUntil?: string; deliveryReason?: string; deliveryReasonOriginal?: string; reaction?: string; }
 export interface NotificationDetails { prepRef?: string; orderCount?: number; postponedById?: string; }
+/** A new order already paid online (Paymob) at checkout — the push says so. */
+export interface NotificationDetails { paidOnline?: boolean; }
 function cleanText(value: string | undefined, length: number) {
   return String(value || '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, length);
 }
@@ -79,7 +81,7 @@ export function notificationBody(type: NotificationType, ref: string, details: N
   if (type === 'shopifyChange') return orderLabel + ' · ' + (details.changedFields || []).map(key => FIELD_LABELS[key]?.[language === 'en' ? 1 : 0]).filter(Boolean).join(', ');
   if (type === 'orderEdit') return `${orderLabel} · ${language === 'en' ? details.status === 'approved' ? 'Edit approved' : 'Edit rejected' : details.status === 'approved' ? 'تم قبول التعديل' : 'تم رفض التعديل'} · ${actor}`;
   if (type === 'followup' && ['followup-scheduled', 'followup-due'].includes(details.actionKey || '')) {
-    const reasons: Record<string, string[]> = { confirmation_contact: ['إعادة التواصل لتأكيد الطلب', 'Contact customer to confirm order'], awaiting_deposit: ['متابعة سداد العربون', 'Follow up deposit payment'], confirm_details: ['تأكيد بيانات الطلب مع العميل', 'Confirm order details with customer'], awaiting_customer: ['بانتظار رد العميل', 'Waiting for customer reply'], customer_postponed: ['تأجيل بناءً على طلب العميل', 'Postponed by customer'], carrier_delay: ['بانتظار شركة الشحن', 'Waiting for carrier'], awaiting_return: ['بانتظار استلام المرتجع', 'Awaiting returned goods'] };
+    const reasons: Record<string, string[]> = { confirmation_contact: ['إعادة التواصل لتأكيد الطلب', 'Contact customer to confirm order'], abandoned_call_later: ['معاودة الاتصال بعميل السلة المتروكة', 'Call back the abandoned-cart customer'], awaiting_deposit: ['متابعة سداد العربون', 'Follow up deposit payment'], confirm_details: ['تأكيد بيانات الطلب مع العميل', 'Confirm order details with customer'], awaiting_customer: ['بانتظار رد العميل', 'Waiting for customer reply'], customer_postponed: ['تأجيل بناءً على طلب العميل', 'Postponed by customer'], carrier_delay: ['بانتظار شركة الشحن', 'Waiting for carrier'], awaiting_return: ['بانتظار استلام المرتجع', 'Awaiting returned goods'] };
     const reason = reasons[details.followupReason || '']?.[language === 'en' ? 1 : 0] || '';
     const at = new Date(details.followupAt || '');
     const date = Number.isFinite(at.getTime()) ? new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'ar-EG', {timeZone:'Africa/Cairo',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}).format(at) : '';
@@ -111,7 +113,8 @@ export function notificationBody(type: NotificationType, ref: string, details: N
     const status = details.assignedToYou ? language === 'en' ? 'Assigned to You' : 'مُسند إليك' : language === 'en' ? 'New Order Received' : 'تم استلام طلب جديد';
     const count = details.itemCount;
     const items = Number.isInteger(count) && count! >= 0 ? language === 'en' ? `${count} ${count === 1 ? 'item' : 'items'}` : `عدد القطع: ${count}` : '';
-    return `${orderLabel}${amount ? language === 'en' ? ` · EGP ${amount}` : ` · ${amount} ج.م.` : ''}${items ? ` · ${items}` : ''} · ${status}`;
+    const online = details.paidOnline ? (language === 'en' ? ' · Paid online' : ' · مدفوع أونلاين') : '';
+    return `${orderLabel}${amount ? language === 'en' ? ` · EGP ${amount}` : ` · ${amount} ج.م.` : ''}${online}${items ? ` · ${items}` : ''} · ${status}`;
   }
   if (type === 'deliveryPostponed') {
     const raw = cleanText(details.postponedUntil, 80);

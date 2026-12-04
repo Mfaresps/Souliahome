@@ -82,6 +82,27 @@ export interface DepositReceipt {
   refundReason?: string;
   refundVaultEntryId?: string;
   refundVaultTxNo?: string;
+  /**
+   * 'paymob' = an online payment confirmed by Paymob itself and booked by the system (paymob/).
+   * No image, no manager review; staff cannot edit, withdraw or reject it.
+   */
+  source?: 'paymob';
+  paymob?: {
+    transactionId: string;
+    paymentId: string;
+    paymobOrderId?: string;
+    /** What the customer paid at Paymob (the receipt `amount` drops by later partial refunds). */
+    paidAmount: number;
+    feeTotal: number;
+    sourceType: string;
+    masked: string;
+    paidAt: string;
+    valueDate: string;
+    /** Display only, copied from Paymob: integration, wallet/bank reference, payer name, card brand, issuer bank. */
+    integrationId?: string; otherReference?: string; payerName?: string; cardBrand?: string; issuerBank?: string;
+  };
+  /** Partial refunds returned by Paymob before the order was confirmed (each lowered `amount`). */
+  paymobReductions?: Array<{ key: string; amount: number; at: string; vaultTxNo: string; state?: 'booking' | 'done' }>;
 }
 
 @Schema({ timestamps: true })
@@ -103,6 +124,11 @@ export class ShopifyOrder {
 
   @Prop({ default: '' })
   customerEmail: string;
+
+  /** Where the order was placed — Shopify `source_name` («web» = Online Store, «pos», «shopify_draft_order», an app id).
+   *  Kept on its own: the order list leaves out `rawData`. Shown as «… from Online Store» under the order number. */
+  @Prop({ default: '' })
+  sourceName: string;
 
   @Prop({ default: '' })
   shopifyCustomerId: string;
@@ -379,6 +405,15 @@ export class ShopifyOrder {
   /** Prevents receipt writes/confirmation from racing the pending-order refund sequence. */
   @Prop({ default: '' })
   receiptCancelLock: string;
+
+  /**
+   * Paymob state of the order (paymob/paymob.util.ts `OrderPaymobStatus`), written only by the Paymob
+   * service: none (only failed attempts) · test · pending (paid, not booked yet) · review · booked ·
+   * dismissed (an admin confirmed it holds no Paymob money). Read by approveOrder's guard.
+   * ⚠ `type: Object` — a nullable object @Prop without it kills the API at module load.
+   */
+  @Prop({ type: Object, default: null })
+  paymob: Record<string, any> | null;
 
   /**
    * The order was cancelled ON SHOPIFY while it carried approved deposit money.

@@ -117,6 +117,14 @@ pipeline {
           } catch (e) {
             echo 'Turnstile keys (soulia-turnstile) not set in Jenkins — the built-in robot check stays.'
           }
+          // «Paymob»: مفتاح API بالمعرّف soulia-paymob-api-key (Secret text) → PAYMOB_API_KEY. غيابه لا يُفشل النشر،
+          // لكن طلبات Paymob المدفوعة تبقى محجوزة عن التأكيد حتى يُضاف (paymob/).
+          try {
+            withCredentials([string(credentialsId: 'soulia-paymob-api-key', variable: 'PAYMOB_PROBE')]) { }
+            binds << string(credentialsId: 'soulia-paymob-api-key', variable: 'PAYMOB_API_KEY')
+          } catch (e) {
+            echo 'Paymob API key (soulia-paymob-api-key) not set in Jenkins — Paymob payments are not checked.'
+          }
           withCredentials(binds) {
             sh deployCmd
           }

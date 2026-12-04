@@ -8,6 +8,8 @@ export const ACCESS_ROLE_PERMISSIONS = new Set([
   'vault','users','settings','shopify-orders','shopify-prepare-ship','shopify-reassign',
   'shopify-cancel','shopify-cancel-request','shopify-deposit-upload','shopify-deposit-no-image','shopify-deposit-no-image-otp','shopify-edit-direct','shopify-bundle-discount-override','shopify-free-shipping',
   'shopify-followup-board',
+  // «السلات المتروكة» (Dec 4, 2026) — see shopify/abandoned/.
+  'shopify-abandoned','shopify-abandoned-convert',
   'csp-view','csp-create','csp-edit','csp-delete','csp-manage-folders','csp-analytics',
   'csp-export','csp-import','delivery-manual-confirm','delivery-view-audit',
   'purchase-create','purchase-view','purchase-edit-price','categories-view','categories-create',
@@ -76,6 +78,9 @@ export function normalizeRolePermissions(value: unknown): string[] {
   if (perms.includes('shopify-free-shipping') && !perms.includes('shopify-orders')) perms.push('shopify-orders');
   // The follow-up board is a tab of the Shopify orders page.
   if (perms.includes('shopify-followup-board') && !perms.includes('shopify-orders')) perms.push('shopify-orders');
+  // Abandoned checkouts are a tab of the Shopify page; converting one means seeing them.
+  if (perms.includes('shopify-abandoned-convert') && !perms.includes('shopify-abandoned')) perms.push('shopify-abandoned');
+  if (perms.includes('shopify-abandoned') && !perms.includes('shopify-orders')) perms.push('shopify-orders');
   // The no-image entry opens from the deposit-upload dialog, so it implies that perm.
   if (perms.some(key => key === 'shopify-deposit-no-image' || key === 'shopify-deposit-no-image-otp')) {
     if (!perms.includes('shopify-deposit-upload')) perms.push('shopify-deposit-upload');

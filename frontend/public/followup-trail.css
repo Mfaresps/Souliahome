@@ -10,6 +10,16 @@
 #fu-comment-popup #fu-comment-subtitle{font-size:.72rem!important;white-space:normal!important;overflow-wrap:anywhere;line-height:1.4}
 #fu-comment-popup .fu-thread-close{width:28px;height:28px;flex-shrink:0;font-size:1.5rem}
 #fu-comment-popup #fu-comment-reason-banner{flex-shrink:0}
+#fu-comment-popup #fu-comment-reason-banner:empty{display:none}
+/* Ticket number under the title, the reason beside it (owner, Dec 4, 2026). */
+#fu-comment-popup .fu-thread-meta{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:3px;min-width:0}
+#fu-comment-popup .fu-thread-meta:empty{display:none}
+#fu-comment-popup .fu-thread-meta>span{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%;padding:2px 8px;border-radius:999px;font-size:.7rem;font-weight:600;line-height:1.5}
+#fu-comment-popup .fu-thread-meta svg{flex:none}
+#fu-comment-popup .fu-meta-ticket{background:var(--bg-alt);border:1px solid var(--border);color:var(--text);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.68rem!important;letter-spacing:.01em}
+#fu-comment-popup .fu-meta-reason{background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8}
+#fu-comment-popup .fu-meta-reason>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.dark-mode #fu-comment-popup .fu-meta-reason{background:rgba(59,130,246,.12);border-color:rgba(59,130,246,.35);color:#93c5fd}
 #fu-comment-popup .fu-reason-banner{margin:5px 14px 0;padding:4px 8px;border-radius:8px;font-size:.72rem;line-height:1.4}
 #fu-comment-popup .fu-thread-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:10px 14px;scroll-padding:10px}
 #fu-comment-popup .fu-timeline-item{align-items:flex-start;gap:10px;padding-bottom:12px}

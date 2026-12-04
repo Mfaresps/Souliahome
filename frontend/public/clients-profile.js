@@ -1,6 +1,7 @@
 /* Customer list and profile. All analysis comes from the complete server-side order history. */
 window.SouliaClients = (() => {
   const CLIENTS_PAGE_SIZE = 30;
+  let loadedFilter = '';
   let rows = [], loading = null, loadingPage = 0, loadingQuery = '', loadedAt = 0, loadedPage = 0, loadedQuery = '', loadedRevision = '', profile = null, serial = 0;
   let listTotal = null, listHasMore = false, serverPagedList = false;
   let account = '', dataEpoch = 0;
@@ -12,6 +13,9 @@ window.SouliaClients = (() => {
   let navigationState = null;
   const connectedSockets = new WeakSet();
   let filter = 'all', query = '';
+  // Segments (owner, Dec 4, 2026): the list is read through one segment and/or governorate; the server returns every
+  // segment's count + value and the governorates' counts with each page (GET /clients?segment=&gov=).
+  const seg = { segment: '', gov: '', data: null, open: '' };
   const $ = selector => document.querySelector(selector);
   const tr = (ar, en) => currentLang === 'en' ? en : ar;
   const e = value => esc(String(value ?? ''));
@@ -67,11 +71,13 @@ window.SouliaClients = (() => {
     const known = !force && cached(reference);
     if (known) return known;
     if (profileTasks.has(reference)) return profileTasks.get(reference);
-    const lookup = /^order:(transaction|shopify):(.+)$/.exec(reference);
+    // `order:abandoned:<cart id>` — a cart's window opens its customer (owner, Dec 4, 2026), even with no order.
+    const lookup = /^order:(transaction|shopify|abandoned):(.+)$/.exec(reference);
     if (!force && lookup) {
       for (const item of new Set(profileCache.values())) {
         if (item.expires <= Date.now() || item.revision !== revision()) continue;
-        if (item.data.history.some(r => lookup[1] === 'transaction' ? r.source === 'transaction' && r.id === lookup[2]
+        if (lookup[1] === 'abandoned' ? (item.data.abandoned || []).some(c => c.id === lookup[2])
+          : item.data.history.some(r => lookup[1] === 'transaction' ? r.source === 'transaction' && r.id === lookup[2]
           : r.orderId === lookup[2] || r.source === 'shopify' && r.id === lookup[2])) return remember(item.data, reference);
       }
     }
@@ -95,7 +101,8 @@ window.SouliaClients = (() => {
   async function load(force = false) {
     const requestedQuery = String($('#clients-search')?.value || '').trim();
     if (loading && loadingPage === clientsPage && loadingQuery === requestedQuery) return loading;
-    if (!force && loadedPage === clientsPage && loadedQuery === requestedQuery && loadedAt && Date.now() - loadedAt < 30000 && loadedRevision === revision()) return rows;
+    const requestedFilter = seg.segment + '|' + seg.gov;
+    if (!force && loadedPage === clientsPage && loadedQuery === requestedQuery && loadedFilter === requestedFilter && loadedAt && Date.now() - loadedAt < 30000 && loadedRevision === revision()) return rows;
     const requestedRevision = revision();
     const requestedPage = clientsPage;
     const epoch = dataEpoch;
@@ -103,13 +110,18 @@ window.SouliaClients = (() => {
     loadingQuery = requestedQuery;
     const params = new URLSearchParams({ page: String(requestedPage) });
     if (requestedQuery) params.set('q', requestedQuery);
+    if (seg.segment) params.set('segment', seg.segment);
+    if (seg.gov) params.set('gov', seg.gov);
     loading = api('/clients?' + params.toString()).then(data => {
-      if (epoch !== dataEpoch || requestedPage !== clientsPage || requestedQuery !== String($('#clients-search')?.value || '').trim()) return rows;
+      if (epoch !== dataEpoch || requestedPage !== clientsPage || requestedQuery !== String($('#clients-search')?.value || '').trim()
+        || requestedFilter !== seg.segment + '|' + seg.gov) return rows;
       const envelope = Array.isArray(data) ? { rows: data, total: data.length, hasMore: false } : data;
       if (!Array.isArray(envelope?.rows)) throw new Error(tr('Unable to load clients', 'Unable to load clients'));
       rows = envelope.rows; listTotal = Number.isFinite(envelope.total) ? envelope.total : null;
       listHasMore = !!envelope.hasMore; serverPagedList = !Array.isArray(data);
-      loadedAt = Date.now(); loadedPage = requestedPage; loadedQuery = requestedQuery; loadedRevision = requestedRevision;
+      loadedAt = Date.now(); loadedPage = requestedPage; loadedQuery = requestedQuery; loadedRevision = requestedRevision; loadedFilter = requestedFilter;
+      // Staff get the segment names and governorates without counts (KPIs are admins only) — the menus still draw.
+      seg.data = envelope.rules ? { segments: envelope.segments || null, govs: envelope.govs || [], customers: envelope.customers, rules: envelope.rules } : null;
       return rows;
     }).finally(() => { if (epoch === dataEpoch && loadingPage === requestedPage && loadingQuery === requestedQuery) loading = null; });
     return loading;
@@ -124,11 +136,211 @@ window.SouliaClients = (() => {
       ? `<div class="cp-table-scroll"><table class="cp-table"><thead><tr><th></th><th>${tr('العميل','Client')}</th><th>${tr('التقييم','Assessment')}</th><th>${tr('نجاح الاستلام','Delivery success')}</th><th>${tr('المتبقي','Due')}</th></tr></thead><tbody>${`<tr><td>${bar('16px',16)}</td><td>${bar('140px',18)}<small>${bar('110px',12)}</small></td><td>${bar('110px',24)}</td><td>${bar('44px',18)}</td><td>${bar('70px',18)}</td></tr>`.repeat(6)}</tbody></table></div>`
       : `<article class="cp-client-card" aria-hidden="true"><div class="cp-card-top"><span class="cp-avatar ss-skeleton"></span><div><span class="cp-client-name">${bar('140px',18)}</span><small class="cp-name-orders">${bar('80px',12)}</small><small>${bar('110px',12)}</small></div>${bar('16px',16)}</div><span class="cp-badge">${bar('110px',16)}</span><footer>${bar('140px',12)}</footer></article>`.repeat(6);
   }
+  // ── Segments bar ─────────────────────────────────────────────────────────
+  // Four groups of written rules (⚠ mirror backend client-segments.util.ts) + governorate chips. A tile shows its
+  // count and value; clicking it narrows the list (again = off). The chosen rule is stated in one line.
+  const SEG_GROUPS = [
+    ['value', ['القيمة', 'Value'], ['top-value', 'high-aov']],
+    ['frequency', ['التكرار', 'Frequency'], ['frequent', 'new', 'lapsed']],
+    ['chance', ['فرص', 'Opportunities'], ['cart-open', 'cart-only']],
+    ['care', ['تحتاج انتباهًا', 'Needs care'], ['returns', 'failed', 'caution']],
+  ];
+  const SEG_NAME = {
+    'top-value': ['الأعلى قيمة', 'Top value'], 'high-aov': ['متوسط طلب مرتفع', 'High order value'],
+    frequent: ['يطلبون كثيرًا', 'Frequent buyers'], new: ['عملاء جدد', 'New customers'], lapsed: ['توقفوا عن الطلب', 'Stopped ordering'],
+    'cart-open': ['تركوا سلة', 'Left a cart'], 'cart-only': ['سلة فقط بلا طلب', 'Cart, never ordered'],
+    returns: ['لهم مرتجعات أو استبدال', 'Returns or exchanges'], failed: ['تعثّر تسليم طلب لهم', 'Failed delivery'], caution: ['تأكيد أو عربون قبل الشحن', 'Confirm or deposit first'],
+  };
+  const SEG_ICON = {
+    value: '<path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/>',
+    frequency: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
+    chance: '<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3h2.6l2.3 11.2a2 2 0 0 0 2 1.6h8.1a2 2 0 0 0 2-1.5L21.5 7H6.2"/>',
+    care: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+    place: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0114 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  };
+  const segIco = (k, size = 15) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SEG_ICON[k]}</svg>`;
+  function segRule(key, r = {}) {
+    const top = Math.round((r.topShare || 0.2) * 100), f = r.frequentOrders || 3, nd = r.newDays || 30, ld = r.lapsedDays || 90, lo = r.lapsedOrders || 2, x = r.aovFactor || 1.5;
+    return {
+      'top-value': tr(`أعلى ${top}% من العملاء حسب قيمة الطلبات المستلَمة.`, `The top ${top}% of customers by delivered order value.`),
+      'high-aov': tr(`متوسط طلبهم المستلَم ${x} ضعف متوسط المتجر أو أكثر.`, `Their average delivered order is at least ${x}× the store average.`),
+      frequent: tr(`استلموا ${f} طلبات أو أكثر.`, `${f} or more delivered orders.`),
+      new: tr(`أول طلب لهم خلال آخر ${nd} يومًا.`, `First order within the last ${nd} days.`),
+      lapsed: tr(`طلبوا ${lo} مرات أو أكثر، ولم يطلبوا منذ ${ld} يومًا.`, `${lo}+ orders, none in the last ${ld} days.`),
+      'cart-open': tr('لهم سلة متروكة ما زالت قيد المتابعة.', 'They have an abandoned cart still in follow-up.'),
+      'cart-only': tr('تركوا سلة ولم يطلبوا أي طلب بعد.', 'They left a cart and have never ordered.'),
+      returns: tr('لهم مرتجع أو استبدال واحد على الأقل.', 'At least one return or exchange.'),
+      failed: tr('فشل تسليم طلب واحد على الأقل لهم (رفض الاستلام، تعذّر الوصول، عنوان غير صحيح…).', 'At least one delivery failed (refused, unreachable, wrong address…).'),
+      caution: tr('تقييم الاستلام يوصي بالتأكيد أو العربون قبل الشحن.', 'The delivery assessment advises confirming or a deposit before shipping.'),
+    }[key] || '';
+  }
+  const govLabel = g => {
+    if (!g || g === 'none') return tr('بدون عنوان', 'No address');
+    const group = typeof CITY_GROUPS !== 'undefined' ? CITY_GROUPS.find(x => x.bostaEn === g) : null;
+    return currentLang === 'en' || !group ? g : group.label;
+  };
+  const segBadge = p => p.badge && SEG_NAME[p.badge]
+    ? `<span class="cs-badge cs-badge-${e(p.badge)}" title="${e(segRule(p.badge, seg.data?.rules))}">${e(tr(...SEG_NAME[p.badge]))}</span>` : '';
+  // Two menus (owner, Dec 4, 2026 — the tile grid + chip row became menus: faster to read, take one line):
+  // «الشريحة» (grouped, icon per group) and «المحافظة» (with its own search). Counts and values are KPIs —
+  // admins only (the server does not even send them to anyone else). Keyboard: ↑/↓, Enter, Escape; outside click closes.
+  const canKpi = () => typeof isAdmin === 'function' && isAdmin();
+  const segGroupOf = k => (SEG_GROUPS.find(x => x[2].includes(k)) || ['value'])[0];
+  const CHECK = '<svg class="cs-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  const CHEV = '<svg class="cs-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  const ALL_ICON = '<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>';
+  const allIco = (size = 15) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ALL_ICON}</svg>`;
+  const money = v => `<bdi>${fmtN(Math.round(Number(v) || 0))}</bdi> ${tr('ج', 'EGP')}`;
+  function segMenuHtml(d) {
+    const kpi = canKpi();
+    const opt = (key, name, count, value, icon) => {
+      const on = seg.segment === key;
+      return `<button type="button" role="option" class="cs-opt${on ? ' is-on' : ''}" aria-selected="${on}" data-cs-seg="${e(key)}"${key ? ` title="${e(segRule(key, d.rules))}"` : ''}>
+        <span class="cs-opt-ico">${icon || ''}</span><span class="cs-opt-name">${e(name)}</span>
+        ${kpi && count != null ? `<span class="cs-opt-kpi"><b><bdi>${n(count)}</bdi></b>${value != null ? `<small>${money(value)}</small>` : ''}</span>` : ''}${on ? CHECK : ''}</button>`;
+    };
+    return `<div class="cs-pop cs-pop-seg" role="listbox" aria-label="${e(tr('الشريحة', 'Segment'))}">
+      ${opt('', tr('كل العملاء', 'All customers'), kpi ? d.customers : null, null, allIco())}
+      ${SEG_GROUPS.map(([g, label, keys]) => `<div class="cs-pop-g">${segIco(g, 13)}<span>${e(tr(...label))}</span></div>
+        ${keys.map(k => { const st = d.segments?.[k] || {}; return opt(k, tr(...SEG_NAME[k]), st.count, st.value); }).join('')}`).join('')}
+    </div>`;
+  }
+  function govMenuHtml(d) {
+    const kpi = canKpi(), govs = d.govs || [];
+    const opt = (g, count) => {
+      const on = seg.gov === g;
+      return `<button type="button" role="option" class="cs-opt${on ? ' is-on' : ''}" aria-selected="${on}" data-cs-gov="${e(g)}" data-cs-find="${e(normalizeUiSearch(g ? govLabel(g) + ' ' + g : ''))}">
+        <span class="cs-opt-name">${e(g ? govLabel(g) : tr('كل المحافظات', 'All governorates'))}</span>
+        ${kpi && count != null ? `<span class="cs-opt-kpi"><b><bdi>${n(count)}</bdi></b></span>` : ''}${on ? CHECK : ''}</button>`;
+    };
+    return `<div class="cs-pop cs-pop-gov">
+      <label class="cs-find">${segIco('place', 14)}<input type="search" id="cs-gov-find" autocomplete="off" placeholder="${e(tr('بحث عن محافظة…', 'Search governorates…'))}" aria-label="${e(tr('بحث عن محافظة', 'Search governorates'))}"></label>
+      <div class="cs-pop-list" role="listbox" aria-label="${e(tr('المحافظة', 'Governorate'))}">
+        ${opt('', kpi ? govs.reduce((t, x) => t + (x.count || 0), 0) : null)}${govs.map(x => opt(x.gov, x.count)).join('')}
+        <div class="cs-none" hidden>${tr('لا توجد محافظة بهذا الاسم', 'No governorate matches')}</div>
+      </div></div>`;
+  }
+  // The toolbar's tools (owner, Dec 4, 2026 — one field like the Shopify orders tab): sort (admins, as before) ·
+  // grid / list · ⋯ exports. Sort and view values stay in the hidden inputs #clients-order-filter / #clients-view-mode.
+  const TOOL_ICON = {
+    sort: '<path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/>',
+    grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
+    more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+    excel: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 13l6 6M15 13l-6 6"/>',
+    archive: '<path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/>',
+    csv: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
+  };
+  const toolIco = (k, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TOOL_ICON[k]}</svg>`;
+  const SORTS = [['orders', ['الأكثر طلبات', 'Most orders']], ['spent', ['الأعلى إنفاقًا', 'Top spenders']], ['total', ['الأعلى مبيعات', 'Top sales']], ['name', ['أبجدي', 'Alphabetical']]];
+  const sortValue = () => $('#clients-order-filter')?.value || 'orders';
+  // The list (one line per customer) is the default view (owner, Dec 4, 2026); the grid is one click away.
+  const viewValue = () => $('#clients-view-mode')?.value || 'list';
+  function toolMenuHtml(kind) {
+    const item = (act, label, icon, on) => `<button type="button" role="menuitem" class="cs-opt${on ? ' is-on' : ''}" data-cs-act="${act}"><span class="cs-opt-ico">${icon || ''}</span><span class="cs-opt-name">${e(label)}</span>${on ? CHECK : ''}</button>`;
+    if (kind === 'sort') return `<div class="cs-pop cs-pop-tool" role="menu" aria-label="${e(tr('الترتيب', 'Sort'))}">${SORTS.map(([v, l]) => item('sort:' + v, tr(...l), '', sortValue() === v)).join('')}</div>`;
+    return `<div class="cs-pop cs-pop-tool" role="menu" aria-label="${e(tr('تصدير', 'Export'))}">
+      ${item('excel', tr('تصدير Excel', 'Export to Excel'), toolIco('excel', 15))}
+      ${item('archive', tr('نسخة كاملة (Excel متعدد الأوراق)', 'Full offline copy (multi-sheet Excel)'), toolIco('archive', 15))}
+      ${item('csv', tr('تصدير CSV', 'Export CSV'), toolIco('csv', 15))}</div>`;
+  }
+  function paintTools() {
+    const host = $('#clients-tools');
+    if (!host) return;
+    const tool = (kind, label, icon) => `<div class="cs-dd cs-tool-dd${seg.open === kind ? ' is-open' : ''}"><button type="button" class="cs-icon-btn" data-cs-open="${kind}" aria-haspopup="menu" aria-expanded="${seg.open === kind}" title="${e(label)}" aria-label="${e(label)}">${icon}</button>${seg.open === kind ? toolMenuHtml(kind) : ''}</div>`;
+    const sortLabel = tr('الترتيب: ', 'Sort: ') + tr(...(SORTS.find(x => x[0] === sortValue()) || SORTS[0])[1]);
+    host.innerHTML = `${canKpi() ? tool('sort', sortLabel, toolIco('sort')) : ''}
+      <div class="cs-view" role="group" aria-label="${e(tr('طريقة العرض', 'View'))}">
+        <button type="button" class="cs-icon-btn" data-cs-act="view:grid" aria-pressed="${viewValue() === 'grid'}" title="${e(tr('عرض الشبكة', 'Grid view'))}" aria-label="${e(tr('عرض الشبكة', 'Grid view'))}">${toolIco('grid')}</button>
+        <button type="button" class="cs-icon-btn" data-cs-act="view:list" aria-pressed="${viewValue() === 'list'}" title="${e(tr('عرض القائمة', 'List view'))}" aria-label="${e(tr('عرض القائمة', 'List view'))}">${toolIco('list')}</button>
+      </div>
+      ${tool('more', tr('تصدير', 'Export'), toolIco('more'))}`;
+  }
+  function runAction(act) {
+    seg.open = '';
+    if (act.startsWith('sort:')) { const i = $('#clients-order-filter'); if (i) i.value = act.slice(5); paintSegments(); renderList(); return; }
+    if (act.startsWith('view:')) { const i = $('#clients-view-mode'); if (i) i.value = act.slice(5); clientsPage = 1; paintSegments(); renderList(); return; }
+    paintSegments();
+    if (act === 'excel' && typeof exportClientsExcel === 'function') exportClientsExcel();
+    if (act === 'archive' && typeof openArchiveExport === 'function') openArchiveExport('clients');
+    if (act === 'csv' && typeof exportClientsCsv === 'function') exportClientsCsv();
+  }
+  function paintSegments() {
+    const host = $('#clients-segments'), ruleHost = $('#clients-rule');
+    paintTools();
+    if (!host) return;
+    const d = seg.data;
+    if (!d) { host.innerHTML = ''; if (ruleHost) ruleHost.innerHTML = ''; host.closest('.cs-field')?.classList.remove('has-segs'); return; }
+    host.closest('.cs-field')?.classList.add('has-segs');
+    const kpi = canKpi();
+    const segName = seg.segment ? tr(...SEG_NAME[seg.segment]) : tr('كل العملاء', 'All customers');
+    const segCount = kpi ? (seg.segment ? d.segments?.[seg.segment]?.count : d.customers) : null;
+    const govName = seg.gov ? govLabel(seg.gov) : tr('كل المحافظات', 'All governorates');
+    const trigger = (kind, label, icon, value, count) => `<div class="cs-dd${seg.open === kind ? ' is-open' : ''}${(kind === 'seg' ? seg.segment : seg.gov) ? ' is-set' : ''}">
+      <button type="button" class="cs-trigger" data-cs-open="${kind}" aria-haspopup="listbox" aria-expanded="${seg.open === kind}" title="${e(label + ': ' + value)}">
+        <span class="cs-trigger-ico">${icon}</span><b class="cs-trigger-val">${e(value)}</b>
+        ${count != null ? `<span class="cs-trigger-n"><bdi>${n(count)}</bdi></span>` : ''}${CHEV}</button>
+      ${seg.open === kind ? (kind === 'seg' ? segMenuHtml(d) : govMenuHtml(d)) : ''}</div>`;
+    host.innerHTML = `${trigger('seg', tr('الشريحة', 'Segment'), seg.segment ? segIco(segGroupOf(seg.segment)) : allIco(), segName, segCount)}
+      <span class="cs-sep" aria-hidden="true"></span>
+      ${trigger('gov', tr('المحافظة', 'Governorate'), segIco('place'), govName, null)}`;
+    if (ruleHost) ruleHost.innerHTML = seg.segment || seg.gov ? `<span class="cs-rule-txt">${seg.segment ? `<b>${e(segName)}</b> — ${e(segRule(seg.segment, d.rules))}` : ''}${seg.segment && seg.gov ? ' · ' : ''}${seg.gov ? `${tr('في', 'in')} <b>${e(govName)}</b>` : ''}</span><button type="button" class="cs-clear" data-cs-clear>${tr('مسح الفلتر', 'Clear filter')}</button>` : '';
+    if (seg.open) {
+      const pop = document.querySelector('#clients-field .cs-pop');
+      if (seg.open === 'gov') $('#cs-gov-find')?.focus({ preventScroll: true });
+      else (pop?.querySelector('.cs-opt.is-on') || pop?.querySelector('.cs-opt'))?.focus({ preventScroll: true });
+    }
+  }
+  function openMenu(kind) { seg.open = seg.open === kind ? '' : kind; paintSegments(); }
+  function closeMenu(focusTrigger) {
+    if (!seg.open) return;
+    const kind = seg.open; seg.open = ''; paintSegments();
+    if (focusTrigger) $(`#clients-field [data-cs-open="${kind}"]`)?.focus();
+  }
+  function setSegment(next) {
+    if (next.segment !== undefined) seg.segment = next.segment;
+    if (next.gov !== undefined) seg.gov = next.gov;
+    seg.open = '';
+    clientsPage = 1; selectedClientNames.clear();
+    paintSegments(); showLoading(); renderList();
+  }
+  function filterGovs(q) {
+    const want = normalizeUiSearch(q || '').trim();
+    let shown = 0;
+    document.querySelectorAll('#clients-field .cs-pop-gov [data-cs-gov]').forEach(b => {
+      const hit = !want || (b.dataset.csGov && b.dataset.csFind.includes(want));
+      b.hidden = !hit; if (hit) shown++;
+    });
+    const none = $('#clients-field .cs-none'); if (none) none.hidden = shown > 0;
+  }
+  document.addEventListener('click', event => {
+    const t = event.target;
+    if (!(t instanceof Element)) return;
+    if (!t.closest('#clients-field, #clients-rule')) { if (seg.open) closeMenu(false); return; }
+    const act = t.closest('[data-cs-act]');
+    if (act) { runAction(act.dataset.csAct); return; }
+    const opener = t.closest('[data-cs-open]');
+    if (opener) { openMenu(opener.dataset.csOpen); return; }
+    const so = t.closest('[data-cs-seg]');
+    if (so) { setSegment({ segment: so.dataset.csSeg }); $('#clients-field [data-cs-open="seg"]')?.focus(); return; }
+    const go = t.closest('[data-cs-gov]');
+    if (go) { setSegment({ gov: go.dataset.csGov }); $('#clients-field [data-cs-open="gov"]')?.focus(); return; }
+    if (t.closest('[data-cs-clear]')) setSegment({ segment: '', gov: '' });
+  });
+  document.addEventListener('input', event => { if (event.target?.id === 'cs-gov-find') filterGovs(event.target.value); });
+  document.addEventListener('keydown', event => {
+    if (!seg.open || !event.target?.closest?.('#clients-field')) return;
+    const opts = [...document.querySelectorAll('#clients-field .cs-pop .cs-opt')].filter(o => !o.hidden);
+    const i = opts.indexOf(document.activeElement);
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(true); }
+    else if (event.key === 'ArrowDown') { event.preventDefault(); opts[Math.min(opts.length - 1, i + 1)]?.focus(); }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); if (i <= 0 && seg.open === 'gov') $('#cs-gov-find')?.focus(); else opts[Math.max(0, i - 1)]?.focus(); }
+    else if (event.key === 'Enter' && event.target.id === 'cs-gov-find') { event.preventDefault(); opts[0]?.click(); }
+  }, true);
   async function renderList() {
     if (!$('#clients-list-view')) return;
     syncAccount();
-    const sortControl = $('#clients-order-filter');
-    if (sortControl) sortControl.hidden = !isAdmin();
+    paintTools();
     const key = routeKey();
     if (key) {
       view(true);
@@ -149,26 +361,31 @@ window.SouliaClients = (() => {
     try { await load(); }
     catch (error) { if (epoch === dataEpoch) { host.innerHTML = failure(error.message); host.setAttribute('aria-busy', 'false'); } return; }
     if (epoch === dataEpoch) host.setAttribute('aria-busy', 'false');
+    paintSegments();
     if (epoch !== dataEpoch || requestedPage !== clientsPage || requestedQuery !== String($('#clients-search')?.value || '').trim() || currentPage !== 'clients' || routeKey()) return;
     const tokens = normalizeUiSearch($('#clients-search')?.value || '').split(/\s+/).filter(Boolean);
-    const debt = $('#clients-has-remaining')?.value;
     const sort = isAdmin() ? $('#clients-order-filter')?.value : 'orders';
     let data = rows.filter(p => {
       const blob = normalizeUiSearch([p.name, ...p.phones, p.email].join(' '));
-      return tokens.every(token => blob.includes(token)) && (debt === '1' ? p.money.remaining > 0 : debt === '0' ? p.money.remaining <= 0
-        : debt === 'no-invoice' ? p.stats.invoices === 0 : true);
+      return tokens.every(token => blob.includes(token));
     });
-    data.sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name) : sort === 'total' ? b.money.total - a.money.total
-      : sort === 'remaining' ? b.money.remaining - a.money.remaining : b.stats.orders - a.stats.orders);
+    if (!seg.segment || sort !== 'orders') data.sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name) : sort === 'total' ? b.money.total - a.money.total
+      : sort === 'spent' ? (b.spent ?? b.money.total) - (a.spent ?? a.money.total) : b.stats.orders - a.stats.orders);
     if (listTotal !== null) clientsPage = Math.max(1, Math.min(clientsPage, Math.ceil(listTotal / CLIENTS_PAGE_SIZE) || 1));
     const pageRows = serverPagedList ? data : data.slice((clientsPage - 1) * CLIENTS_PAGE_SIZE, clientsPage * CLIENTS_PAGE_SIZE);
     const isList = $('#clients-view-mode')?.value === 'list';
     host.className = isList ? 'cp-list' : 'cp-client-grid'; host.style.display = '';
     const select = p => `<input type="checkbox" data-cp-select="${e(p.key)}" aria-label="${e(tr('تحديد ', 'Select ') + p.name)}" ${selectedClientNames.has(p.key) ? 'checked' : ''}>`;
-    const name = p => `<a class="cp-client-name" href="${e(pathFor(p))}" data-cp-open="${e(p.key)}">${e(p.name)}</a><small class="cp-name-orders">${n(p.stats.orders)} ${tr('طلبات', 'orders')}</small>${p.stats.invoices === 0 ? `<small class="cp-no-invoice">${tr('بدون فاتورة حتى الآن', 'No invoice yet')}</small>` : ''}`;
+    const name = p => `<a class="cp-client-name" href="${e(pathFor(p))}" data-cp-open="${e(p.key)}">${e(p.name)}</a>${segBadge(p)}<small class="cp-name-orders">${n(p.stats.orders)} ${tr('طلبات', 'orders')}</small>${p.stats.invoices === 0 ? `<small class="cp-no-invoice">${p.stats.orders === 0 && p.stats.abandoned ? tr('سلة متروكة فقط', 'Abandoned cart only') : tr('بدون فاتورة حتى الآن', 'No invoice yet')}</small>` : ''}`;
     const rate = p => p.stats.deliveryRate === null ? '—' : n(p.stats.deliveryRate) + '%';
-    host.innerHTML = !pageRows.length ? `<div class="cp-empty">${tr('لا يوجد عملاء مطابقون', 'No matching clients')}</div>` : isList
-      ? `<div class="cp-table-scroll"><table class="cp-table"><thead><tr><th></th><th>${tr('العميل', 'Client')}</th><th>${tr('التقييم', 'Assessment')}</th><th>${tr('نجاح الاستلام', 'Delivery success')}</th><th>${tr('المتبقي', 'Due')}</th></tr></thead><tbody>${pageRows.map(p => `<tr><td>${select(p)}</td><td>${name(p)}<small><bdi>${e(p.phone || p.email || '—')}</bdi></small></td><td>${badge(p)}</td><td>${rate(p)}</td><td>${fmtJ(p.money.remaining)}</td></tr>`).join('')}</tbody></table></div>`
+    // List view = one line per customer (owner, Dec 4, 2026): name + segment badge | phone | orders | assessment |
+    // delivery success | total spent (delivered orders — «المتبقي» left the list; it is a carrier-settlement figure).
+    const spentOf = p => p.spent != null ? p.spent : p.money.total;
+    const listOrders = p => `<bdi>${n(p.stats.orders)}</bdi>${p.stats.invoices === 0 ? ` <span class="cp-row-note">${p.stats.orders === 0 && p.stats.abandoned ? tr('سلة فقط', 'Cart only') : tr('بدون فاتورة', 'No invoice')}</span>` : ''}`;
+    const listRow = p => `<tr><td class="cp-c-sel">${select(p)}</td><td class="cp-c-name"><span class="cp-row-name"><a class="cp-client-name" href="${e(pathFor(p))}" data-cp-open="${e(p.key)}" title="${e(p.name)}">${e(p.name)}</a>${segBadge(p)}</span></td>
+      <td class="cp-c-phone"><bdi dir="ltr">${e(p.phone || p.email || '—')}</bdi></td><td class="cp-c-orders">${listOrders(p)}</td><td>${badge(p)}</td><td class="cp-c-num">${rate(p)}</td><td class="cp-c-num cp-c-spent">${fmtJ(spentOf(p))}</td></tr>`;
+    host.innerHTML = !pageRows.length ? `<div class="cp-empty">${seg.segment || seg.gov ? tr('لا يوجد عملاء في هذه الشريحة', 'No customers in this segment') : tr('لا يوجد عملاء مطابقون', 'No matching clients')}</div>` : isList
+      ? `<div class="cp-table-scroll"><table class="cp-table cp-table-rows"><thead><tr><th class="cp-c-sel"></th><th>${tr('العميل', 'Client')}</th><th>${tr('الهاتف', 'Phone')}</th><th>${tr('الطلبات', 'Orders')}</th><th>${tr('التقييم', 'Assessment')}</th><th class="cp-c-num">${tr('نجاح الاستلام', 'Delivery success')}</th><th class="cp-c-num" title="${e(tr('قيمة الطلبات التي استلمها العميل', 'Value of the orders the customer received'))}">${tr('إجمالي ما أنفقه', 'Total spent')}</th></tr></thead><tbody>${pageRows.map(listRow).join('')}</tbody></table></div>`
       : pageRows.map(p => `<article class="cp-client-card" data-cp-card="${e(p.key)}"><div class="cp-card-top"><span class="cp-avatar" aria-hidden="true">${e(p.name.slice(0, 1))}</span><div>${name(p)}<small><bdi>${e(p.phone || p.email || tr('بدون بيانات تواصل', 'No contact details'))}</bdi></small></div>${select(p)}</div>${badge(p)}<footer>${tr('آخر طلب', 'Last order')} · ${e(fmtDate(p.lastOrder))}</footer></article>`).join('');
     const pagination = $('#clients-pagination');
     if (listTotal !== null) renderPagination('clients-pagination', listTotal, clientsPage, CLIENTS_PAGE_SIZE, 'setClientsPage');
@@ -200,7 +417,7 @@ window.SouliaClients = (() => {
     const requestEpoch = dataEpoch;
     if (navigationState?.reference === key) {
       filter = navigationState.filter; query = navigationState.query; ticketsOpen = navigationState.ticketsOpen; navigationState = null;
-    } else if (!matches(profile, key)) { filter = 'all'; query = ''; ticketsOpen = false; }
+    } else if (!matches(profile, key)) { filter = 'all'; query = ''; ticketsOpen = false; profileTab = ''; }
     profile = null; view(true);
     const fast = cached(key);
     if (!fast) $('#clients-profile-view').innerHTML = backLink() + `<div class="cp-empty" role="status">${tr('جارٍ تحميل بروفايل العميل…', 'Loading customer profile…')}</div>`;
@@ -230,8 +447,39 @@ window.SouliaClients = (() => {
     if (['valued', 'reliable'].includes(p.assessment)) return tr(`استلم ${s.delivered} طلبات بنجاح؛ لا توجد مشكلات تخص العميل في آخر ${s.recentOrders} طلبات محسومة.`, `${s.delivered} successful deliveries; no customer-related issues in the last ${s.recentOrders} resolved orders.`);
     return tr('البيانات الحالية لا تكفي للحكم على انتظام العميل.', 'The available history is insufficient to assess consistency.');
   }
+  // «السلات المتروكة» on the profile (owner, Dec 4, 2026): every cart the customer left, newest first — its number
+  // opens the cart window on the Shopify page (when the user may open carts), its follow-up status, or the order it
+  // became. Carts are never counted as orders above.
+  function cartStatus(c) {
+    if (c.state === 'recovered' || c.state === 'converted') return { text: tr('أصبحت طلبًا', 'Became an order'), ref: c.orderRef, tone: 'done' };
+    const st = (typeof ABANDONED_FU_STATUSES !== 'undefined' ? ABANDONED_FU_STATUSES : []).find(x => x.ar === c.status || x.code === c.status);
+    const label = st ? (currentLang === 'en' ? st.en : st.ar) : c.status;
+    if (c.state === 'closed') return { text: label || tr('مغلقة', 'Closed'), tone: 'closed' };
+    return { text: label || tr('قيد المتابعة', 'In follow-up'), tone: st?.code === 'new' || !st ? 'new' : 'open' };
+  }
+  function cartsHtml(p) {
+    const carts = p.abandoned || [];
+    if (!carts.length) return '';
+    const canOpen = !!window.SouliaAbandoned?.can?.();
+    return `<div class="cp-table-scroll"><table class="cp-table"><thead><tr><th>${tr('السلة', 'Cart')}</th><th>${tr('التاريخ', 'Date')}</th><th>${tr('القيمة', 'Value')}</th><th>${tr('الحالة', 'Status')}</th></tr></thead><tbody>${carts.map(c => {
+        const st = cartStatus(c);
+        const ref = canOpen ? `<button type="button" class="cp-text-action cp-invoice-link" data-cp-cart="${e(c.id)}"><bdi dir="ltr">#${e(c.ref || '—')}</bdi></button>` : `<bdi dir="ltr">#${e(c.ref || '—')}</bdi>`;
+        return `<tr><td>${ref}</td><td>${e(fmtDate(c.date))}</td><td data-cp-amount data-label="${tr('القيمة', 'Value')}">${fmtJ(c.total)}</td><td><span class="cp-cart-st cp-cart-${st.tone}">${e(st.text)}${st.ref ? ` <bdi dir="ltr">#${e(st.ref)}</bdi>` : ''}</span></td></tr>`;
+      }).join('')}</tbody></table></div>`;
+  }
+  // «الفواتير والطلبات» | «السلات المتروكة» are two tabs of ONE card (owner, Dec 4, 2026). A customer with carts but no
+  // order opens on the carts tab. The orders' filters and search belong to the orders tab only.
+  let profileTab = '';
+  function setProfileTab(next) {
+    profileTab = next === 'carts' ? 'carts' : 'orders';
+    document.querySelectorAll('#clients-profile-view [data-cp-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.cpTab === profileTab)));
+    const filters = $('#clients-profile-view .cp-filters'); if (filters) filters.hidden = cartsTab();
+    paintOrders();
+  }
+  const cartsTab = () => profileTab === 'carts' && (profile?.abandoned || []).length > 0;
   function paintProfile() {
     const p = profile, s = p.stats;
+    if (!profileTab) profileTab = !s.orders && (p.abandoned || []).length ? 'carts' : 'orders';
     if (navigationState && matches(p, navigationState.reference)) navigationState = null;
     const stat = (value, title, cls = '') => `<div class="cp-metric ${cls}"><strong>${value}</strong><span>${title}</span></div>`;
     const contact = p.phones.length ? p.phones.map(phone => {
@@ -242,7 +490,7 @@ window.SouliaClients = (() => {
     const segments = ['delivered', 'failed', 'cancelledBefore', 'cancelledAfter', 'active', ...(s.unknown ? ['unknown'] : [])];
     $('#clients-profile-view').innerHTML = `<div class="cp-profile">
       ${backLink()}
-      <header class="cp-header"><div class="cp-identity"><span class="cp-avatar cp-avatar-large" aria-hidden="true">${e(p.name.slice(0, 1))}</span><div><h1 tabindex="-1">${e(p.name)}</h1><div class="cp-header-meta"><span class="cp-name-orders">${n(s.orders)} ${tr('طلبات', 'orders')}</span><bdi class="cp-code">${e(p.code || '')}</bdi><button class="cp-text-action" data-cp="copy-profile">${tr('نسخ الرابط', 'Copy link')}</button></div><p>${tr('عميل منذ', 'Customer since')} ${e(fmtDate(p.firstOrder))} <span>·</span> ${tr('آخر طلب', 'Last order')} ${e(fmtDate(p.lastOrder))}</p></div></div>${badge(p)}</header>
+      <header class="cp-header"><div class="cp-identity"><span class="cp-avatar cp-avatar-large" aria-hidden="true">${e(p.name.slice(0, 1))}</span><div><h1 tabindex="-1">${e(p.name)}</h1><div class="cp-header-meta"><span class="cp-name-orders">${n(s.orders)} ${tr('طلبات', 'orders')}</span>${s.abandoned ? `<span class="cp-name-orders cp-name-carts">${n(s.abandoned)} ${tr('سلات متروكة', 'abandoned carts')}</span>` : ''}<bdi class="cp-code">${e(p.code || '')}</bdi><button class="cp-text-action" data-cp="copy-profile">${tr('نسخ الرابط', 'Copy link')}</button></div><p>${tr('عميل منذ', 'Customer since')} ${e(fmtDate(p.firstOrder))} <span>·</span> ${p.lastOrder ? `${tr('آخر طلب', 'Last order')} ${e(fmtDate(p.lastOrder))}` : tr('لم يطلب بعد', 'No order yet')}</p></div></div>${badge(p)}</header>
       <div class="cp-layout"><aside class="cp-sidebar">
         <section class="cp-panel"><h2>${tr('بيانات التواصل', 'Contact details')}</h2>${contact}
           <form id="cp-email-form"><label for="cp-email">${tr('البريد الإلكتروني', 'Email')}</label><div class="cp-email-input"><input id="cp-email" name="email" type="email" maxlength="254" dir="ltr" autocomplete="email" value="${e(p.email || '')}" placeholder="name@example.com"><button class="btn btn-outline btn-sm" type="submit">${tr('حفظ', 'Save')}</button></div><small id="cp-email-status" role="status">${p.emailSource === 'shopify' ? tr('من بيانات Shopify', 'From Shopify') : p.emailSource === 'manual' ? tr('تم تحديثه يدويًا', 'Updated manually') : tr('يُجلب من Shopify عند توفره', 'Imported from Shopify when available')}</small></form>
@@ -255,7 +503,10 @@ window.SouliaClients = (() => {
         </section>
         <section class="cp-finances" aria-label="${tr('ملخص الحساب', 'Account summary')}">${stat(fmtJ(p.money.total), tr('قيمة الفواتير', 'Invoice total'))}${stat(fmtJ(p.money.paid), tr('المدفوع فعليًا', 'Actual payments'))}${stat(fmtJ(p.money.remaining), tr('المتبقي', 'Due'), p.money.remaining > 0 ? 'cp-due' : '')}${stat(fmtJ(p.money.returns), tr('مرتجعات معتمدة', 'Approved returns'))}</section>
         ${hasPerm('complaints') ? `<details class="cp-panel cp-tickets" id="cp-ticket-panel" ${ticketsOpen ? 'open' : ''}><summary><span>${tr('التذاكر', 'Tickets')}<small>${tr('المتابعات والشكاوى', 'Follow-ups & complaints')}</small></span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m9 5 7 7-7 7"/></svg></summary><div class="cp-ticket-body"><div class="cp-ticket-actions"><label for="cp-ticket-order">${tr('الطلب المرتبط', 'Related order')}</label><select id="cp-ticket-order">${p.history.filter(r => !r.excluded).map(r => `<option value="${e(r.source + ':' + r.id)}">#${e(r.ref)} · ${e(fmtDate(r.date))}</option>`).join('')}</select><button type="button" class="btn btn-outline btn-sm" data-cp="new-ticket">${tr('إضافة تذكرة', 'Add ticket')}</button></div><div id="cp-ticket-results"></div></div></details>` : ''}
-        <section class="cp-panel cp-orders"><div class="cp-section-title"><h2>${tr('الفواتير والطلبات', 'Invoices & orders')}</h2><input id="cp-order-search" type="search" aria-label="${tr('بحث برقم الطلب', 'Search order number')}" placeholder="${tr('بحث برقم الطلب…', 'Search order number…')}" value="${e(query)}"></div><div class="cp-filters" role="group" aria-label="${tr('تصفية الطلبات', 'Filter orders')}">${['all', ...segments, 'returns', 'exchanges'].map(k => `<button type="button" data-cp-filter="${k}" aria-pressed="${filter === k}">${label(k)} <span>${n(k === 'all' ? p.history.length : s[k] || 0)}</span></button>`).join('')}</div><div id="cp-order-results"></div></section>
+        <section class="cp-panel cp-orders"><div class="cp-section-title">${(p.abandoned || []).length ? `<div class="cp-tabs" role="tablist" aria-label="${tr('سجل العميل', 'Customer history')}">
+          <button type="button" role="tab" class="cp-tab" data-cp-tab="orders" aria-selected="${!cartsTab()}">${tr('الفواتير والطلبات', 'Invoices & orders')} <span class="cp-count">${n(p.history.length)}</span></button>
+          <button type="button" role="tab" class="cp-tab" data-cp-tab="carts" aria-selected="${cartsTab()}">${tr('السلات المتروكة', 'Abandoned carts')} <span class="cp-count">${n(p.abandoned.length)}</span></button></div>`
+          : `<h2>${tr('الفواتير والطلبات', 'Invoices & orders')}</h2>`}<input id="cp-order-search" type="search" aria-label="${tr('بحث برقم الطلب', 'Search order number')}" placeholder="${tr('بحث برقم الطلب…', 'Search order number…')}" value="${e(query)}"></div><div class="cp-filters" role="group" aria-label="${tr('تصفية الطلبات', 'Filter orders')}"${cartsTab() ? ' hidden' : ''}>${['all', ...segments, 'returns', 'exchanges'].map(k => `<button type="button" data-cp-filter="${k}" aria-pressed="${filter === k}">${label(k)} <span>${n(k === 'all' ? p.history.length : s[k] || 0)}</span></button>`).join('')}</div><div id="cp-order-results"></div></section>
       </div></div></div>`;
     paintOrders();
     if (ticketsOpen) loadTickets();
@@ -286,13 +537,15 @@ window.SouliaClients = (() => {
   }
   function paintOrders() {
     if (!profile) return;
+    const search = $('#cp-order-search'); if (search) search.hidden = cartsTab();
+    if (cartsTab()) { $('#cp-order-results').innerHTML = cartsHtml(profile); return; }
     const isReturn = filter === 'returns';
     const isAfterSales = isReturn || filter === 'exchanges';
     const data = (isAfterSales ? profile.returns : profile.history).filter(r => (isAfterSales ? r.kind === (isReturn ? 'return' : 'exchange') : filter === 'all' || r.outcome === filter)
       && normalizeUiSearch(isAfterSales ? [r.ref, r.originalRef, r.replacementRef, r.returnRef].join(' ') : r.ref).includes(normalizeUiSearch(query)));
     document.querySelectorAll('#clients-profile-view [data-cp-filter]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cpFilter === filter)));
     if (isAfterSales) { paintAfterSales(data); return; }
-    $('#cp-order-results').innerHTML = data.length ? `<div class="cp-table-scroll"><table class="cp-table"><thead><tr><th>${tr('الطلب', 'Order')}</th><th>${tr('التاريخ', 'Date')}</th><th>${tr('الإجمالي', 'Total')}</th>${isReturn ? '' : `<th>${tr('المدفوع', 'Paid')}</th><th>${tr('المتبقي', 'Due')}</th>`}<th>${tr('الحالة والسبب', 'Status & reason')}</th></tr></thead><tbody>${data.map(r => `<tr class="${r.excluded ? 'cp-excluded' : ''}"><td>${r.id ? `<a href="${r.source === 'shopify' ? '#shopify-orders' : '#transactions/orders/view/sales-' + enc(r.ref)}" class="cp-invoice-link" data-cp-invoice="${e(r.id)}" data-cp-source="${e(r.source || 'transaction')}"><bdi>#${e(r.ref || '—')}</bdi></a>` : e(r.ref)}${r.replacement ? `<small>${tr('بديل استبدال', 'Exchange replacement')} · #${e(r.originalRef)}</small>` : ''}${r.source === 'shopify' ? `<small>Shopify · ${tr('بدون فاتورة', 'Not registered')}</small>${r.paid > 0 ? `<small class="cp-deposit-paid">${tr('عربون مدفوع', 'Deposit paid')}</small>` : ''}` : ''}</td><td>${e(fmtDate(r.date))}</td><td data-cp-amount data-label="${tr('الإجمالي', 'Total')}">${fmtJ(r.total)}</td>${isReturn ? '' : `<td data-cp-amount data-label="${tr('المدفوع', 'Paid')}">${fmtJ(r.paid)}${r.creditApplied > 0 ? `<small>${tr('رصيد مرتجع مستخدم', 'Return credit applied')}: ${fmtJ(r.creditApplied)}</small>` : ''}</td><td data-cp-amount data-label="${tr('المتبقي', 'Due')}">${fmtJ(r.remaining)}</td>`}<td>${orderStatusBadge(r, isReturn)}${r.excluded ? `<small>${tr('مستبعد من التقييم', 'Excluded from assessment')}</small>` : ''}${reason(r) ? `<small class="cp-order-reason">${e(reason(r))}</small>` : !isReturn && ['failed', 'cancelledBefore', 'cancelledAfter'].includes(r.outcome) ? `<small>${tr('السبب غير مسجّل', 'Reason not recorded')}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="cp-empty">${tr('لا توجد طلبات في هذا القسم', 'No orders in this section')}</div>`;
+    $('#cp-order-results').innerHTML = data.length ? `<div class="cp-table-scroll"><table class="cp-table"><thead><tr><th>${tr('الطلب', 'Order')}</th><th>${tr('التاريخ', 'Date')}</th><th>${tr('الإجمالي', 'Total')}</th>${isReturn ? '' : `<th>${tr('المدفوع', 'Paid')}</th><th>${tr('المتبقي', 'Due')}</th>`}<th>${tr('الحالة والسبب', 'Status & reason')}</th></tr></thead><tbody>${data.map(r => `<tr class="${r.excluded ? 'cp-excluded' : ''}"><td>${r.id ? `<a href="${r.source === 'shopify' ? '#shopify-orders' : '#transactions/orders/view/sales-' + enc(r.ref)}" class="cp-invoice-link" data-cp-invoice="${e(r.id)}" data-cp-source="${e(r.source || 'transaction')}"><bdi>#${e(r.ref || '—')}</bdi></a>` : e(r.ref)}${r.replacement ? `<small>${tr('بديل استبدال', 'Exchange replacement')} · #${e(r.originalRef)}</small>` : ''}${r.source === 'shopify' ? `<small>Shopify · ${tr('بدون فاتورة', 'Not registered')}</small>${r.paid > 0 ? `<small class="cp-deposit-paid">${r.paidVia === 'Paymob' ? (r.paid >= r.total - 0.5 ? tr('مدفوع بالكامل · Paymob', 'Fully paid · Paymob') : tr('مدفوع إلكترونيًا · Paymob', 'Paid online · Paymob')) : tr('عربون مدفوع', 'Deposit paid')}</small>` : ''}` : ''}</td><td>${e(fmtDate(r.date))}</td><td data-cp-amount data-label="${tr('الإجمالي', 'Total')}">${fmtJ(r.total)}</td>${isReturn ? '' : `<td data-cp-amount data-label="${tr('المدفوع', 'Paid')}">${fmtJ(r.paid)}${r.paidVia === 'Paymob' && r.paid > 0 ? `<small>${r.remaining <= 0 && r.source !== 'shopify' ? tr('مدفوع بالكامل · Paymob', 'Fully paid · Paymob') : 'Paymob'}</small>` : ''}${r.creditApplied > 0 ? `<small>${tr('رصيد مرتجع مستخدم', 'Return credit applied')}: ${fmtJ(r.creditApplied)}</small>` : ''}</td><td data-cp-amount data-label="${tr('المتبقي', 'Due')}">${fmtJ(r.remaining)}</td>`}<td>${orderStatusBadge(r, isReturn)}${r.excluded ? `<small>${tr('مستبعد من التقييم', 'Excluded from assessment')}</small>` : ''}${reason(r) ? `<small class="cp-order-reason">${e(reason(r))}</small>` : !isReturn && ['failed', 'cancelledBefore', 'cancelledAfter'].includes(r.outcome) ? `<small>${tr('السبب غير مسجّل', 'Reason not recorded')}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="cp-empty">${tr('لا توجد طلبات في هذا القسم', 'No orders in this section')}</div>`;
   }
   async function loadTickets(force = false) {
     const p = profile, host = $('#cp-ticket-results');
@@ -463,6 +716,8 @@ window.SouliaClients = (() => {
     if (event.target.closest('a') && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
     const customer = event.target.closest('[data-cp-customer]');
     if (customer) { event.preventDefault(); if ($('#sp-peek')) closeSpOrderPeek(); open(customer.dataset.cpCustomer); return; }
+    const cart = event.target.closest('[data-cp-cart]');
+    if (cart) { event.preventDefault(); window.SouliaAbandoned?.open?.(cart.dataset.cpCart); return; }
     const ticket = event.target.closest('[data-cp-ticket]');
     if (ticket) {
       event.preventDefault();
@@ -483,8 +738,10 @@ window.SouliaClients = (() => {
     if (inv) { event.preventDefault(); invoice(inv.dataset.cpInvoice, inv.dataset.cpSource); return; }
     const card = event.target.closest('[data-cp-card]');
     if (card && !event.target.closest('a,button,input,label')) { open(card.dataset.cpCard); return; }
+    const tab = event.target.closest('[data-cp-tab]');
+    if (tab) { setProfileTab(tab.dataset.cpTab); return; }
     const btn = event.target.closest('[data-cp-filter]');
-    if (btn) { filter = btn.dataset.cpFilter; paintOrders(); return; }
+    if (btn) { filter = btn.dataset.cpFilter; if (profileTab === 'carts') setProfileTab('orders'); else paintOrders(); return; }
     const copy = event.target.closest('[data-cp-copy]');
     if (copy) { _copyTextWithFallback(copy.dataset.cpCopy).then(ok => toast(ok ? tr('تم النسخ', 'Copied') : tr('تعذّر النسخ', 'Copy failed'), !ok)); return; }
     const action = event.target.closest('[data-cp]')?.dataset.cp;

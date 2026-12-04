@@ -52,17 +52,28 @@ pipeline {
         // soulia-live-sync-token (Secret text) → LIVE_SYNC_EXPORT_TOKEN
         // soulia-smtp (Username with password: sending Gmail + App Password) → SMTP_USER / SMTP_PASS,
         // the external assistant's email. Without it every question shows «SMTP not configured».
-        withCredentials([
-          string(credentialsId: 'soulia-live-sync-token', variable: 'LIVE_SYNC_EXPORT_TOKEN'),
-          usernamePassword(credentialsId: 'soulia-smtp', usernameVariable: 'SMTP_USER', passwordVariable: 'SMTP_PASS'),
-        ]) {
-          sh '''
-            set -eu
-            cd /opt/Souliahome
-            export BUILD_NUMBER
-            docker compose config --quiet
-            docker compose up -d --build --no-deps backend frontend
-          '''
+        // soulia-paymob-api-key (Secret text) → PAYMOB_API_KEY — optional: without it Paymob is not asked
+        // and paid Paymob orders stay held from confirmation (paymob/).
+        script {
+          def binds = [
+            string(credentialsId: 'soulia-live-sync-token', variable: 'LIVE_SYNC_EXPORT_TOKEN'),
+            usernamePassword(credentialsId: 'soulia-smtp', usernameVariable: 'SMTP_USER', passwordVariable: 'SMTP_PASS'),
+          ]
+          try {
+            withCredentials([string(credentialsId: 'soulia-paymob-api-key', variable: 'PAYMOB_PROBE')]) { }
+            binds << string(credentialsId: 'soulia-paymob-api-key', variable: 'PAYMOB_API_KEY')
+          } catch (e) {
+            echo 'Paymob API key (soulia-paymob-api-key) not set in Jenkins — Paymob payments are not checked.'
+          }
+          withCredentials(binds) {
+            sh '''
+              set -eu
+              cd /opt/Souliahome
+              export BUILD_NUMBER
+              docker compose config --quiet
+              docker compose up -d --build --no-deps backend frontend
+            '''
+          }
         }
       }
     }

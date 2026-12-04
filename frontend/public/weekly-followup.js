@@ -231,6 +231,10 @@
       month.addEventListener('toggle',fitWeekLists);
       month.querySelector(':scope > summary')?.addEventListener('click',event=>{event.preventDefault();animateMonth(month);});
     });
+    const stickyHeader=document.createElement('header');
+    stickyHeader.className='weekly-sticky-header';
+    const title=host.querySelector('.weekly-top'),filterBar=host.querySelector('.weekly-filters');
+    if(title&&filterBar){title.before(stickyHeader);stickyHeader.append(title,filterBar);}
     const headerIcon=paths=>`<svg class="weekly-heading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
     const icons={
       bucket:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M8 17h6"/>',

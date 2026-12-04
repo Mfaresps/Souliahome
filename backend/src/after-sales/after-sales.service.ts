@@ -694,8 +694,19 @@ export class AfterSalesService {
   }
   settle(id: string, body: any, actor: any) {
     return this.mutate(id, 'settlement:' + body.kind, body, actor, async (row, ctx, by) => {
-      const w = row.workflow, q = w.quote, method = normalizeVaultAccountLabel(body.method);
+      const w = row.workflow, q = w.quote;
+      // «Paymob» = a refund carried out in the Paymob dashboard for an order paid online: booked from the Paymob vault
+      // segment, and counted by the Paymob refund check (paymob-payments.service bookSide). Refunds only.
+      const viaPaymob = /^paymob$/i.test(String(body.method || '').trim());
+      const method: string | undefined = viaPaymob ? 'Paymob' : normalizeVaultAccountLabel(body.method);
       if (!method || !String(body.reference || '').trim() || body.confirmed !== true) throw new BadRequestException('حدد الخزنة ومرجع الحركة وأكد تنفيذها فعليًا');
+      if (viaPaymob) {
+        if (body.kind !== 'refund') throw new BadRequestException('Paymob للرد فقط — التحصيل والتسوية تُسجَّل في خزنة أخرى');
+        const original: any = await this.connection.collection('transactions').findOne({ _id: this.id(row.originalTransactionId) }, { session: ctx.session });
+        const paidOnline = (original?.deposits || []).some((d: any) => /paymob/i.test(String(d.method || '')) && !d.reversed && Number(d.amount) > 0)
+          || /paymob/i.test(String(original?.depMethod || ''));
+        if (!paidOnline) throw new BadRequestException('الرد عبر Paymob متاح فقط لطلب مدفوع أونلاين عبر Paymob');
+      }
       let amount = 0, source = 'تحصيل';
       if (body.kind === 'refund') {
         if (!w.receivedAt || w.refund || !q.refundDue || row.requestKind === 'exchange' && !w.replacementDeliveredAt) throw new ConflictException('رد المبلغ غير مستحق أو تم تنفيذه');

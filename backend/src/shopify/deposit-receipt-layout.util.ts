@@ -8,9 +8,9 @@ export type OcrPage = { text?: string; confidence?: number; blocks?: Array<{ par
 const AMOUNT = /(?<!\d)(\d{1,7}(?:\.\d{1,2})?)(?![\d.])/g;
 const TRANSFER = /مبلغ\s*(?:التحويل|العملية|المرسل)|المبلغ\s*(?:المحول|المحوّل|المرسل)|تم\s*تحويل|تحويل\s*(?:مبلغ|بقيمة)|transfer\s*amount|amount\s*(?:transferred|sent)|money\s*transferred|sent\s*amount/i;
 const PRIMARY_WALLET_AMOUNT = /[إا]جمال[يى]\s+المبلغ/i;
-const WALLET_DETAILS_START = /^(?:من|إلى|الى|from|to|الرسوم|fees?|رقم\s+العملية|transaction\s+id)(?:\s|[:：]|$)/i;
+const WALLET_DETAILS_START = /^(?:من|إلى|الى|from|to|track\s+transaction|send\s+money|الرسوم|fees?|رقم\s+العملية|transaction\s+id)(?:\s|[:：]|$)/i;
 // «cp» only right after a figure («500 cp» — the orange E of EGP lost by OCR).
-const CURRENCY = /\b(?:egp|ecp|eop|ep)\b|\d\s*(?:cp|tcp|cece)\b|(?:^|\s)مدع\s*\d|جني[هھة]|ج\.\s*م\./i;
+const CURRENCY = /\b(?:egp|ecp|eop|ep)\b|\d\s*(?:cp|tcp|cece|ce)\b|(?:^|\s)مدع\s*\d|جني[هھة]|ج\.\s*م\./i;
 const SUCCESS = /success|approved transaction|بنجاح|بنجاج|تمت العملية|تم الدفع/i;
 const EXCLUDE = /fee|fees|total|deducted|balance|remaining|الرسوم|الإجمالي|الاجمالي|المستحق|الكلي|مصاريف|تكلفة|الرصيد|المتبقي/i;
 const DATE = /(?:\d{1,2}[\/-]){1,2}\d{2,4}|\d{1,2}:\d{2}|(?:date|التاريخ)\s*[:：]?\s*20\d{2}/i;

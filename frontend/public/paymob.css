@@ -1,0 +1,307 @@
+/* Paymob — receipt card, order banner, vault tab, payout dialog (paymob.js). Restrained: one accent
+   (the app's), state colours only where they carry meaning. Light + dark + phone. */
+.pmb-ico{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;color:#0b6bcb}
+.pmb-ico svg{width:100%;height:100%}
+body.dark-mode .pmb-ico{color:#6cb4ff}
+.pmb-num{font-variant-numeric:tabular-nums;unicode-bidi:isolate;direction:ltr;white-space:nowrap}
+
+/* receipt card instead of a transfer image */
+.spdep-thumb.pmb-thumb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:rgba(11,107,203,.07);border:1px solid rgba(11,107,203,.22);color:#0b6bcb;cursor:default}
+.spdep-thumb.pmb-thumb small{font-size:.62rem;font-weight:700;letter-spacing:.01em}
+body.dark-mode .spdep-thumb.pmb-thumb{background:rgba(108,180,255,.1);border-color:rgba(108,180,255,.28);color:#9ccbff}
+.pmb-rline{display:block;font-size:.72rem;color:var(--muted)}
+
+/* order state in the quick view */
+.pmb-banner{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg-alt);margin:10px 0 0;font-size:.82rem}
+/* Head (logo + state) and the reason take the full width; the actions wrap under them when the card is narrow
+   (the quick view's payment card is ~380px — side by side, the reason was squeezed to one word per line). */
+.pmb-banner-h{display:flex;align-items:center;gap:8px;flex:1 1 100%;min-width:0}
+.pmb-banner-h b{font-weight:600;white-space:normal}
+.pmb-banner-t{flex:1 1 100%;min-width:0;color:var(--muted);font-size:.76rem;line-height:1.5}
+.pmb-banner-t small{font-size:inherit;color:inherit}
+.pmb-banner-a{display:flex;align-items:center;gap:12px;flex:1 1 100%;justify-content:flex-start}
+.pmb-banner > .pmb-logo{flex-shrink:0}
+.pmb-banner.is-ok{border-color:rgba(22,163,74,.3);background:rgba(22,163,74,.06)}
+.pmb-banner.is-warn{border-color:rgba(217,119,6,.35);background:rgba(217,119,6,.07)}
+.pmb-banner.is-bad{border-color:rgba(220,38,38,.35);background:rgba(220,38,38,.06)}
+body.dark-mode .pmb-banner.is-ok{background:rgba(74,222,128,.07)}
+body.dark-mode .pmb-banner.is-warn{background:rgba(242,180,90,.08)}
+body.dark-mode .pmb-banner.is-bad{background:rgba(248,113,113,.08)}
+.pmb-mini{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:5px 9px;font-size:.74rem;font-weight:600;cursor:pointer;white-space:nowrap;flex-shrink:0}
+.pmb-mini svg{width:13px;height:13px}
+.pmb-mini:hover{border-color:var(--accent)}
+.pmb-mini.is-busy svg{animation:pmspin .8s linear infinite}
+.pmb-mini:disabled{opacity:.6;cursor:progress}
+@keyframes pmspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.pmb-mini.is-busy svg{animation:none}}
+.pmb-link{background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;font-size:.74rem;cursor:pointer;flex-shrink:0}
+.pmb-link:hover{color:var(--text)}
+
+/* vault tab */
+#vault-tab-paymob{padding-top:4px}
+.pmb-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.pmb-head-t{display:flex;align-items:center;gap:10px}
+.pmb-head-t h3{margin:0;font-size:1.05rem}
+.pmb-state{font-size:.75rem;font-weight:600}
+.pmb-state.is-ok{color:#15803d}.pmb-state.is-warn{color:#b45309}.pmb-state.is-bad{color:#b91c1c}
+body.dark-mode .pmb-state.is-ok{color:#4ade80}body.dark-mode .pmb-state.is-warn{color:#f2b45a}body.dark-mode .pmb-state.is-bad{color:#f87171}
+.pmb-head-a{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pmb-switch{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px 0 10px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text);font:inherit;font-size:.8rem;font-weight:600;cursor:pointer;white-space:nowrap;flex-shrink:0}
+.pmb-switch:disabled{opacity:.55;cursor:not-allowed}
+.pmb-switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pmb-track{position:relative;display:inline-block;width:30px;height:18px;border-radius:999px;background:var(--border);transition:background .15s;flex-shrink:0}
+.pmb-track i{position:absolute;top:2px;inset-inline-start:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:inset-inline-start .15s}
+.pmb-switch.is-on .pmb-track{background:var(--primary,#2d7a4f)}
+.pmb-switch.is-on .pmb-track i{inset-inline-start:14px}
+@media (prefers-reduced-motion:reduce){.pmb-track,.pmb-track i{transition:none}}
+.pmb-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:hidden;margin-bottom:14px}
+.pmb-kpi{padding:12px 14px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.pmb-kpi + .pmb-kpi{border-inline-start:1px solid var(--border)}
+.pmb-kpi small{font-size:.72rem;color:var(--muted);font-weight:600}
+.pmb-kpi b{font-size:1.05rem;font-weight:600}
+.pmb-kpi span{font-size:.7rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pmb-sec{border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:12px 14px;margin-bottom:14px}
+.pmb-sec h4{margin:0 0 10px;font-size:.92rem;display:flex;align-items:center;gap:8px}
+.pmb-sec-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.pmb-sec-h h4{margin:0;flex:1}
+.pmb-count{font-size:.7rem;font-weight:700;background:rgba(217,119,6,.14);color:#b45309;border-radius:999px;padding:0 7px}
+body.dark-mode .pmb-count{color:#f2b45a}
+.pmb-ranges{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.pmb-ranges button{background:none;border:0;padding:5px 10px;font-size:.76rem;cursor:pointer;color:var(--muted)}
+.pmb-ranges button + button{border-inline-start:1px solid var(--border)}
+.pmb-ranges button.is-on{background:var(--bg-alt);color:var(--text);font-weight:600}
+.pmb-search{width:240px!important;max-width:100%;padding:6px 10px!important;font-size:.8rem!important}
+.pmb-atts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.pmb-att{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:10px;border:1px solid var(--border)}
+.pmb-att div{flex:1;min-width:0;display:flex;flex-direction:column}
+.pmb-att b{font-size:.82rem;font-weight:600}
+.pmb-att small{font-size:.74rem;color:var(--muted);line-height:1.45}
+.pmb-att.is-bad{border-color:rgba(220,38,38,.35)}
+.pmb-att.is-warn{border-color:rgba(217,119,6,.35)}
+.pmb-ok{font-size:.82rem;color:#15803d}
+body.dark-mode .pmb-ok{color:#4ade80}
+.pmb-empty{font-size:.82rem;color:var(--muted);padding:10px 0}
+.pmb-empty.is-bad{color:#b91c1c}
+.pmb-tbl-wrap{overflow-x:auto}
+.pmb-tbl{width:100%;border-collapse:collapse;font-size:.8rem;min-width:860px}
+.pmb-tbl th{text-align:start;font-weight:600;color:var(--muted);font-size:.72rem;padding:7px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+.pmb-tbl td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top}
+.pmb-tbl th.pmb-n,.pmb-tbl td.pmb-n{text-align:end}
+.pmb-tbl td.is-net{font-weight:600}
+.pmb-sub{display:block;font-size:.7rem;color:var(--muted);margin-top:2px}
+.pmb-dt{white-space:nowrap}
+.pmb-chip{display:inline-block;font-size:.68rem;font-weight:600;border-radius:999px;padding:1px 8px;margin:0 0 3px 4px;white-space:nowrap}
+.pmb-chip.is-ok{background:rgba(22,163,74,.1);color:#15803d}
+.pmb-chip.is-warn{background:rgba(217,119,6,.12);color:#b45309}
+.pmb-chip.is-bad{background:rgba(220,38,38,.1);color:#b91c1c}
+.pmb-chip.is-neu{background:var(--bg-alt);color:var(--muted)}
+body.dark-mode .pmb-chip.is-ok{color:#4ade80}body.dark-mode .pmb-chip.is-warn{color:#f2b45a}body.dark-mode .pmb-chip.is-bad{color:#f87171}
+.pmb-payouts{list-style:none;margin:0;padding:0}
+.pmb-payouts li{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);font-size:.82rem;flex-wrap:wrap}
+.pmb-payouts li:last-child{border-bottom:0}
+.pmb-payouts li.is-rev{opacity:.6}
+.pmb-payouts .pmb-n{margin-inline-start:auto;font-weight:600}
+.pmb-foot{font-size:.74rem;color:var(--muted);line-height:1.6;margin:4px 2px 0}
+.pmb-skel{height:64px;border-radius:12px;background:linear-gradient(90deg,var(--bg-alt),var(--surface),var(--bg-alt));background-size:200% 100%;animation:pmsk 1.2s ease-in-out infinite;margin-bottom:12px}
+.pmb-skel.is-tall{height:220px}
+@keyframes pmsk{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.pmb-skel{animation:none}}
+#vault-content[data-vview="paymob"] .vault-log-only{display:none!important}
+
+/* dialogs */
+.pmb-dlg-wrap{position:fixed;inset:0;z-index:1500;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.pmb-dlg{background:var(--surface);color:var(--text);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.25);width:min(440px,100%);max-height:90vh;overflow:auto;padding:18px}
+.pmb-dlg.is-wide{width:min(620px,100%)}
+.pmb-dlg h3{margin:0 0 6px;font-size:1rem}
+.pmb-dlg p{margin:0 0 12px;font-size:.8rem;color:var(--muted);line-height:1.6}
+.pmb-dlg textarea{width:100%;box-sizing:border-box}
+.pmb-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.pmb-form label{display:flex;flex-direction:column;gap:4px;font-size:.75rem;font-weight:600;color:var(--muted)}
+.pmb-form input,.pmb-form select{width:100%;box-sizing:border-box}
+.pmb-pv-box{border:1px solid var(--border);border-radius:10px;max-height:220px;overflow:auto;padding:4px 10px}
+.pmb-pv{list-style:none;margin:0;padding:0}
+.pmb-pv li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);font-size:.8rem}
+.pmb-pv li:last-child{border-bottom:0}
+.pmb-pv input{width:auto;margin:0 0 0 6px}
+.pmb-pv-sum{font-size:.82rem;margin:10px 2px;font-weight:600}
+.pmb-diff{color:#b45309}
+.pmb-check{display:flex;align-items:center;gap:6px;font-size:.78rem}
+.pmb-check input{width:auto;margin:0}
+.pmb-err{font-size:.78rem;color:#b91c1c;margin-top:8px}
+body.dark-mode .pmb-err{color:#f87171}
+.pmb-dlg-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+
+@media (max-width:1100px){.pmb-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.pmb-kpi:nth-child(4){border-inline-start:0}.pmb-kpi:nth-child(n+4){border-top:1px solid var(--border)}}
+@media (max-width:640px){
+  .pmb-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pmb-kpi:nth-child(odd){border-inline-start:0}.pmb-kpi:nth-child(4){border-inline-start:1px solid var(--border)}.pmb-kpi:nth-child(n+3){border-top:1px solid var(--border)}
+  .pmb-form{grid-template-columns:1fr}
+  .pmb-search{width:100%!important}
+  .pmb-head-a .btn{flex:1}
+  .pmb-att{flex-wrap:wrap}
+  .pmb-att > .pmb-mini{width:100%;justify-content:center}
+}
+
+/* Settings ← Integrations ← Paymob */
+#page-settings .stg-provider-brand-paymob{color:#0b6bcb}
+#page-settings .stg-provider-brand-paymob svg{width:28px;height:28px}
+body.dark-mode #page-settings .stg-provider-brand-paymob{color:#0b6bcb}
+.pmb-st.is-two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pmb-st{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--border);border-radius:12px;overflow:hidden;margin:4px 0 14px}
+.pmb-st-c{display:flex;flex-direction:column;gap:4px;padding:12px 14px;min-width:0;align-items:flex-start}
+.pmb-st-c + .pmb-st-c{border-inline-start:1px solid var(--border)}
+.pmb-st-c small{font-size:.72rem;font-weight:600;color:var(--muted)}
+.pmb-st-c b{font-size:1rem;font-weight:600}
+.pmb-st-c > span{font-size:.72rem;color:var(--muted)}
+.pmb-hint a{color:var(--accent);font-weight:600;text-decoration:none}
+.pmb-st-c a{color:var(--accent);font-weight:600;text-decoration:none}
+.pmb-st-c a:hover{text-decoration:underline}
+.pmb-tone.is-ok{color:#15803d}.pmb-tone.is-warn{color:#b45309}.pmb-tone.is-bad{color:#b91c1c}
+body.dark-mode .pmb-tone.is-ok{color:#4ade80}body.dark-mode .pmb-tone.is-warn{color:#f2b45a}body.dark-mode .pmb-tone.is-bad{color:#f87171}
+.pmb-set-sec{border-top:1px solid var(--border);padding:14px 0 4px}
+.pmb-set-sec h5{margin:0 0 6px;font-size:.88rem}
+.pmb-hint{margin:0 0 8px;font-size:.74rem;color:var(--muted);line-height:1.6}
+.pmb-key{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.pmb-key-h{display:flex;align-items:center;gap:8px;margin-bottom:2px}
+.pmb-key-h b{font-size:.84rem}
+.pmb-key-h .pmb-chip{margin:0}
+.pmb-key-row{display:flex;gap:8px;align-items:center}
+.pmb-key-row input{flex:1;min-width:0;width:auto!important;font-family:ui-monospace,Consolas,monospace;font-size:.8rem!important}
+.pmb-key-row .btn{flex-shrink:0}
+/* The pasted key is monospace; the hint is ordinary text (Arabic letters must stay joined). */
+.pmb-key-row input::placeholder{font-family:inherit;letter-spacing:normal}
+.pmb-key-row input:placeholder-shown{font-family:inherit}
+.pmb-key-msg{font-size:.76rem;margin-top:6px;min-height:1em}
+.pmb-key-msg.is-ok{color:#15803d}.pmb-key-msg.is-bad{color:#b91c1c}.pmb-key-msg.is-neu{color:var(--muted)}
+body.dark-mode .pmb-key-msg.is-ok{color:#4ade80}body.dark-mode .pmb-key-msg.is-bad{color:#f87171}
+.pmb-link.is-danger{color:#b91c1c;margin-top:6px}
+body.dark-mode .pmb-link.is-danger{color:#f87171}
+.pmb-facts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:6px 0 12px}
+.pmb-facts div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pmb-facts small{font-size:.7rem;color:var(--muted);font-weight:600}
+.pmb-facts b{font-size:.86rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pmb-set-actions{display:flex;gap:8px;flex-wrap:wrap}
+.pmb-how summary{cursor:pointer;font-size:.86rem;font-weight:600;margin-bottom:8px}
+.pmb-how ol{margin:0 0 8px;padding-inline-start:20px;font-size:.8rem;line-height:1.75}
+@media (max-width:900px){.pmb-st{grid-template-columns:repeat(2,minmax(0,1fr))}.pmb-st-c:nth-child(3){border-inline-start:0}.pmb-st-c:nth-child(n+3){border-top:1px solid var(--border)}.pmb-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.pmb-key-row{flex-wrap:wrap}.pmb-key-row input{flex-basis:100%}}
+
+/* Official wordmark (white SVG used as a mask, painted with currentColor). */
+.pmb-logo{display:inline-block;flex-shrink:0;vertical-align:middle;color:#0e1a2b;background:currentColor;
+  -webkit-mask:url(/paymob-logo.svg) no-repeat center/contain;mask:url(/paymob-logo.svg) no-repeat center/contain}
+body.dark-mode .pmb-logo{color:#eef2f7}
+.pmb-thumb .pmb-logo{color:#0e1a2b}
+body.dark-mode .pmb-thumb .pmb-logo{color:#dbe8ff}
+.pmb-head-t{flex-direction:column;align-items:flex-start;gap:4px}
+.pmb-h-logo{margin:0;line-height:0}
+/* The provider tab's brand box is white in both themes (like Shopify / Bosta / Cloudflare). */
+#page-settings .stg-provider-brand-paymob .pmb-logo,body.dark-mode #page-settings .stg-provider-brand-paymob .pmb-logo{color:#0e1a2b}
+/* The card heading greys its <span>s — the wordmark keeps the ink. */
+#page-settings #stg-paymob-card .stg-card-title-text .pmb-logo{display:block;color:#0e1a2b}
+body.dark-mode #page-settings #stg-paymob-card .stg-card-title-text .pmb-logo{color:#eef2f7}
+
+/* Paymob payment row in the order's payment card */
+.spdep-thumb.pmb-thumb{overflow:hidden;padding:4px;gap:3px}
+.spdep-thumb.pmb-thumb .pmb-logo{max-width:100%}
+.spdep-thumb.pmb-thumb small{font-size:.6rem;line-height:1.2;white-space:nowrap}
+.pmb-rrow{padding:10px 12px}
+.pmb-rmain{display:flex;align-items:center;gap:10px}
+.pmb-rlogo{display:grid;place-items:center;flex:0 0 66px;height:40px;border-radius:8px;border:1px solid rgba(11,107,203,.22);background:rgba(11,107,203,.06)}
+body.dark-mode .pmb-rlogo{border-color:rgba(108,180,255,.28);background:rgba(108,180,255,.08)}
+.pmb-rdata{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.pmb-rhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pmb-rhead b{font-size:1rem;font-weight:600}
+.pmb-rhead .pmb-chip{margin:0}
+.pmb-rsub{font-size:.74rem;color:var(--muted)}
+.pmb-rfacts{margin:6px 0 0;display:grid;gap:4px}
+.pmb-rfacts div{display:flex;justify-content:space-between;gap:10px;font-size:.76rem}
+.pmb-rfacts dt{color:var(--muted)}
+.pmb-rfacts dd{margin:0;font-weight:600;text-align:end}
+/* Remaining = 0 is the good outcome, not an alarm */
+#sp-peek .sp-pk-paysum-c.is-due.is-zero>b{color:#15803d}
+body.dark-mode #sp-peek .sp-pk-paysum-c.is-due.is-zero>b{color:#4ade80}
+
+/* «سجل العربون» → Paymob details window */
+.pmb-logwin-brand{margin:2px 0 0;line-height:0}
+.pmb-logwin .pmb-chip{margin:0}
+.pmb-logwin-route{display:flex;flex-direction:column;gap:6px;border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:12px 0}
+.pmb-logwin-route small{display:block;font-size:.72rem;color:var(--muted);margin-bottom:3px}
+.pmb-logwin-route b{display:flex;align-items:center;gap:8px;font-weight:600;font-size:.9rem}
+.pmb-logwin-arrow{color:var(--muted);font-size:1rem}
+
+/* Square brand icon (owner's asset) — small and repeated spots; the wordmark stays for headings. */
+.pmb-mark{display:inline-block;flex-shrink:0;border-radius:22%;vertical-align:middle;object-fit:cover}
+.pmb-rlogo{flex:0 0 44px;height:44px;border:0;background:none}
+body.dark-mode .pmb-rlogo{background:none}
+.spdep-thumb.pmb-thumb{background:rgba(31,78,245,.06);border-color:rgba(31,78,245,.2)}
+.dlc-vault .pmb-mark{width:20px;height:20px}
+/* Paymob terms beside the Arabic labels (match the dashboard one to one) */
+.pmb-term{font-size:.68em;font-weight:500;color:var(--muted);opacity:.85;unicode-bidi:isolate;direction:ltr;margin-inline-start:4px}
+.pmb-id{font-variant-numeric:tabular-nums;unicode-bidi:isolate;direction:ltr;letter-spacing:.01em}
+.pmb-rfacts dd .pmb-id{font-family:ui-monospace,Consolas,monospace;font-size:.95em}
+/* Shopify orders table — «Pay online» under the deposit amount */
+/* Deposit column: amount + «دفع إلكتروني» as ONE segmented badge — the pill owns the shape (one radius, clipped),
+   the two halves are flat fills of equal height split by a hairline: green = money, blue = Paymob.
+   ⚠ The orders table paints the amount on the inner <bdi> (its own radius + padding, shopify-workspace.css):
+   inside the pill that box is flattened, or a rounded green box floats inside a square half. */
+.pmb-paidpill{display:inline-flex;align-items:stretch;border-radius:7px;overflow:hidden;white-space:nowrap;vertical-align:middle;line-height:1.15}
+.pmb-paidpill>.spdep-approved{display:inline-flex;align-items:center;margin:0;border-radius:0;padding:4px 7px;background:#e7f6e9;color:#248044;font-weight:600}
+.pmb-paidpill .spdep-vault-amount,.pmb-paidpill .spdep-vault-amount>span,.pmb-paidpill .spdep-vault-amount bdi{display:inline-flex;align-items:center;margin:0;padding:0;border-radius:0;background:transparent;color:inherit}
+.pmb-paidpill .pmb-payonline{display:inline-flex;align-items:center;margin:0;padding:0 8px;background:#e8eeff;color:#1f4ef5;font-size:.7rem;font-weight:700;line-height:1;border-inline-start:1px solid #fff}
+#main #page-shopify-orders #shopify-orders-table-wrap .data-table td[data-col="deposit"] .pmb-paidpill>.spdep-approved{padding:3px 7px;background:#e7f6e9;color:#248044}
+#main #page-shopify-orders #shopify-orders-table-wrap .data-table td[data-col="deposit"] .pmb-paidpill .spdep-approved .spdep-vault-amount bdi{padding:0;border-radius:0;background:transparent;color:inherit}
+body.dark-mode .pmb-paidpill>.spdep-approved,
+body.dark-mode #main #page-shopify-orders #shopify-orders-table-wrap .data-table td[data-col="deposit"] .pmb-paidpill>.spdep-approved{background:#183b27;color:#95dfaa}
+body.dark-mode #main #page-shopify-orders #shopify-orders-table-wrap .data-table td[data-col="deposit"] .pmb-paidpill .spdep-approved .spdep-vault-amount bdi{background:transparent}
+body.dark-mode .pmb-paidpill .pmb-payonline{background:rgba(79,124,255,.2);color:#a9bdff;border-inline-start-color:var(--bg,#0f1511)}
+.pmb-check{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#15803d;color:#fff;flex-shrink:0}
+body.dark-mode .pmb-check{background:#22a35a}
+.pmb-refresh-pay{margin-top:8px}
+
+/* Transaction id → its page in the Paymob dashboard (new tab). */
+.pmb-txlink{display:inline-flex;align-items:center;gap:3px;color:#1f4ef5;text-decoration:none;font-weight:600;border-radius:4px}
+.pmb-txlink:hover{text-decoration:underline;text-underline-offset:2px}
+.pmb-txlink:focus-visible{outline:2px solid #1f4ef5;outline-offset:2px}
+.pmb-txlink svg{flex-shrink:0;opacity:.75}
+body.dark-mode .pmb-txlink{color:#8aa6ff}
+body.dark-mode .pmb-txlink:focus-visible{outline-color:#8aa6ff}
+
+/* «الصافي · Net amount» — what actually reaches the bank: the one highlighted figure in the facts. */
+.pmb-rfacts div.is-net,.dep-transfer-fields div.is-net{background:#ecfdf3;border:1px solid #abefc6;border-radius:7px;padding:5px 8px;margin:2px -2px}
+.pmb-rfacts div.is-net dt,.dep-transfer-fields div.is-net dt{color:#067647;font-weight:700}
+.pmb-rfacts div.is-net dd,.dep-transfer-fields div.is-net dd{color:#067647;font-weight:800;font-size:1.06em}
+.pmb-rfacts div.is-net .pmb-term,.dep-transfer-fields div.is-net .pmb-term{color:#067647;opacity:.8}
+body.dark-mode .pmb-rfacts div.is-net,body.dark-mode .dep-transfer-fields div.is-net{background:rgba(50,213,131,.12);border-color:rgba(50,213,131,.35)}
+body.dark-mode .pmb-rfacts div.is-net dt,body.dark-mode .pmb-rfacts div.is-net dd,body.dark-mode .pmb-rfacts div.is-net .pmb-term,
+body.dark-mode .dep-transfer-fields div.is-net dt,body.dark-mode .dep-transfer-fields div.is-net dd,body.dark-mode .dep-transfer-fields div.is-net .pmb-term{color:#75e0a7}
+
+/* Paymob fees in the payment facts: a red minus (owner, Dec 3, 2026). */
+.pmb-neg{color:#d92d20;font-weight:700}
+body.dark-mode .pmb-neg{color:#f97066}
+
+/* «Paid online» badge on new-order notices (toast + notification card). */
+.pmb-online-tag{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:#e8eeff;color:#1f4ef5;font-size:.68rem;font-weight:700;line-height:1.35;white-space:nowrap;vertical-align:middle}
+.pmb-online-tag svg{flex-shrink:0}
+body.dark-mode .pmb-online-tag{background:rgba(79,124,255,.2);color:#a9bdff}
+
+/* Edit window «تصحيح خزنة العربون»: a Paymob payment is shown locked, never offered for a vault change. */
+.spdep-edit-payment.is-paymob .spdep-edit-locked{font-size:.78rem;font-weight:600;color:#1f4ef5;min-width:0}
+body.dark-mode .spdep-edit-payment.is-paymob .spdep-edit-locked{color:#a9bdff}
+
+/* «سجل الدفعة» — every step of the Paymob payment, oldest first: time · dot · what happened (who · vault entry). */
+.pmb-plog-wrap{margin-top:10px;padding-top:8px;border-top:1px dashed var(--border)}
+.pmb-plog-wrap>b{display:block;font-size:.74rem;color:var(--text);margin-bottom:6px}
+.pmb-plog{list-style:none;margin:0;padding:0;display:grid;gap:0;position:relative}
+.pmb-plog li{display:grid;grid-template-columns:78px 12px minmax(0,1fr);gap:8px;align-items:start;padding:5px 0;position:relative;font-size:.76rem;line-height:1.45}
+.pmb-plog li::before{content:'';position:absolute;inset-inline-start:91.5px;top:17px;bottom:-5px;width:1px;background:var(--border)}
+.pmb-plog li:last-child::before{display:none}
+.pmb-plog time{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:.72rem;padding-top:1px;overflow:hidden;text-overflow:ellipsis}
+.pmb-plog-dot{width:9px;height:9px;border-radius:50%;margin:4px auto 0;background:#94a3b8;box-shadow:0 0 0 3px var(--surface,#fff);position:relative;z-index:1}
+.pmb-plog li.is-ok .pmb-plog-dot{background:#16a34a}
+.pmb-plog li.is-info .pmb-plog-dot{background:#1f4ef5}
+.pmb-plog li.is-warn .pmb-plog-dot{background:#d97706}
+.pmb-plog li.is-bad .pmb-plog-dot{background:#dc2626}
+.pmb-plog-body{min-width:0;color:var(--text)}
+.pmb-plog-body small{display:block;color:var(--muted);font-size:.7rem;margin-top:1px}
+.pmb-plog-empty{margin:0;color:var(--muted);font-size:.74rem}
+.pmb-plog-empty.is-err{color:var(--red,#dc2626)}

@@ -45,7 +45,13 @@ export function depositHistory(orders: any[], transactions: any[], manual: any[]
       screenshotTime: String(r.screenshotTime ?? r.ocr?.screenshotTime ?? ''),
       screenshotTimeSource: String(r.screenshotTimeSource || r.ocr?.screenshotTimeSource || ''),
       reference: String(r.transferReference ?? r.ocr?.reference ?? ''), transferDateText: String(r.transferDateText ?? r.ocr?.dateText ?? ''),
-      imageDeleted: !!r.imageDeleted || !!r.noImage, noImage: !!r.noImage, vaultTxNo: String(r.vaultTxNo || '') });
+      imageDeleted: !!r.imageDeleted || !!r.noImage || r.source === 'paymob', noImage: !!r.noImage, vaultTxNo: String(r.vaultTxNo || ''),
+      // A Paymob payment has no image / sender / bank — the log shows its own facts (masked payer only).
+      paymob: r.source === 'paymob' ? { transactionId: String(r.paymob?.transactionId || ''), sourceType: String(r.paymob?.sourceType || ''),
+        masked: String(r.paymob?.masked || ''), paidAt: String(r.paymob?.paidAt || ''), valueDate: String(r.paymob?.valueDate || ''),
+        paymobOrderId: String(r.paymob?.paymobOrderId || ''), paymentId: String(r.paymob?.paymentId || ''), otherReference: String(r.paymob?.otherReference || ''),
+        integrationId: String(r.paymob?.integrationId || ''), payerName: String(r.paymob?.payerName || ''), cardBrand: String(r.paymob?.cardBrand || ''),
+        issuerBank: String(r.paymob?.issuerBank || ''), feeTotal: Number(r.paymob?.feeTotal) || 0, paidAmount: Number(r.paymob?.paidAmount) || 0 } : null });
   }
   orders.forEach(o => (o.depositReceipts || []).forEach((r: any) => add(o, r, 'shopify')));
   transactions.forEach(t => (t.depositReceipts || []).forEach((r: any) => {
@@ -92,8 +98,12 @@ export function depositHistory(orders: any[], transactions: any[], manual: any[]
     && (!query.method || r.method === query.method) && (!query.status || r.status === query.status)
     && (!query.screenshotTime || r.screenshotTime === query.screenshotTime)
     && (min == null || r.amount >= min) && (max == null || r.amount <= max)
-    && (!sender || `${r.senderName} ${r.senderHandle}`.toLowerCase().includes(sender) || (!!r.senderPhone && r.senderPhone.includes(phoneSearch)))
-    && (!search || `${r.orderNumber} ${r.client} ${r.submittedBy} ${r.reviewedBy} ${r.reference}`.toLowerCase().includes(search)))
+    && (!sender || `${r.senderName} ${r.senderHandle} ${r.paymob?.payerName || ''}`.toLowerCase().includes(sender) || (!!r.senderPhone && r.senderPhone.includes(phoneSearch)))
+    // Any number on the receipt finds it: order, transfer reference, vault entry, and a Paymob payment's ids
+    // (Transaction ID, Order ID, Merchant order ID, Other References) — «البحث برقم العملية».
+    && (!search || [r.orderNumber, r.client, r.submittedBy, r.reviewedBy, r.reference, r.vaultTxNo,
+      r.paymob?.transactionId, r.paymob?.paymobOrderId, r.paymob?.paymentId, r.paymob?.otherReference]
+      .map((v) => String(v || '')).join(' ').toLowerCase().includes(search.replace(/^#/, ''))))
     .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt) || a.id.localeCompare(b.id));
   const pageSize = 25, pages = Math.max(1, Math.ceil(rows.length / pageSize));
   const page = Math.min(pages, Math.max(1, Math.floor(Number(query.page) || 1)));

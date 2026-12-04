@@ -1054,6 +1054,8 @@ export class TransactionsService implements ClassificationInit {
     'initialDeposit', 'remaining', 'discount', 'discountCode', 'discountCodeId',
     'discountCodeType', 'shopifyDiscountCodes', 'manualDiscount', 'manualDiscountType', 'shipCost',
     'actualShipCost', 'shipLoss', 'shipSaving', 'depMethod', 'collectMethod',
+    // «شحن مجاني» in the list's shipping cell (`_freeShipOf`): the waived amount and Shopify's shipping discount.
+    'freeShipping', 'shippingDiscount', 'shippingDiscountSource', 'shippingDiscountCodes',
     'payment', 'payStatus', 'cancelled', 'cancelReason', 'cancelRequest', 'tags',
     'items', 'supplier', 'supplierId', 'warehouseCode', 'bostaOrderId',
     'bostaTrackingNumber', 'bostaStatus', 'bostaStatusLabel', 'bostaLastSync',
@@ -6441,7 +6443,7 @@ export class TransactionsService implements ClassificationInit {
   private planDepositVaultCorrections(tx: TransactionDocument, dto: UpdateTransactionDto) {
     const input=dto.depositVaultCorrections || [];
     if (!Array.isArray(input)) throw new BadRequestException('بيانات خزن الدفعات غير صالحة');
-    const allowed=['كاش','فودافون كاش','Instapay','تحويل بنكي'];
+    const allowed=['كاش','فودافون كاش','Instapay','تحويل بنكي','Paymob'];
     const lines=(tx.deposits || []).filter((d: any)=>d.source==='deposit-receipt' && !d.reversed && Number(d.amount)>0);
     const seen=new Set<string>();
     return input.flatMap(c=>{
@@ -6449,6 +6451,11 @@ export class TransactionsService implements ClassificationInit {
       seen.add(c.id);
       const line=lines.find((d: any)=>d.id===c.id);
       if (!line || tx.cancelled) throw new BadRequestException('لا يمكن تعديل خزنة هذه الدفعة');
+      // ⚠ A Paymob payment sits where Paymob put it (the Paymob vault segment, paid out to the bank later) —
+      // never moved to another vault by hand, and nothing is moved INTO Paymob. A no-op «Paymob → Paymob» passes.
+      if (line.method !== c.method && (/paymob/i.test(String(line.method)) || /paymob/i.test(String(c.method)))) {
+        throw new BadRequestException('دفعة Paymob تبقى في خزنة Paymob — لا تُنقل إلى خزنة أخرى');
+      }
       const snapshot=(tx.depositReceipts || []).find(r=>r.id===c.id);
       if (!snapshot || Math.abs(Number(snapshot.amount)-Number(line.amount))>.005 || snapshot.method!==line.method) throw new BadRequestException('بيانات الدفعة غير متطابقة — راجع سجل العربون');
       return line.method===c.method ? [] : [{id:c.id,from:line.method,to:c.method,amount:Number(line.amount)}];

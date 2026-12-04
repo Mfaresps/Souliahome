@@ -46,6 +46,9 @@ export class VaultEntry {
   balBank: number;
 
   @Prop({ default: 0 })
+  balPaymob: number;
+
+  @Prop({ default: 0 })
   balance: number;
 
   @Prop({ default: '' })

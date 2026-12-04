@@ -351,3 +351,20 @@ describe('rules on synthetic text', () => {
     expect(r.method).toBe('');
   });
 });
+
+
+describe('InstaPay address-transfer receipt with faint labels (Dec 3, 2026)', () => {
+  const receipt=(headline='300 ce',destination='')=>`6:36\n${headline}\nTrack Transaction\n[sender]\n${destination}\nSend Money\n0.50 EGP\n300.50 EGP\n123456789012\n03 Dec 2026 06:34 PM`;
+  it('uses the transfer figure and identifies the template even when pale labels and handles are absent',()=>{
+    expect(parseReceiptText(receipt())).toMatchObject({amount:300,method:'Instapay',pattern:'instapay'});
+  });
+  it('never substitutes the fee-inclusive total when the headline is unreadable',()=>{
+    expect(parseReceiptText(receipt('300 8'))).toMatchObject({amount:null,method:'Instapay',confident:false});
+  });
+  it('keeps an explicitly labelled receiving wallet ahead of the sender app',()=>{
+    expect(parseReceiptText(receipt('300 ce','To Mobile Wallet'))).toMatchObject({amount:300,method:'فودافون كاش'});
+  });
+  it('does not identify a receiving vault from an isolated Send Money action',()=>{
+    expect(parseReceiptText('300 ce\nSend Money')).toMatchObject({method:'',confident:false});
+  });
+});

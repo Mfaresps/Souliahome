@@ -105,3 +105,6 @@ html{scrollbar-gutter:stable}
   #nc-overlay .nc-item{transition:none}
   .notifications-page-open #mobile-bottom-nav{visibility:hidden}
 }
+
+/* Follow-up comments carry more emphasis than their timestamp and metadata. */
+.notif-panel .notification-comment-copy{font-size:13px;font-weight:600;line-height:1.6;color:var(--text);overflow-wrap:anywhere}

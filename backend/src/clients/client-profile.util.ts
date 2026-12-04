@@ -33,6 +33,7 @@ const dateOf = (r: ClientRow) => {
   const value = r.shopifyCreatedAt || r.transactionDate || r.date || r.createdAt;
   return value instanceof Date ? value.toISOString() : text(value);
 };
+const cartDate = (c: ClientRow) => { const v = c.shopifyCreatedAt || c.listedAt || c.createdAt; return v instanceof Date ? v.toISOString() : text(v); };
 const cancelled = (r: ClientRow) => !!r.cancelled || ['ملغي', 'ملغى', 'cancelled', 'canceled'].includes(text(r.payStatus).toLowerCase());
 const delivered = (r: ClientRow) => !!r.deliveredAt || ['delivered', 'تم التسليم', 'تم تسليم الطلب'].includes(text(r.pickupStatus).toLowerCase())
   || text(r.bostaShippingStatus).toLowerCase() === 'delivered' || text(r.bostaStatus).toUpperCase() === 'DELIVERED';
@@ -42,9 +43,16 @@ const failed = (r: ClientRow) => !['reshipped'].includes(r.shipIssueState)
 const active = (r: ClientRow) => r._source === 'shopify' ? r.status === 'pending'
   : r.shipIssueState === 'reshipped' || ['pending', 'preparing', 'ready', 'shipped'].includes(text(r.pickupStatus).toLowerCase())
     || ['created', 'pickedup', 'intransit', 'outfordelivery'].includes(text(r.bostaShippingStatus).toLowerCase());
+/** «Paymob» when every paid line of the order came through Paymob (a payment, never a «deposit»), else ''. */
+const paidVia = (r: ClientRow) => {
+  const rs = (r.depositReceipts || []).filter((d: any) => Number(d?.amount) > 0);
+  if (rs.length) return rs.every((d: any) => d?.source === 'paymob') ? 'Paymob' : '';
+  return /paymob/i.test(text(r.depMethod)) ? 'Paymob' : '';
+};
 const excludedOrders = new Set(['duplicate-order', 'test-order', 'data-entry-error']);
 
-export function buildClientProfiles(transactions: ClientRow[], shopify: ClientRow[], returns: ClientRow[] = [], followups: ClientRow[] = []) {
+export function buildClientProfiles(transactions: ClientRow[], shopify: ClientRow[], returns: ClientRow[] = [], followups: ClientRow[] = [],
+  carts: ClientRow[] = []) {
   const txs = transactions.filter(r => r.type === 'مبيعات');
   const orders = new Map(shopify.map(r => [text(r.shopifyId), r]));
   const orderIds = new Map(shopify.map(r => [text(r._id), r]));
@@ -97,6 +105,21 @@ export function buildClientProfiles(transactions: ClientRow[], shopify: ClientRo
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(row);
   }
+  // Abandoned checkouts (owner, Dec 4, 2026): a customer who only left a cart still has a profile. A cart joins the
+  // customer it belongs to — Shopify customer id, else the phone / email's single Shopify owner, else an existing
+  // phone / email profile — and otherwise starts its own. Carts are listed on the profile, never counted as orders.
+  const cartGroups = new Map<string, ClientRow[]>();
+  for (const cart of carts) {
+    const phone = clientPhone(cart.phone), email = clientEmail(cart.email);
+    const phoneOwners = owners.get(phone), emailOwners = owners.get(email);
+    const owner = phoneOwners?.size === 1 ? [...phoneOwners][0] : emailOwners?.size === 1 ? [...emailOwners][0] : '';
+    const id = text(cart.shopifyCustomerId) || owner;
+    const candidates = [id ? 's:' + id : '', phone ? 'p:' + phone : '', email ? 'e:' + email : ''].filter(Boolean);
+    const key = candidates.find(k => groups.has(k)) || candidates[0] || 'abandoned:' + text(cart._id);
+    if (!cartGroups.has(key)) cartGroups.set(key, []);
+    cartGroups.get(key)!.push(cart);
+  }
+  for (const key of cartGroups.keys()) if (!groups.has(key)) groups.set(key, []);
   const returnsByTx = new Map<string, ClientRow[]>();
   for (const row of returns) {
     const id = text(row.originalTransactionId);
@@ -113,6 +136,7 @@ export function buildClientProfiles(transactions: ClientRow[], shopify: ClientRo
   }
   return [...groups].map(([key, rows]) => {
     rows.sort((a, b) => dateOf(b).localeCompare(dateOf(a)));
+    const cartRows = (cartGroups.get(key) || []).slice().sort((a, b) => cartDate(b).localeCompare(cartDate(a)));
     const txIds = new Set(rows.filter(r => r._source === 'transaction').map(r => text(r._id)));
     const shopifyIds = new Set(rows.flatMap(r => [text(r.shopifyOrderId), text(r.shopifyId), text(r._orderId)]).filter(Boolean));
     const cancellationFollowups = [...new Set([...txIds].flatMap(id => followupsByLink.get('t:' + id) || [])
@@ -134,7 +158,7 @@ export function buildClientProfiles(transactions: ClientRow[], shopify: ClientRo
       const deposit = r._source === 'transaction' ? Math.max(0, (Number(r.deposit) || 0) - creditApplied)
         : r.depositReceipts?.length ? approvedDepositTotal(r) : r.depositAmount;
       return { id: text(r._id), orderId: text(r._orderId), shopifyId: text(r.shopifyOrderId || r.shopifyId), source: r._source, ref: text(r.ref), date: dateOf(r),
-        total: amount(r.total) / 100, paid: !isCancelled ? amount(deposit) / 100 : 0,
+        total: amount(r.total) / 100, paid: !isCancelled ? amount(deposit) / 100 : 0, paidVia: paidVia(r),
         remaining: !isCancelled && r._source === 'transaction' ? amount(r.remaining) / 100 : 0,
         outcome, excluded, customerCaused, fake: r.cancelReasonCode === 'fake-order',
         reason: text(r.cancelReason || r.failedDelivery?.note || (r.failedDelivery?.outcome ? r.failedDelivery.outcome : '') || fu?.resolution),
@@ -196,12 +220,29 @@ export function buildClientProfiles(transactions: ClientRow[], shopify: ClientRo
       const fingerprint = [address, city, gov].join('|').replace(/\s+/g, ' ').toLowerCase();
       if (!addresses.has(fingerprint)) addresses.set(fingerprint, { address, city, gov, date: dateOf(r), id: text(r._id), source: r._source });
     }
-    const phones = [...new Map<string, string>(rows.filter(r => clientPhone(r.phone)).map(r => [clientPhone(r.phone), text(r.phone)] as [string, string]).reverse()).values()];
-    const emails = [...new Set(rows.map(r => clientEmail(r.customerEmail)).filter(Boolean))];
-    const name = text(rows.find(r => text(r.client))?.client) || phones[0] || emails[0] || '—';
+    // Orders first, then the carts (an order's details are the confirmed ones).
+    const contacts = [...rows.map(r => ({ phone: r.phone, email: r.customerEmail, client: r.client })),
+      ...cartRows.map(c => ({ phone: c.phone, email: c.email, client: c.client }))];
+    const phones = [...new Map<string, string>(contacts.filter(r => clientPhone(r.phone)).map(r => [clientPhone(r.phone), text(r.phone)] as [string, string]).reverse()).values()];
+    const emails = [...new Set(contacts.map(r => clientEmail(r.email)).filter(Boolean))];
+    const name = text(contacts.find(r => text(r.client))?.client) || phones[0] || emails[0] || '—';
+    if (!rows.length) for (const c of cartRows) {
+      const a = c.address || {}, address = text(a.line), city = text(a.city), gov = text(a.province);
+      if (!address && !city && !gov) continue;
+      const fingerprint = [address, city, gov].join('|').replace(/\s+/g, ' ').toLowerCase();
+      if (!addresses.has(fingerprint)) addresses.set(fingerprint, { address, city, gov, date: cartDate(c), id: text(c._id), source: 'abandoned' });
+    }
+    const abandoned = cartRows.map(c => ({ id: text(c._id), ref: c.cartNo > 0 ? 'C' + Number(c.cartNo) : text(c.name).replace(/^#+/, ''),
+      date: cartDate(c), total: amount(c.money?.total) / 100, state: text(c.state), status: text(c.followUp?.status),
+      orderRef: text(c.orderRef) }));
+    const dates = [...rows.map(dateOf), ...cartRows.map(cartDate)].filter(Boolean).sort();
+    (stats as any).abandoned = abandoned.length;
+    (stats as any).abandonedOpen = abandoned.filter(c => c.state === 'open' || c.state === 'converting').length;
     return { key, name, ...clientIdentity(key, name),
-      phone: phones[0] || '', phones, email: emails[0] || '', emails, firstOrder: dateOf(rows[rows.length - 1]),
-      lastOrder: dateOf(rows[0]), stats, money, assessment, addresses: [...addresses.values()], history,
+      phone: phones[0] || '', phones, email: emails[0] || '', emails,
+      firstOrder: rows.length ? dateOf(rows[rows.length - 1]) : dates[0] || '',
+      lastOrder: rows.length ? dateOf(rows[0]) : '', lastActivity: dates[dates.length - 1] || '',
+      stats, money, assessment, addresses: [...addresses.values()], history, abandoned,
       returns: cases.map(r => ({ id: text(r.returnTxId), returnRef: text(r.returnTxRef), ref: text(r.workflow?.ref || r.returnTxRef || r.originalRef),
         caseId: r.workflow?.version === 2 ? text(r._id) : '',
         originalId: text(r.originalTransactionId), originalRef: text(r.originalRef || salesById.get(text(r.originalTransactionId))?.ref),

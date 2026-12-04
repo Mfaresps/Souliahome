@@ -77,6 +77,8 @@ const origin = process.env.TEST_ORIGIN || 'http://127.0.0.1:8080';
       qs('#app').style.display = ''; qs('#login-page').style.display = 'none'; qs('#splash-screen')?.remove();
       _transactionSummariesComplete = true;
       buildSidebar(); updateHeader(); applyLang();
+      // The list is the default view since Dec 4, 2026; this test checks the grid cards, so it picks the grid.
+      qs('#clients-view-mode').value = 'grid';
       navigateTo('clients');
     });
     await page.waitForSelector('.cp-client-card', { timeout: 10000 }).catch(async error => {
@@ -216,7 +218,8 @@ const origin = process.env.TEST_ORIGIN || 'http://127.0.0.1:8080';
     await page.evaluate(() => window.__clientSocketHandlers['shopify:order-created'].forEach(handler => handler({ id: 'live-site-order' })));
     await page.waitForSelector(`[data-cp-open="${websiteProfile.key}"]`);
     assert.equal(await page.$$eval('.cp-client-card', nodes => nodes.length), 4);
-    await page.select('#clients-has-remaining', 'no-invoice');
+    // «بدون فاتورة» left the filter list for segments (Dec 4, 2026): the customer is found by name instead.
+    await page.evaluate(() => { qs('#clients-search').value = 'عميل موقع جديد'; return SouliaClients.renderList(); });
     await page.waitForFunction(() => document.querySelectorAll('.cp-client-card').length === 1);
     assert.match(await page.$eval('.cp-client-card', el => el.textContent), /بدون فاتورة/);
     await page.click(`[data-cp-open="${websiteProfile.key}"]`);
@@ -254,14 +257,18 @@ const origin = process.env.TEST_ORIGIN || 'http://127.0.0.1:8080';
       currentLang = 'ar'; document.documentElement.dir = 'rtl'; document.documentElement.lang = 'ar'; applyLang();
     });
     await page.goBack();
-    await page.waitForSelector('#clients-has-remaining');
+    await page.waitForSelector('#clients-search');
     const sameCustomerSale = sale('live-manual-sale', { client: 'عميل موقع جديد', phone: '01512345678' });
     profiles.splice(profiles.indexOf(websiteProfile), 1, buildClientProfiles([sameCustomerSale], [websiteOrder])[0]);
     const manualProfile = buildClientProfiles([sale('manual-only', { client: 'أول تعامل يدوي', phone: '01099990001' })], [])[0];
     profiles.push(manualProfile);
     await page.evaluate(() => window.__clientSocketHandlers['tx:created'].forEach(handler => handler({})));
-    await page.waitForFunction(() => document.querySelectorAll('.cp-client-card').length === 0);
-    await page.select('#clients-has-remaining', '');
+    // Once the website customer has an invoice, their card no longer says «بدون فاتورة».
+    await page.waitForFunction(() => !/بدون فاتورة/.test(document.querySelector('.cp-client-card')?.textContent ?? 'بدون فاتورة'));
+    // A person clicks the box first — that ends the Back-navigation restore (navigation-history.js), which
+    // otherwise puts the old search back on the next repaint.
+    await page.click('#clients-search');
+    await page.evaluate(() => { qs('#clients-search').value = ''; return SouliaClients.renderList(); });
     await page.waitForSelector(`[data-cp-open="${manualProfile.key}"]`);
     assert.equal(await page.$$eval('.cp-client-card', nodes => nodes.length), 5, 'manual/site history joins one profile and a first manual customer is included');
     // A failed lookup must show a retry state rather than a blank profile or invented history.

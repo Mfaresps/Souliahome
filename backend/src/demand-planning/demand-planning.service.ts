@@ -1,3 +1,4 @@
+import { paymobConfirmBlock } from '../paymob/paymob.util';
 import {
   Injectable,
   BadRequestException,
@@ -81,7 +82,7 @@ export interface DivergenceInfo {
 /** Reasons a pending Shopify order cannot be confirmed yet — most urgent first */
 export type ConfirmBlock =
   | 'cancel-request' | 'edit-pending' | 'item-conflict' | 'deposit-review'
-  | 'deposit-booking' | 'deposit-over' | 'divergence' | 'dup-ref';
+  | 'deposit-booking' | 'deposit-over' | 'paymob' | 'divergence' | 'dup-ref';
 
 /**
  * Mirrors ShopifyService.approveOrder's refusals (and the Shopify page's
@@ -100,6 +101,7 @@ export function confirmBlocks(order: any, dupRef = false): ConfirmBlock[] {
     out.push('deposit-booking');
   }
   if (computeDepositFieldsFromReceipts(order).depositAmount > (Number(order?.total) || 0) + 0.5) out.push('deposit-over');
+  if (paymobConfirmBlock(order)) out.push('paymob');
   if (order?.shopifyDivergence) out.push('divergence');
   if (dupRef) out.push('dup-ref');
   return out;

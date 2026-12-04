@@ -18,6 +18,9 @@ export class SearchController {
       || !!req.user?.perms?.includes('purchase-view');
     const canSearchSuppliers = req.user?.role === 'admin'
       || !!req.user?.perms?.includes('suppliers');
-    return this.searchService.search(query || '', canViewPurchases, canSearchSuppliers, canSeeCost(req.user), canSeeSupplier(req.user));
+    // Abandoned carts: same rule as the page (shopify-abandoned; -convert implies it).
+    const canSearchCarts = req.user?.role === 'admin'
+      || !!req.user?.perms?.some(p => p === 'shopify-abandoned' || p === 'shopify-abandoned-convert');
+    return this.searchService.search(query || '', canViewPurchases, canSearchSuppliers, canSeeCost(req.user), canSeeSupplier(req.user), canSearchCarts);
   }
 }

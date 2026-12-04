@@ -19,8 +19,6 @@
 #sp-peek .sp-pk-head-acts{margin:0;gap:2px}
 #sp-peek .sp-pk-x{width:36px;height:36px}
 /* Customer information follows the reading direction; wide screens place the address opposite it. */
-#sp-peek .sp-pk-head .sp-pk-cust-top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:10px;row-gap:8px;padding-top:10px}
-#sp-peek .sp-pk-head .sp-pk-av{width:36px;height:36px;font-size:.74rem}
 #sp-peek .sp-pk-cust-id{min-width:0;display:flex;flex-direction:column;gap:1px}
 #sp-peek .sp-pk-client{font-size:.92rem;font-weight:650;line-height:1.35;overflow-wrap:anywhere}
 #sp-peek .sp-pk-address{grid-column:1/-1;display:flex;align-items:flex-start;gap:7px;min-width:0;padding:8px 10px;border-radius:9px;background:var(--surface2);color:var(--text);font-size:12.5px;line-height:1.6}
@@ -118,6 +116,12 @@
 #sp-peek .sp-pk-tl-b{font-size:.77rem;line-height:1.5}
 #sp-peek .sp-pk-tl-top{flex-wrap:wrap;gap:3px 6px}
 #sp-peek .sp-pk-trail-btn{min-height:34px;font-size:.73rem}
+/* «ملاحظة أو مكالمة» — a short button at the section's start, not a full-width bar (owner, Dec 4, 2026).
+   Doubled class: window-system.css styles it with the same #id + class weight and loads later. */
+#sp-peek .sp-pk-trail-btn.sp-pk-trail-btn{width:auto;align-self:flex-start;min-height:32px;padding:5px 12px 5px 10px;gap:6px;border-radius:999px;font-size:.76rem;font-weight:600}
+#sp-peek .sp-pk-trail-btn svg{flex:none}
+#sp-peek .sp-pk-trail-btn .sp-pk-plus-bg{fill:var(--accent);stroke:var(--bg);stroke-width:1.5}
+#sp-peek .sp-pk-trail-btn .sp-pk-plus{stroke:#fff;stroke-width:2}
 #sp-peek .sp-pk-body{padding-bottom:max(10px,env(safe-area-inset-bottom))}
 #sp-peek :is(button,a,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #shopify-edit-modal :is(button,input,select,textarea,[tabindex]):focus-visible{outline:2px solid var(--accent)!important;outline-offset:2px}
@@ -135,7 +139,7 @@
   #sp-peek .sp-pk-pay-cell{padding:6px}
   #sp-peek .sp-pk-pay-total>b{font-size:1.04rem}
 }
-@media(max-width:350px){#sp-peek .sp-pk-cust-id{flex-basis:150px}#sp-peek .sp-pk-head .sp-pk-av{display:none}#sp-peek .sp-pk-client{font-size:.8rem}}
+@media(max-width:350px){#sp-peek .sp-pk-cust-id{flex-basis:150px}#sp-peek .sp-pk-client{font-size:.8rem}}
 @media(min-width:601px){
   /* Keep the invoice centred; data fills the existing sections without replaying entry. */
   #sp-peek{align-items:center;padding:24px}
@@ -210,7 +214,6 @@ body.dark-mode #sp-peek .sp-pk-paysum-c>b.is-pend{color:#fbbf24}
 /* The window takes focus on open (so keyboard users start inside it); it draws no ring. */
 #sp-peek .sp-peek:focus{outline:none}
 /* Contact information shares one row; delivery evidence uses only the space it needs. */
-#sp-peek .sp-pk-head .sp-pk-cust-top{grid-template-columns:36px minmax(0,1fr);align-items:start;row-gap:6px}
 #sp-peek .sp-pk-cust-id:has(.cp-order-evidence){display:grid;grid-template-columns:fit-content(72%) minmax(0,1fr);grid-template-rows:minmax(26px,auto);gap:2px 12px;align-items:start}
 #sp-peek .cp-history-placeholder{display:block;grid-column:2;grid-row:1;justify-self:start;width:85px;max-width:100%;height:22px;border-radius:5px;margin-top:2px}
 #sp-peek .ss-skeleton::after{animation-duration:1.6s}
@@ -226,12 +229,9 @@ body.dark-mode #sp-peek .sp-pk-paysum-c>b.is-pend{color:#fbbf24}
 #sp-peek .sp-pk-identity{display:flex;flex-wrap:nowrap;align-items:center;align-self:start;gap:2px 12px;min-width:0;grid-column:1;grid-row:1}
 #sp-peek .sp-pk-cust-id .sp-pk-phone-row{flex:none;min-width:0;margin:0;white-space:nowrap}
 #sp-peek .sp-pk-identity .sp-pk-copy{width:26px;height:26px;min-height:26px}
-#sp-peek .sp-pk-head .sp-pk-address{grid-column:2;padding:0;border:0;border-radius:0;background:transparent}
 #sp-peek .sp-pk-region{display:block;font-size:12px;font-weight:600;color:var(--text)}
 #sp-peek .sp-pk-address-detail{display:block;color:var(--muted);font-size:12px;line-height:1.6}
 #sp-peek .sp-pk-client{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;grid-column:1;grid-row:1}
-#sp-peek .sp-pk-client .cp-invoice-customer{color:inherit;text-decoration:none}
-#sp-peek .sp-pk-client .cp-invoice-customer:hover{text-decoration:underline;color:var(--accent)}
 #sp-peek .sp-pk-client .cp-invoice-customer:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 #sp-peek .sp-pk-actions{position:relative;flex:none}
 #sp-peek .sp-pk-actions>summary{list-style:none;cursor:pointer;touch-action:manipulation}
@@ -246,33 +246,42 @@ body.dark-mode #sp-peek .sp-pk-paysum-c>b.is-pend{color:#fbbf24}
 #sp-peek .sp-pk-action-menu .sp-pk-print-action{border-top:1px solid var(--border);margin-top:4px}
 #sp-peek .cp-order-evidence{display:contents}
 #sp-peek .cp-order-evidence .cp-badge{grid-column:2;grid-row:1;justify-self:start;min-width:0;max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:18px;padding:2px 7px;margin-top:2px}
-#sp-peek .cp-order-evidence small{grid-column:1/-1;grid-row:2;display:flex;align-items:center;flex-wrap:wrap;gap:2px 5px;min-width:0;font-size:11px;line-height:18px;color:var(--muted);font-variant-numeric:tabular-nums}
+#sp-peek .cp-order-evidence small{grid-column:1/-1;grid-row:3;display:flex;align-items:center;flex-wrap:wrap;gap:2px 5px;min-width:0;font-size:11px;line-height:18px;color:var(--muted);font-variant-numeric:tabular-nums}
 #sp-peek .cp-summary-part{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 #sp-peek .cp-summary-delivered,#sp-peek .cp-summary-positive{color:#28734d;font-weight:500}
 #sp-peek .cp-summary-check{display:block;flex:none;width:14px;height:14px}
 #sp-peek .cp-summary-divider{color:var(--muted);opacity:.65}
 body.dark-mode #sp-peek .cp-summary-delivered,body.dark-mode #sp-peek .cp-summary-positive{color:#8bcea7}
-@media(min-width:900px){
-  #sp-peek .sp-pk-head .sp-pk-cust-top:has(.sp-pk-address){grid-template-columns:36px minmax(0,1.05fr) minmax(0,.95fr);column-gap:16px}
-  #sp-peek .sp-pk-head .sp-pk-cust-top:has(.sp-pk-address) .sp-pk-cust-id{grid-column:2;grid-row:1}
-  #sp-peek .sp-pk-head .sp-pk-address{grid-column:3;grid-row:1;padding-block-start:3px}
-}
 #sp-peek .sp-pk-contact.is-compact{gap:3px}
 #sp-peek .sp-pk-head .sp-pk-contact.is-compact .sp-ct-btn,#sp-peek .sp-pk-head .sp-pk-x{width:28px;height:28px;min-height:28px;padding:4px;border-radius:6px}
 #sp-peek .sp-pk-contact.is-compact .sp-ct-btn :is(svg,img),#sp-peek .sp-pk-x svg{width:14px;height:14px}
 #sp-peek .sp-pk-contact.is-compact .sp-ct-btn .sp-vrobo-ic{width:14px;height:14px;font-size:14px}
 @media(max-width:600px){
-  #sp-peek .sp-pk-head .sp-pk-cust-top{grid-template-columns:minmax(0,1fr) auto}
-  #sp-peek .sp-pk-head .sp-pk-av{display:none}
-  #sp-peek .sp-pk-cust-id{grid-column:1/-1}
   #sp-peek .sp-pk-contact.is-compact{grid-column:2;justify-self:end}
   #sp-peek .sp-pk-cust-id:has(.cp-order-evidence){grid-template-columns:minmax(0,1fr) auto;column-gap:8px}
   #sp-peek .sp-pk-identity{flex-wrap:wrap;gap:0 10px}
   #sp-peek .cp-order-evidence .cp-badge{max-width:128px}
-  #sp-peek .sp-pk-head .sp-pk-address{grid-column:1/-1}
 }
 /* «تحضير وشحن» from the quick view (Nov 13, 2026): pinned under the body, full width on phones,
    a normal-width primary button at the end of the bar on desktop. */
 #sp-peek .sp-pk-foot{flex-shrink:0;justify-content:flex-end}
 #sp-peek .sp-pk-foot-go{justify-content:center}
 @media(min-width:601px){#sp-peek .sp-pk-foot{padding:10px 16px}#sp-peek .sp-pk-foot-go{flex:0 0 auto;min-width:220px;height:42px}}
+
+/* ── Header: «العميل / Customer» | «عنوان الشحن / Shipping address» (Dec 4, 2026) ──────────────────────────────
+   Two labelled blocks, side by side from 900px, stacked below. No initials circle (owner: it said nothing).
+   ⚠ Replaces the earlier layered rules (avatar column, :has() three-column grid, phone overrides) — keep ONE set. */
+#sp-peek .sp-pk-head .sp-pk-cust-top{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;padding-top:10px}
+@media(min-width:900px){#sp-peek .sp-pk-head .sp-pk-cust-top{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:20px}}
+#sp-peek .sp-pk-blk{min-width:0;display:flex;flex-direction:column;gap:3px}
+#sp-peek .sp-pk-blk-ship{border-inline-start:1px solid var(--border);padding-inline-start:16px}
+@media(max-width:899px){#sp-peek .sp-pk-blk-ship{border-inline-start:0;padding-inline-start:0;border-top:1px solid var(--border);padding-top:10px}}
+#sp-peek .sp-pk-blk-lbl{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.01em;line-height:1.3}
+/* The name opens the customer profile — brand colour; underlined on hover (owner, Dec 4, 2026). */
+#sp-peek .sp-pk-client .cp-invoice-customer{color:var(--accent);text-decoration:none;text-underline-offset:3px}
+#sp-peek .sp-pk-client .cp-invoice-customer:hover{text-decoration:underline;text-decoration-thickness:1px}
+#sp-peek .sp-pk-email-row{grid-column:1/-1;grid-row:2;min-width:0;font-size:12px;line-height:1.5}
+#sp-peek .sp-pk-email{color:var(--muted);text-decoration:none;overflow-wrap:anywhere}
+#sp-peek .sp-pk-email:hover{color:var(--accent);text-decoration:underline}
+#sp-peek .sp-pk-head .sp-pk-address{padding:0;border:0;border-radius:0;background:transparent}
+#sp-peek .sp-pk-address.is-empty{color:var(--muted);font-size:12.5px}

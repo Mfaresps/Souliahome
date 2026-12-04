@@ -154,6 +154,22 @@ export class Settings {
   @Prop({ default: 0 })
   vaultBank: number;
 
+  /** Paymob clearing segment: paid online, not yet paid out to the bank. May go below zero. */
+  @Prop({ default: 0 })
+  vaultPaymob: number;
+
+  /** Paymob integration: book verified Paymob payments as deposits automatically. Off until an admin turns it on. */
+  @Prop({ default: false })
+  paymobEnabled: boolean;
+
+  /** Paymob API key / HMAC secret entered in Settings ← Integrations ← Paymob. Never returned (stripSensitive),
+   *  never in a backup. Empty = the server environment (PAYMOB_API_KEY / PAYMOB_HMAC_SECRET) is used. */
+  @Prop({ default: '' })
+  paymobApiKey: string;
+
+  @Prop({ default: '' })
+  paymobHmacSecret: string;
+
   /** Durable receipt operation markers; never prune while the ledger can be retried. */
   @Prop({ type: [String], default: [] })
   vaultReceiptOperations: string[];

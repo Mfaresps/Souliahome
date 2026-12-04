@@ -18,7 +18,8 @@ export class ClientEmailDto {
 export class ClientsController {
   constructor(private readonly clients: ClientsService, @Optional() private readonly browseAccess?: BrowseAccessService) {}
   @Get()
-  async list(@Query('page') rawPage: string, @Query('q') query: string, @Req() req: any) {
+  async list(@Query('page') rawPage: string, @Query('q') query: string, @Req() req: any,
+    @Query('segment') segment?: string, @Query('gov') gov?: string) {
     const page = rawPage === undefined ? 1 : Number(rawPage);
     if (!Number.isSafeInteger(page) || page < 1) throw new BadRequestException('Invalid client page');
     // Customer privacy (Nov 25, 2026): browsing past the first page — with or without a search, or a
@@ -32,7 +33,8 @@ export class ClientsController {
     }
     let q = String(query || '').trim().slice(0, 100);
     if (!canBrowse && q && q.length < MIN_SEARCH_CHARS) q = '';
-    const result: any = await this.clients.list(page, canBrowse, q);
+    const result: any = await this.clients.list(page, canBrowse, q, String(segment || '').slice(0, 30), String(gov || '').slice(0, 60),
+      req.user?.role === 'admin');
     return result && Array.isArray(result.rows) ? { ...result, rows: maskRowPhones(result.rows, req.user) } : result;
   }
   @Get('profile')

@@ -650,6 +650,46 @@ describe('receipt races and access', () => {
     expect((await fresh(String(o2._id))).depositReceipts).toHaveLength(0);
   });
 
+  it('reports the verified invoice and order behind a reused image', async () => {
+    const { receipts, ocr, vault } = setup();
+    ocr.prepareForStorage.mockImplementation(async()=>Buffer.from('verified-shared-image'));
+    const first=await newOrder(), second=await newOrder();
+    const receipt=(await receipts.uploadDraft(String(first._id),img(),STAFF)).receipt;
+    await receipts.submit(String(first._id),receipt.id,{amount:500,method:W},STAFF);
+    const stored=(await fresh(String(first._id))).depositReceipts[0];
+    const invoice=await txModel.create({type:'مبيعات',ref:'INV-verified-42',date:'2026-12-02',employee:STAFF.name,total:1500,depositReceipts:[stored]});
+    const error=await receipts.uploadDraft(String(second._id),img(),OTHER).catch(error=>error);
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect(error.getResponse()).toMatchObject({code:'DEPOSIT_RECEIPT_DUPLICATE',matchReason:'image',duplicates:expect.arrayContaining([
+      {recordType:'invoice',recordId:String(invoice._id),ref:'INV-verified-42'},
+      {recordType:'order',recordId:String(first._id),ref:String(first.ref).replace(/^#+/,'')},
+    ])});
+    expect(vault.entries).toHaveLength(0);
+    expect((await fresh(String(second._id))).depositReceipts).toHaveLength(0);
+  });
+
+  it('does not claim a duplicate invoice from an orphan committed identity', async () => {
+    const {receipts}=setup();const order=await newOrder(),file=img();
+    const key='raw:'+crypto.createHash('sha256').update(file.buffer).digest('hex');
+    await conn.collection<{_id:string;receiptId:string;phase:string;createdAt:string}>('depositreceiptidentities').insertOne({_id:key,receiptId:'missing-owner',phase:'committed',createdAt:new Date().toISOString()});
+    const error=await receipts.uploadDraft(String(order._id),file,STAFF).catch(error=>error);
+    expect(error.getResponse()).toMatchObject({code:'DEPOSIT_RECEIPT_VERIFY_REQUIRED',duplicates:[]});
+    expect((await fresh(String(order._id))).depositReceipts).toHaveLength(0);
+  });
+
+  it('identifies a repeated transfer reference separately from a repeated image', async () => {
+    const {receipts}=setup({reference:'TRANSFER-verified-42'});
+    const first=await newOrder(),second=await newOrder();
+    const a=(await receipts.uploadDraft(String(first._id),img(),STAFF)).receipt;
+    const b=(await receipts.uploadDraft(String(second._id),img(),OTHER)).receipt;
+    await receipts.submit(String(first._id),a.id,{amount:500,method:W},STAFF);
+    const error=await receipts.submit(String(second._id),b.id,{amount:500,method:W},OTHER).catch(error=>error);
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect(error.getResponse()).toMatchObject({code:'DEPOSIT_RECEIPT_DUPLICATE',matchReason:'transfer-reference',duplicates:expect.arrayContaining([
+      {recordType:'order',recordId:String(first._id),ref:String(first.ref).replace(/^#+/,'')},
+    ])});
+  });
+
   it('submitting the same draft twice creates only one pending claim', async () => {
     const { receipts }=setup(); const o=await newOrder();
     const r=(await receipts.uploadDraft(String(o._id),img(),STAFF)).receipt;
@@ -1168,5 +1208,6 @@ describe('nightly cleanup', () => {
     expect(byId(ids[2]).imageDeleted).toBe(false);
     expect(doc.depositReceipts.filter((r: any) => r.status === 'معلق' && r.imageDeleted)).toHaveLength(0);
     expect(byId(extra).imageDeleted).toBe(false);
-  }, 15000);
+    // 102 real uploads: 30–50 s on a loaded machine (Dec 4, 2026), 15 s timed out in CI.
+  }, 90000);
 });

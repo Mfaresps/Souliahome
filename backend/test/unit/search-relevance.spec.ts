@@ -7,7 +7,7 @@
  * hardcoded list rather than a function of match quality.
  */
 
-import { SearchService } from '../../src/search/search.service';
+import { SearchService, cartNumberOf } from '../../src/search/search.service';
 
 /** Chainable stand-in for a Mongoose query — every builder call returns itself. */
 function mockModel(rows: any[]) {
@@ -259,5 +259,46 @@ describe('Search relevance', () => {
 
   it('returns nothing for an empty query', async () => {
     expect((await makeService().search('   ')).results).toHaveLength(0);
+  });
+});
+
+describe('Search — abandoned cart number «C174»', () => {
+  const CARTS = [
+    { _id: 'ab1', cartNo: 174, client: 'رحاب طلبة', phone: '01011112222', money: { total: 980 }, items: [{}, {}], state: 'open', shopifyCreatedAt: '2026-12-01T10:00:00Z', listedAt: '2026-12-01T10:01:00Z' },
+    { _id: 'ab2', cartNo: 175, client: 'Not listed', money: { total: 10 }, items: [], state: 'open' },
+  ];
+  // Orders whose ref contains 174 — the noise the screenshot showed (#3174, #2174).
+  const TXS = [
+    { _id: 'o1', ref: '3174', client: 'Tolba', type: 'مبيعات', total: 2967, items: [{}], createdAt: '2026-11-15T00:00:00.000Z' },
+    { _id: 'o2', ref: '2174', client: 'Arwa Salama', type: 'مبيعات', total: 2762, items: [{}], createdAt: '2026-07-18T00:00:00.000Z' },
+  ];
+  function withCarts() {
+    const txModel = mockModel(TXS);
+    txModel.db = { collection: () => ({
+      find: (f: any) => ({ limit: () => ({ toArray: async () => CARTS.filter(c => c.cartNo === f.cartNo && c.listedAt) }) }),
+    }) };
+    return new SearchService(mockModel([]), txModel, mockModel([]), mockModel([]), mockModel([]));
+  }
+
+  it('reads every way the number is typed', () => {
+    expect(cartNumberOf('C174')).toBe(174);
+    expect(cartNumberOf('#C174')).toBe(174);
+    expect(cartNumberOf('c 174')).toBe(174);
+    expect(cartNumberOf('C#174')).toBe(174);
+    expect(cartNumberOf('174')).toBeNull();
+    expect(cartNumberOf('Cairo')).toBeNull();
+  });
+
+  it('answers with the cart alone, not orders that merely contain the digits', async () => {
+    const { results } = await withCarts().search('#C174', false, false, false, false, true);
+    expect(results.map(r => [r.type, r.id, r.title])).toEqual([['abandoned_cart', 'ab1', '#C174']]);
+    expect(results[0].total).toBe(980);
+  });
+
+  it('never shows a cart without the permission, nor one that was never listed', async () => {
+    const denied = await withCarts().search('C174');
+    expect(denied.results.some(r => r.type === 'abandoned_cart')).toBe(false);
+    const unlisted = await withCarts().search('C175', false, false, false, false, true);
+    expect(unlisted.results.some(r => r.type === 'abandoned_cart')).toBe(false);
   });
 });

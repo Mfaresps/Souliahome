@@ -159,3 +159,17 @@ describe('receipt amount extraction from OCR text and layout', () => {
     expect(result).toMatchObject({ amount: 120, screenshotTime: '09:06' });
   });
 });
+
+
+describe('new InstaPay layout with missing pale labels',()=>{
+  const rows=(headline:string):Array<[string,number,number?]>=>[
+    ['6:36',10],[headline,200,95],['Track Transaction',300,95],['[sender]',450],['[recipient]',600],
+    ['Send Money',730,95],['0.50 EGP',850,96],['300.50 EGP',910,96],['123456789012',1000],
+  ];
+  it('recognizes the orange EGP misread as ce in the main transfer band',()=>{
+    expect(parseReceiptRecognition(page(rows('300 ce')))).toMatchObject({amount:300,method:'Instapay',confident:true});
+  });
+  it('excludes lower EGP totals when the transfer amount is missing',()=>{
+    expect(parseReceiptRecognition(page(rows('unreadable')))).toMatchObject({amount:null,method:'Instapay',confident:false});
+  });
+});

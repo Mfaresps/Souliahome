@@ -1,3 +1,4 @@
+import { mirrorAbandonedFollowUp } from '../../shared/abandoned-followup.constants';
 import { CommentReaction } from '../../shared/comment-reactions';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
@@ -59,6 +60,9 @@ export class FollowUp {
 
   @Prop()
   shopifyOrderId: string; // set when orderRef was picked from a Shopify order instead of a system sales transaction
+
+  @Prop({ default: '' })
+  abandonedCheckoutId: string; // «متابعة سلة متروكة» — the Shopify abandoned checkout this follows (shopify/abandoned/)
 
   @Prop()
   clientName: string;
@@ -179,3 +183,15 @@ FollowUpSchema.index({ shopifyOrderId: 1 });
 FollowUpSchema.index({ transactionId: 1 });
 FollowUpSchema.index({ orderRef: 1 });
 FollowUpSchema.index({ reason: 1, status: 1 });
+// One follow-up per abandoned checkout (the empty default is outside the index).
+FollowUpSchema.index({ abandonedCheckoutId: 1 }, { unique: true, partialFilterExpression: { abandonedCheckoutId: { $type: 'string', $gt: '' } } });
+
+// «متابعة سلة متروكة»: every change to such a follow-up is copied onto its checkout (status, owner,
+// open ↔ closed). The doc is re-read, so a hook on an update that returned the OLD doc still mirrors
+// the new state. Never throws — see mirrorAbandonedFollowUp.
+async function mirrorAfter(model: any, res: any) {
+  if (!res?.abandonedCheckoutId || !model) return;
+  try { const fresh = await model.collection.findOne({ _id: res._id }); await mirrorAbandonedFollowUp(model.db, fresh); } catch { /* best effort */ }
+}
+FollowUpSchema.post('findOneAndUpdate', async function (res: any) { await mirrorAfter((this as any).model, res); });
+FollowUpSchema.post('save', async function (doc: any) { await mirrorAfter(doc?.constructor, doc); });

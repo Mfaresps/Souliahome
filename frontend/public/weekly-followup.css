@@ -369,3 +369,10 @@ body.dark-mode #weekly-board .weekly-grid>.weekly-column.is-busiest>.weekly-colu
 #weekly-board .weekly-filters>.weekly-view-filter{flex:0 1 280px;width:280px;max-width:100%}
 #weekly-board .weekly-view-options button{gap:8px}
 @media(max-width:560px){#weekly-board .weekly-filters>.weekly-view-filter{flex:1 1 100%;width:100%}}
+
+/* Keep board controls below the application's fixed header during page scrolling. */
+#weekly-board .weekly-sticky-header{position:sticky;top:var(--header-h,64px);z-index:40;flex:none;min-width:0;background:var(--surface);padding-top:8px;margin-top:-8px;border-bottom:1px solid var(--border);box-shadow:0 5px 8px -8px #10182850}
+#weekly-board .weekly-sticky-header .weekly-top{margin-bottom:8px}
+#weekly-board .weekly-sticky-header .weekly-filters{margin-bottom:0;border-bottom:0;padding-bottom:10px}
+#weekly-board .weekly-sticky-header+.weekly-previous{margin-top:12px}
+@media(max-width:560px){#weekly-board .weekly-sticky-header .weekly-top{padding-bottom:7px;margin-bottom:4px}#weekly-board .weekly-sticky-header .weekly-filters{padding-top:6px;gap:7px}#weekly-board .weekly-sticky-header .weekly-shown{font-size:10px}}

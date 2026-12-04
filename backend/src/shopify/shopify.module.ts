@@ -40,6 +40,15 @@ import { DepositReceiptsService } from './deposit-receipts.service';
 import { DepositReceiptOcrService } from './deposit-receipt-ocr.service';
 import { DepositAutoApproveService } from './deposit-auto-approve.service';
 import { ManualDepositReceipt, ManualDepositReceiptSchema } from './schemas/manual-deposit-receipt.schema';
+import { ExpensesModule } from '../expenses/expenses.module';
+import { PaymobApiService } from '../paymob/paymob-api.service';
+import { PaymobPaymentsService } from '../paymob/paymob-payments.service';
+import { PaymobController } from '../paymob/paymob.controller';
+import { AbandonedCheckoutsService } from './abandoned/abandoned-checkouts.service';
+import { AbandonedCheckoutsController } from './abandoned/abandoned-checkouts.controller';
+import {
+  PaymobFeeDay, PaymobFeeDaySchema, PaymobPayment, PaymobPaymentSchema, PaymobPayout, PaymobPayoutSchema,
+} from '../paymob/schemas/paymob-payment.schema';
 
 @Module({
   imports: [
@@ -51,7 +60,13 @@ import { ManualDepositReceipt, ManualDepositReceiptSchema } from './schemas/manu
       { name: ShopifyOrder.name, schema: ShopifyOrderSchema },
       { name: OrderAudit.name, schema: OrderAuditSchema },
       { name: ManualDepositReceipt.name, schema: ManualDepositReceiptSchema },
+      // Paymob online payments (paymob/) — they live here because they book through DepositReceiptsService.
+      { name: PaymobPayment.name, schema: PaymobPaymentSchema },
+      { name: PaymobPayout.name, schema: PaymobPayoutSchema },
+      { name: PaymobFeeDay.name, schema: PaymobFeeDaySchema },
     ]),
+    // Paymob fees are booked as approved expenses. No cycle: ExpensesModule imports only VaultModule.
+    ExpensesModule,
     VaultModule,
     AuthModule,
     EmployeePerformanceModule,
@@ -72,7 +87,7 @@ import { ManualDepositReceipt, ManualDepositReceiptSchema } from './schemas/manu
     forwardRef(() => InventoryMovementsModule),
     forwardRef(() => TransactionsModule),
   ],
-  controllers: [ShopifySyncController, ShopifyDepositMetafieldsController, ShopifyController, OrderAuditController],
+  controllers: [ShopifySyncController, ShopifyDepositMetafieldsController, ShopifyController, OrderAuditController, PaymobController, AbandonedCheckoutsController],
   providers: [
     OrderAuditMarketingService,
     ShopifyService,
@@ -89,7 +104,14 @@ import { ManualDepositReceipt, ManualDepositReceiptSchema } from './schemas/manu
     // Auto-approves only the receipts the review queue exists to filter OUT of — see its header.
     // Hosts the once-a-minute cron; calls DepositReceiptsService.approve(), never writes directly.
     DepositAutoApproveService,
+    // Paymob: verifies each online payment with Paymob, books it as a deposit, follows refunds,
+    // books the day's fees as one expense, records payouts. Hosts the 10-minute and 01:15 crons.
+    PaymobApiService,
+    PaymobPaymentsService,
+    // «السلات المتروكة»: Shopify checkouts the customer did not pay — read every 30 s, assigned like
+    // orders, followed up by staff; «تحويل لطلب» completes a Shopify draft order (COD).
+    AbandonedCheckoutsService,
   ],
-  exports: [ShopifyAdminService, OrderAuditService, DepositReceiptsService, ShopifyDepositMetafieldsService],
+  exports: [ShopifyAdminService, OrderAuditService, DepositReceiptsService, ShopifyDepositMetafieldsService, PaymobPaymentsService],
 })
 export class ShopifyModule {}

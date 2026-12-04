@@ -141,6 +141,17 @@ function isPhoneNumber(q: string): boolean {
   return /^(010|011|012|015)/.test(q.trim());
 }
 
+/**
+ * رقم السلة المتروكة القصير: «C174»، «#C174»، «c 174»، «C#174» → 174.
+ * ⚠ الحرف C مطلوب — رقم بدونه رقم أوردر، لا سلة.
+ */
+export function cartNumberOf(q: string): number | null {
+  const m = /^c\s*(\d{1,7})$/i.exec(String(q || '').replace(/#/g, '').trim());
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n > 0 ? n : null;
+}
+
 /** أيقونة ديناميكية حسب نوع المعاملة */
 function orderIcon(type: string): string {
   if (type === 'مبيعات') return '🛒';
@@ -253,11 +264,20 @@ export class SearchService {
     canSearchSuppliers = false,
     canSeeCost = false,
     canSeeSupplier = false,
+    canSearchCarts = false,
   ): Promise<SearchResponse> {
     const raw = toLatinDigits(String(query || '')).trim();
     const trimmed = raw.replace(/^#+/, '').trim();
     if (!trimmed) {
       return { results: [], total: 0 };
+    }
+
+    // «C174» / «#C174» = an abandoned cart's short number (shown as #C174 everywhere).
+    // It names one cart, so a hit is the whole answer: «174» inside #3174 / #2174 is noise.
+    const cartNo = canSearchCarts ? cartNumberOf(raw) : null;
+    if (cartNo !== null) {
+      const carts = await this.searchAbandonedCartByNo(cartNo);
+      if (carts.length) return { results: carts, total: carts.length };
     }
 
     const numeric = isNumericOnly(trimmed);
@@ -581,6 +601,36 @@ export class SearchService {
         ),
       ),
     );
+  }
+
+  // ── «C174»: سلة متروكة برقمها القصير (cartNo) — المعروضة فقط (listedAt) ──
+  private async searchAbandonedCartByNo(cartNo: number): Promise<SearchResultItem[]> {
+    try {
+      const col = this.transactionModel.db.collection('shopifyabandonedcheckouts');
+      const docs: any[] = await col
+        .find({ cartNo, listedAt: { $exists: true, $nin: ['', null] } },
+          { projection: { cartNo: 1, client: 1, phone: 1, money: 1, items: 1, state: 1, shopifyCreatedAt: 1, orderRef: 1 } })
+        .limit(5).toArray();
+      const stateAr: Record<string, string> = {
+        open: 'قيد المتابعة', converting: 'جارٍ التحويل', closed: 'مُغلقة',
+        recovered: 'أكمل العميل الطلب', converted: 'حُوّلت إلى طلب',
+      };
+      return docs.map((d) => ({
+        id: String(d._id),
+        type: 'abandoned_cart' as const,
+        title: `#C${d.cartNo}`,
+        subtitle: d.client || d.phone || '',
+        icon: '🛒',
+        meta: stateAr[d.state] || '',
+        total: Number(d.money?.total) || 0,
+        itemsCount: Array.isArray(d.items) ? d.items.length : 0,
+        createdAt: d.shopifyCreatedAt,
+        orderState: { state: d.state, orderRef: d.orderRef || '' },
+        score: 260,
+      }));
+    } catch {
+      return [];
+    }
   }
 
   // ── بحث رقمي: أوردرات Shopify غير المسجلة/الملغية (لا تظهر كحركة بعد) ──

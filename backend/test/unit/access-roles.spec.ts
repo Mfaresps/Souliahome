@@ -15,8 +15,9 @@ describe('Access roles', () => {
     expect(normalizeRolePermissions(['shopify-followup-board'])).toEqual(['shopify-followup-board','shopify-orders']);
     expect(() => validateRolePermissionTier('viewer',['shopify-followup-board'])).not.toThrow();
     // The board reads the follow-up list; writing a follow-up still needs complaints.
-    expect(managedRoleRequiredPermissions('/api/followups','GET')).toEqual(['complaints','shopify-followup-board']);
-    expect(managedRoleRequiredPermissions('/api/followups/abc/comments','POST')).toEqual(['complaints']);
+    // «السلات المتروكة» (Dec 4, 2026) works through the follow-up trail, so its holders read and write follow-ups too.
+    expect(managedRoleRequiredPermissions('/api/followups','GET')).toEqual(['complaints','shopify-followup-board','shopify-abandoned']);
+    expect(managedRoleRequiredPermissions('/api/followups/abc/comments','POST')).toEqual(['complaints','shopify-abandoned']);
     const html = fs.readFileSync(path.resolve(__dirname,'../../../frontend/public/index.html'),'utf8');
     expect(html).toContain("function canSeeShopifyFollowupBoard() { return hasPerm('shopify-followup-board'); }");
     expect(html).not.toMatch(/'follow-up' && !?hasPerm\('complaints'\)/);

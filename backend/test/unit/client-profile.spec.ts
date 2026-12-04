@@ -30,6 +30,15 @@ describe('customer profiles — evidence and identity', () => {
       sale('5', { cancelled: true, cancelReasonCode: 'out-of-stock' })])[0];
     expect(p.stats).toMatchObject({ delivered: 2, failed: 1, active: 1, cancelledAfter: 1, deliveryRate: 67, customerIssues: 1 });
   });
+  it('names a Paymob payment on the order row (pending Shopify order and confirmed sale), never a cash deposit', () => {
+    const paymob = { status: 'معتمد', amount: 430, source: 'paymob' };
+    const p = build([sale('t1', { total: 430, deposit: 430, remaining: 0, depMethod: 'Paymob', depositReceipts: [{ amount: 430, source: 'paymob' }] }),
+      sale('t2', { depMethod: 'كاش' })], [order('9', { total: 430, depositReceipts: [paymob] })])[0];
+    const by = Object.fromEntries(p.history.map(r => [r.id, r.paidVia]));
+    expect(by).toMatchObject({ t1: 'Paymob', t2: '', 'o-9': 'Paymob' });
+    const mixed = build([], [order('8', { depositReceipts: [paymob, { status: 'معتمد', amount: 100 }] })])[0];
+    expect(mixed.history[0].paidVia).toBe('');
+  });
   it('does not use paid status as delivery proof or fabricate a 0% success rate', () => {
     const p = build([sale('1', { payStatus: 'مكتمل', remaining: 0, deposit: 1000 })])[0];
     expect(p.stats.delivered).toBe(0); expect(p.stats.deliveryRate).toBeNull();

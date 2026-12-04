@@ -62,7 +62,9 @@ export class ShopifyAdminService {
         let data = '';
         res.on('data', (chunk) => { data += chunk; });
         res.on('end', () => {
-          if (res.statusCode === 401 && !retried && cfg.clientId && cfg.clientSecret) {
+          // 401 = expired token. 403 = a token issued BEFORE a scope was added to the app (it is cached
+          // until it expires, ~24 h) — one fresh token carries the new scopes (Dec 4, 2026: write_draft_orders).
+          if ((res.statusCode === 401 || res.statusCode === 403) && !retried && cfg.clientId && cfg.clientSecret) {
             this.tokenProvider.invalidate(cfg, cfg.accessToken);
             this.tokenProvider.getToken(cfg)
               .then((accessToken: string) => this.request<T>(method, path, body, { ...cfg, accessToken }, true))
@@ -214,6 +216,79 @@ export class ShopifyAdminService {
       this.logger.error(`Shopify getOrder failed for ${shopifyOrderId}: ${err.message}`);
       return { success: false, error: err.message };
     }
+  }
+
+  /**
+   * The order's payment transactions (sale / refund attempts, each with its gateway, status and the
+   * Shopify payment id). Read-only. A Paymob payment is linked by `receipt.payment_id`, which Paymob
+   * stores as its own order's `merchant_order_id` (paymob/paymob.util.ts).
+   */
+  async getOrderTransactions(shopifyOrderId: string): Promise<{ success: boolean; transactions?: any[]; error?: string }> {
+    const cfg = await this.getConfig();
+    if (!cfg) return { success: false, error: 'Shopify Admin API غير مضبوط' };
+    try {
+      const res = await this.request<any>('GET', `/orders/${encodeURIComponent(shopifyOrderId)}/transactions.json`, undefined, cfg);
+      return { success: true, transactions: Array.isArray(res?.transactions) ? res.transactions : [] };
+    } catch (err: any) {
+      this.logger.warn(`Shopify transactions read failed for ${shopifyOrderId}: ${err.message}`);
+      return { success: false, error: err.message };
+    }
+  }
+
+  /**
+   * Every host the store answers to: the configured handle, its permanent «xxxx.myshopify.com» (Paymob records
+   * THIS one — «soulia-2» and «tscxpn-ze» are the same store) and the public domain. Read-only, cached 6 h.
+   */
+  private shopHostsCache: { at: number; hosts: string[] } | null = null;
+  async getShopHosts(): Promise<string[]> {
+    if (this.shopHostsCache && Date.now() - this.shopHostsCache.at < 6 * 3_600_000) return this.shopHostsCache.hosts;
+    const cfg = await this.getConfig();
+    if (!cfg) return [];
+    const hosts = new Set<string>([`${cfg.storeName}.myshopify.com`.toLowerCase()]);
+    try {
+      const res = await this.request<any>('GET', '/shop.json?fields=myshopify_domain,domain', undefined, cfg);
+      for (const h of [res?.shop?.myshopify_domain, res?.shop?.domain]) if (h) hosts.add(String(h).toLowerCase());
+      this.shopHostsCache = { at: Date.now(), hosts: [...hosts] };
+    } catch (err: any) {
+      this.logger.warn(`Shopify shop domains read failed: ${err.message}`);
+      return []; // unknown → the caller skips the store check rather than refusing a real payment
+    }
+    return [...hosts];
+  }
+
+  // ── Abandoned checkouts («السلات المتروكة») ─────────────────────────────────
+  // Read-only list (needs read_orders). Throws with `statusCode` so the caller can tell a missing
+  // permission (403) from a network blip.
+  async listAbandonedCheckouts(params: { updatedAtMin?: string; sinceId?: string; limit?: number } = {}): Promise<any[]> {
+    const query = new URLSearchParams();
+    query.set('limit', String(Math.min(250, Math.max(1, params.limit || 250))));
+    if (params.updatedAtMin) query.set('updated_at_min', params.updatedAtMin);
+    // since_id pages through the list by checkout id, ascending (one page holds at most 250).
+    if (params.sinceId) query.set('since_id', params.sinceId);
+    const res = await this.request<any>('GET', `/checkouts.json?${query.toString()}`);
+    return Array.isArray(res?.checkouts) ? res.checkouts : [];
+  }
+
+  // Draft orders (needs write_draft_orders) — used ONLY by «تحويل لطلب» on an abandoned checkout,
+  // a deliberate click by an employee. Each throws with `statusCode` / `shopifyErrors`.
+  async createDraftOrder(body: unknown): Promise<any> {
+    const res = await this.request<any>('POST', '/draft_orders.json', body);
+    return res?.draft_order || null;
+  }
+
+  async getDraftOrder(id: string): Promise<any> {
+    const res = await this.request<any>('GET', `/draft_orders/${encodeURIComponent(id)}.json`);
+    return res?.draft_order || null;
+  }
+
+  /** Completes the draft into a real order, unpaid (cash on delivery). */
+  async completeDraftOrder(id: string): Promise<any> {
+    const res = await this.request<any>('PUT', `/draft_orders/${encodeURIComponent(id)}/complete.json?payment_pending=true`);
+    return res?.draft_order || null;
+  }
+
+  async deleteDraftOrder(id: string): Promise<void> {
+    await this.request<any>('DELETE', `/draft_orders/${encodeURIComponent(id)}.json`);
   }
 
   async isConfigured(): Promise<boolean> {
