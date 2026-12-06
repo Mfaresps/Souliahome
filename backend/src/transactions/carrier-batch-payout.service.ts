@@ -10,9 +10,68 @@ import { PresenceGateway } from '../auth/presence.gateway';
 import { r2 } from '../shared/bosta-pricing.util';
 import { bostaCashoutDueAt } from '../shared/bosta-cashout.util';
 
+/**
+ * Failed-delivery figures Bosta settles inside a transfer (Dec 6, 2026 — shared/failed-delivery-accounting.util):
+ *   • the fee of every waybill that failed and was then reshipped (`shipmentAttempts[].carrierFee`) —
+ *     Bosta deducted it, so it lowers what the transfer should carry, exactly like a closed return's fee;
+ *   • a compensation Bosta accepted with `channel: 'wallet'` — it raises the transfer.
+ * Neither ever posts a vault entry: the transfer is the one entry. Each is claimed by the payout that
+ * counted it (`carrierPayoutId`), so it is counted once.
+ */
+const pre = (prefix: string, q: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(q).map(([k, v]) => [`${prefix}.${k}`, v]));
+
+function legMatch(end: string, payoutId?: string): Record<string, unknown> {
+  return { fault: { $in: ['courier', 'customer'] }, carrierFee: { $gt: 0 }, bostaOrderId: { $nin: ['', null] },
+    endedAt: { $lt: end }, carrierPayoutId: payoutId ? { $in: [null, '', payoutId] } : { $in: [null, ''] } };
+}
+
+function compMatch(end: string, payoutId?: string): Record<string, unknown> {
+  return { status: { $in: ['approved', 'received'] }, channel: 'wallet', approvedAmount: { $gt: 0 },
+    approvedAt: { $lt: end }, carrierPayoutId: payoutId ? { $in: [null, '', payoutId] } : { $in: [null, ''] } };
+}
+
+const legFits = (a: any, end: string, payoutId?: string) => a && ['courier', 'customer'].includes(a.fault)
+  && Number(a.carrierFee) > 0 && a.bostaOrderId && String(a.endedAt || '') < end
+  && (!a.carrierPayoutId || a.carrierPayoutId === payoutId);
+const compFits = (c: any, end: string, payoutId?: string) => c && ['approved', 'received'].includes(c.status)
+  && c.channel === 'wallet' && Number(c.approvedAmount) > 0 && String(c.approvedAt || '') < end
+  && (!c.carrierPayoutId || c.carrierPayoutId === payoutId);
+
 /** One bank credit per cashout day/account. Order fees never create individual vault debits. */
 @Injectable()
 export class CarrierBatchPayoutService {
+  /** Read-only: what failed waybills and wallet compensations change in a transfer, before it is claimed. */
+  private async failedDeliveryAdjust(end: string, payoutId?: string): Promise<{ legFees: number; compensation: number }> {
+    const rows: any[] = await this.txModel.find({ type: 'مبيعات', $or: [
+      { shipmentAttempts: { $elemMatch: legMatch(end, payoutId) } },
+      { carrierCompensations: { $elemMatch: compMatch(end, payoutId) } },
+    ] }).select('shipmentAttempts carrierCompensations').lean().exec();
+    let legFees = 0, compensation = 0;
+    for (const t of rows) {
+      for (const a of t.shipmentAttempts || []) if (legFits(a, end, payoutId)) legFees += Number(a.carrierFee);
+      for (const c of t.carrierCompensations || []) if (compFits(c, end, payoutId)) compensation += Number(c.approvedAmount);
+    }
+    return { legFees: r2(legFees), compensation: r2(compensation) };
+  }
+
+  /** Claims those figures for one payout (arrayFilters — only the matching elements). */
+  private async claimFailedDelivery(end: string, payoutId: string): Promise<void> {
+    await this.txModel.updateMany({ type: 'مبيعات', shipmentAttempts: { $elemMatch: legMatch(end) } },
+      { $set: { 'shipmentAttempts.$[a].carrierPayoutId': payoutId } },
+      { arrayFilters: [pre('a', legMatch(end))] }).exec();
+    await this.txModel.updateMany({ type: 'مبيعات', carrierCompensations: { $elemMatch: compMatch(end) } },
+      { $set: { 'carrierCompensations.$[c].carrierPayoutId': payoutId } },
+      { arrayFilters: [pre('c', compMatch(end))] }).exec();
+  }
+
+  private async releaseFailedDelivery(payoutId: string): Promise<void> {
+    await this.txModel.updateMany({ 'shipmentAttempts.carrierPayoutId': payoutId },
+      { $unset: { 'shipmentAttempts.$[a].carrierPayoutId': '' } }, { arrayFilters: [{ 'a.carrierPayoutId': payoutId }] }).exec();
+    await this.txModel.updateMany({ 'carrierCompensations.carrierPayoutId': payoutId },
+      { $unset: { 'carrierCompensations.$[c].carrierPayoutId': '' } }, { arrayFilters: [{ 'c.carrierPayoutId': payoutId }] }).exec();
+  }
+
   private readonly logger = new Logger(CarrierBatchPayoutService.name);
 
   constructor(
@@ -66,11 +125,13 @@ export class CarrierBatchPayoutService {
     if (legacyDate) returnFilter['failedDelivery.closedAt'].$gte = `${legacyDate}T23:59:59.999Z`;
     const returns: any[] = await this.txModel.find(returnFilter).select('failedDelivery.returnShipCost').lean().exec();
     const returnFees = r2(returns.reduce((sum, t) => sum + Number(t.failedDelivery.returnShipCost || 0), 0));
-    const expected = r2(rows.reduce((sum, t) => sum + Number(t.carrierSettlement.net || 0), 0) - returnFees);
+    const fd = await this.failedDeliveryAdjust(`${date}T23:59:59.999Z`, p ? String(p._id) : undefined);
+    const expected = r2(rows.reduce((sum, t) => sum + Number(t.carrierSettlement.net || 0), 0) - returnFees - fd.legFees + fd.compensation);
     const blocked = await this.txModel.exists({ 'carrierSettlement.cashoutDueAt': { $regex: `^${date}` },
       'carrierSettlement.vaultMethod': method, 'carrierSettlement.status': { $in: ['review', 'disputed'] } });
     return { mode: 'batch', state: p?.state || 'awaiting-confirmation', expected,
-      pendingOrders: rows.length, returnFees, transferFee: p?.fee ?? Number(settings.carrierTransferFee ?? 25),
+      pendingOrders: rows.length, returnFees, failedLegFees: fd.legFees, compensation: fd.compensation,
+      transferFee: p?.fee ?? Number(settings.carrierTransferFee ?? 25),
       blocked: !!blocked };
   }
 
@@ -178,12 +239,16 @@ export class CarrierBatchPayoutService {
         await this.txModel.updateMany(returnFilter, { $set: { 'failedDelivery.carrierPayoutId': payoutId } }).exec();
         const returns: any[] = await this.txModel.find({ 'failedDelivery.carrierPayoutId': payoutId }).lean().exec();
         const returnFees = r2(returns.reduce((sum, t) => sum + Number(t.failedDelivery.returnShipCost || 0), 0));
-        const expected = r2(claimed.reduce((sum, t) => sum + Number(t.carrierSettlement.net || 0), 0) - returnFees);
+        const dayEnd = `${date}T23:59:59.999Z`;
+        await this.claimFailedDelivery(dayEnd, payoutId);
+        const fd = await this.failedDeliveryAdjust(dayEnd, payoutId);
+        const expected = r2(claimed.reduce((sum, t) => sum + Number(t.carrierSettlement.net || 0), 0) - returnFees - fd.legFees + fd.compensation);
         const amount = r2(p.amount);
         if (!(amount > 0)) {
           // Carry fee-only liabilities into the next positive transfer, without charging a fee today.
           await this.txModel.updateMany({ 'carrierSettlement.payoutId': payoutId }, { $unset: { 'carrierSettlement.payoutId': '' } }).exec();
           await this.txModel.updateMany({ 'failedDelivery.carrierPayoutId': payoutId }, { $unset: { 'failedDelivery.carrierPayoutId': '' } }).exec();
+          await this.releaseFailedDelivery(payoutId);
           await this.payoutModel.deleteOne({ _id: p._id, state: 'preparing' }).exec();
           return null;
         }
@@ -191,7 +256,7 @@ export class CarrierBatchPayoutService {
         // vault movement: only the confirmed bank amount is credited to the vault.
         const difference = r2(expected - amount - p.fee);
         await this.payoutModel.updateOne({ _id: p._id }, { $set: { state: 'ready', amount, expected, difference,
-          adjustment: 0, returnFeesBooked: returnFees,
+          adjustment: 0, returnFeesBooked: returnFees, failedLegFeesBooked: fd.legFees, compensationBooked: fd.compensation,
           transactionIds: claimed.map(t => String(t._id)), returnTransactionIds: returns.map(t => String(t._id)),
         } }).exec();
         p = { ...p, state: 'ready', amount, expected, difference, transactionIds: claimed.map(t => String(t._id)) };
@@ -214,6 +279,11 @@ export class CarrierBatchPayoutService {
         p.state = 'posted';
       }
       for (const id of p.transactionIds) await this.transactions.finalizeCarrierPayoutOrder(id, payoutId, date, by);
+      // A compensation that rode inside this transfer has now arrived — the transfer was its vault entry.
+      await this.txModel.updateMany({ 'carrierCompensations.carrierPayoutId': payoutId },
+        { $set: { 'carrierCompensations.$[c].status': 'received', 'carrierCompensations.$[c].receivedAt': now,
+          'carrierCompensations.$[c].receivedBy': by } },
+        { arrayFilters: [{ 'c.carrierPayoutId': payoutId, 'c.status': 'approved' }] }).exec();
       await this.payoutModel.updateOne({ _id: p._id }, { $set: { state: 'completed', error: '' } }).exec();
       this.presence?.emitEvent('settlement:changed', { payoutNo: p.payoutNo });
       return await this.payoutModel.findById(p._id).lean().exec();

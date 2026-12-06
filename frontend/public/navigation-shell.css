@@ -151,3 +151,81 @@ body.sidebar-collapsed #sidebar .nav-item{min-height:34px;padding-block:7px}
 #header .shell-back-btn:hover{background:var(--shell-hover);color:var(--text)}
 #header .shell-back-btn[hidden]{display:none!important}
 @media print{#header .shell-back-btn{display:none!important}}
+
+/* ── Sidebar groups, tree and motion (owner, Dec 6, 2026) ─────────────────────────────────────────
+   One place says where you are: inside an open group the PAGE row carries the fill and a marker on the
+   tree line; its parent only tints its name. A group opens and folds by height (not a jump), the caret
+   turns with it, and the group's total badge steps aside while its pages show their own counts. */
+html body #sidebar .nav-sub{display:grid;grid-template-rows:minmax(0,0fr);max-height:none;overflow:hidden;opacity:0;transition:grid-template-rows .26s cubic-bezier(.2,.8,.2,1),opacity .18s ease}
+html body #sidebar .nav-sub.is-open{grid-template-rows:minmax(0,1fr);opacity:1}
+#sidebar .nav-sub-inner{min-height:0;overflow:hidden;position:relative;padding:1px 0 4px}
+#sidebar .nav-sub-inner::before{content:'';position:absolute;inset-inline-start:19px;top:2px;bottom:8px;width:1px;border-radius:1px;background:var(--shell-line)}
+html body #sidebar .nav-sub .nav-sub-item{position:relative;display:flex;align-items:center;gap:8px;min-height:28px;margin:1px 0;margin-inline-start:30px;padding-block:4px;padding-inline:9px 8px;border-radius:7px;font-size:.78rem;font-weight:500;line-height:1.4;text-align:start;color:var(--shell-nav-text);transition:background .15s,color .15s}
+html body #sidebar .nav-sub .nav-sub-item:hover{background:var(--shell-hover);color:var(--text)}
+html body #sidebar .nav-sub .nav-sub-item.active{background:#e3eee7;color:#23583a;font-weight:600}
+html body #sidebar .nav-sub .nav-sub-item.active::after{content:'';position:absolute;inset-inline-start:-12px;top:6px;bottom:6px;width:2px;border-radius:2px;background:#5f9372}
+html body #sidebar .nav-sub .nav-sub-item .nav-sub-icon{flex:0 0 15px;opacity:.85}
+html body #sidebar .nav-sub .nav-sub-badge{direction:ltr;unicode-bidi:isolate;min-width:18px;text-align:center}
+/* The parent of an open group whose page you are on: tinted name, no second fill or marker. */
+html body #sidebar .nav-item.nav-parent.active.is-open{background:transparent;color:#23583a}
+html body #sidebar .nav-item.nav-parent.active.is-open::before{opacity:0}
+html body #sidebar .nav-item.active::before{transition:opacity .18s ease}
+/* Caret: «‹» drawn; it points along the reading direction when closed and down when open. */
+html body #sidebar .nav-parent .nav-caret{width:14px;height:14px;opacity:.55;transition:transform .26s cubic-bezier(.2,.8,.2,1)}
+html[dir=rtl] body #sidebar .nav-parent .nav-caret{transform:none}
+html[dir=rtl] body #sidebar .nav-parent.is-open .nav-caret{transform:rotate(-90deg)}
+html[dir=ltr] body #sidebar .nav-parent .nav-caret{transform:rotate(180deg)}
+html[dir=ltr] body #sidebar .nav-parent.is-open .nav-caret{transform:rotate(270deg)}
+/* Badges: «+1» stays «+1» in Arabic, figures line up, the group total steps aside while open. */
+html body #sidebar .nav-badge{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;transition:opacity .18s ease,transform .18s ease}
+html body #sidebar .nav-parent.is-open .nav-badge{opacity:0;transform:scale(.85)}
+/* A badge is direction:ltr (so «+1» keeps its sign in front); its own margin-inline then points the wrong way
+   in Arabic, so it is pushed to the row's end with physical margins. */
+html[dir=rtl] body #sidebar :is(.nav-badge,.nav-sub-badge),html[dir=rtl] body .shell-flyout .nav-sub-badge{margin-left:0;margin-right:auto}
+html[dir=ltr] body #sidebar :is(.nav-badge,.nav-sub-badge),html[dir=ltr] body .shell-flyout .nav-sub-badge{margin-right:0;margin-left:auto}
+html body.dark-mode #sidebar .nav-sub .nav-sub-item{color:#d6d6d6}
+html body.dark-mode #sidebar .nav-sub .nav-sub-item:hover{background:#383838;color:#f0f0f0}
+/* Section names when the screen is tall enough; a hairline only on shorter screens (no scrolling). */
+@media (min-width:769px) and (min-height:900px){
+  html body #sidebar .shell-nav-label{display:block;margin:12px 10px 4px;font-size:10.5px;line-height:1.3;font-weight:600;letter-spacing:0;color:var(--shell-muted)}
+  html[dir=ltr] body #sidebar .shell-nav-label{letter-spacing:.06em;text-transform:uppercase;font-size:10px}
+  html body #sidebar .shell-nav-section:first-child .shell-nav-label{margin-top:4px}
+  html body #sidebar .shell-nav-section+.shell-nav-section{border-top:0;padding-top:0}
+}
+html body.sidebar-collapsed #sidebar .shell-nav-label{display:none}
+html body.dark-mode #sidebar .nav-sub .nav-sub-item.active{background:#333;color:#f0f0f0}
+html body.dark-mode #sidebar .nav-sub .nav-sub-item.active::after{background:#7fbf96}
+html body.dark-mode #sidebar .nav-item.nav-parent.active.is-open{background:transparent;color:#f0f0f0}
+/* The whole menu fits a 1440×768 laptop without scrolling. */
+@media (min-width:769px){html body #sidebar .shell-nav-scroll{padding-block:6px}}
+/* Collapsed rail: the row whose panel is open keeps a quiet highlight. */
+#sidebar .nav-item[data-fly-open]{background:var(--shell-hover)}
+
+/* Floating panel beside the collapsed rail: a name label, or a group's pages. */
+.shell-flyout{position:fixed;z-index:120;min-width:196px;max-width:260px;padding:6px;border:1px solid #e5e7eb;border-radius:11px;background:#fff;color:#1f2937;box-shadow:0 12px 32px rgba(20,40,28,.16),0 1px 2px rgba(0,0,0,.06);font-size:.8rem;animation:shellFlyIn .14s ease-out;transform-origin:var(--fly-origin,left center)}
+.shell-flyout[dir=rtl]{--fly-origin:right center}
+.shell-flyout.is-label{display:flex;align-items:center;gap:8px;min-width:0;padding:5px 10px;border-color:transparent;border-radius:7px;background:#1f2937;color:#fff;font-size:.76rem;font-weight:500;white-space:nowrap;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.shell-flyout-badge{direction:ltr;unicode-bidi:isolate;padding:0 6px;border-radius:5px;background:rgba(255,255,255,.18);font-size:.68rem;font-variant-numeric:tabular-nums}
+.shell-flyout-title{padding:5px 8px 6px;margin-bottom:2px;border-bottom:1px solid #eef0f1;font-size:.72rem;font-weight:600;color:#6b7280}
+.shell-flyout .shell-flyout-item{display:flex;align-items:center;gap:9px;min-height:32px;padding:6px 8px;margin:1px 0;border:0;border-radius:7px;color:#374151;font-size:.8rem;font-weight:500;text-decoration:none;cursor:pointer}
+.shell-flyout .shell-flyout-item::before,.shell-flyout .shell-flyout-item::after{display:none}
+.shell-flyout .shell-flyout-item:hover,.shell-flyout .shell-flyout-item:focus-visible{background:#eceeef;outline:none;color:#1f2937}
+.shell-flyout .shell-flyout-item.active{background:#e3eee7;color:#23583a;font-weight:600}
+.shell-flyout .nav-sub-icon{display:inline-flex;flex:0 0 15px;color:#6b7280}
+.shell-flyout .shell-flyout-item.active .nav-sub-icon{color:inherit}
+.shell-flyout .nav-sub-icon svg{display:block;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.shell-flyout .nav-sub-badge{margin-inline-start:auto;padding:1px 6px;border-radius:5px;background:#e3ebe6;color:#31533e;font-size:11px;direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.shell-flyout.is-leaving{opacity:0;transition:opacity .12s ease}
+@keyframes shellFlyIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+body.dark-mode .shell-flyout{background:var(--surface,#1f1f1f);border-color:var(--border,#383838);color:#f0f0f0;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+body.dark-mode .shell-flyout.is-label{background:#f0f0f0;color:#1f1f1f}
+body.dark-mode .shell-flyout-badge{background:rgba(0,0,0,.12)}
+body.dark-mode .shell-flyout-title{border-color:var(--border,#383838);color:#a3a3a3}
+body.dark-mode .shell-flyout .shell-flyout-item{color:#d6d6d6}
+body.dark-mode .shell-flyout .shell-flyout-item:hover,body.dark-mode .shell-flyout .shell-flyout-item:focus-visible{background:#383838;color:#f0f0f0}
+body.dark-mode .shell-flyout .shell-flyout-item.active{background:#333;color:#f0f0f0}
+body.dark-mode .shell-flyout .nav-sub-badge{background:#383838;color:#d6d6d6}
+@media (prefers-reduced-motion:reduce){
+  html body #sidebar .nav-sub,html body #sidebar .nav-parent .nav-caret,html body #sidebar .nav-badge{transition:none}
+  .shell-flyout{animation:none}
+}

@@ -3,19 +3,22 @@ import { bostaDropOffHint, originalInvoiceBalance } from '../../src/shared/origi
 describe('originalInvoiceBalance — who owes the exchange\'s original remaining', () => {
   it('Bosta delivered, settlement pending (#3229): the 890 is the carrier\'s, not the customer\'s', () => {
     expect(originalInvoiceBalance({ remaining: 890, deliverySource: 'BOSTA', bostaStatus: 'DELIVERED', carrierSettlement: { status: 'pending', carrierCod: 890 } }))
-      .toEqual({ customerRemaining: 0, carrierHeld: 890 });
+      .toEqual({ customerRemaining: 0, carrierHeld: 890, collectedAtDelivery: 890 });
   });
   it('delivered status alone counts as collected by the carrier', () => {
-    expect(originalInvoiceBalance({ remaining: 300, bostaStatus: 'DELIVERED' })).toEqual({ customerRemaining: 0, carrierHeld: 300 });
+    expect(originalInvoiceBalance({ remaining: 300, bostaStatus: 'DELIVERED' })).toEqual({ customerRemaining: 0, carrierHeld: 300, collectedAtDelivery: 300 });
   });
-  it('manual delivery with money left: the customer still owes it', () => {
-    expect(originalInvoiceBalance({ remaining: 300, deliverySource: 'MANUAL', bostaStatus: 'DELIVERED' })).toEqual({ customerRemaining: 300, carrierHeld: 0 });
+  // Owner, Dec 6, 2026: delivered by hand = paid at the door too; the remaining waits to be recorded, it is not a debt.
+  it('manual delivery with money left: collected at delivery, not owed by the customer', () => {
+    expect(originalInvoiceBalance({ remaining: 300, deliverySource: 'MANUAL', bostaStatus: 'DELIVERED' })).toEqual({ customerRemaining: 0, carrierHeld: 0, collectedAtDelivery: 300 });
+    expect(originalInvoiceBalance({ remaining: 1400, deliveredAt: '2026-08-06' })).toEqual({ customerRemaining: 0, carrierHeld: 0, collectedAtDelivery: 1400 });
+    expect(originalInvoiceBalance({ remaining: 1400, pickupStatus: 'Delivered' })).toEqual({ customerRemaining: 0, carrierHeld: 0, collectedAtDelivery: 1400 });
   });
-  it('not delivered by a carrier: the customer owes it', () => {
-    expect(originalInvoiceBalance({ remaining: 450 })).toEqual({ customerRemaining: 450, carrierHeld: 0 });
+  it('not delivered at all: the customer owes it', () => {
+    expect(originalInvoiceBalance({ remaining: 450 })).toEqual({ customerRemaining: 450, carrierHeld: 0, collectedAtDelivery: 0 });
   });
   it('settled invoice: nothing open', () => {
-    expect(originalInvoiceBalance({ remaining: 0, deliverySource: 'BOSTA' })).toEqual({ customerRemaining: 0, carrierHeld: 0 });
+    expect(originalInvoiceBalance({ remaining: 0, deliverySource: 'BOSTA' })).toEqual({ customerRemaining: 0, carrierHeld: 0, collectedAtDelivery: 0 });
   });
 });
 

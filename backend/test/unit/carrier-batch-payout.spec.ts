@@ -9,18 +9,35 @@ const set = (row: any, key: string, value: any) => {
   for (const k of parts.slice(0, -1)) target = target[k] ||= {};
   target[parts[parts.length - 1]] = copy(value);
 };
+/** Every value a dotted path reaches — through arrays too, as MongoDB reads `arr.field`. */
+const values = (row: any, parts: string[]): any[] => {
+  if (!parts.length) return [row];
+  if (Array.isArray(row)) return row.flatMap(el => values(el, parts));
+  if (row == null) return [undefined];
+  return values(row[parts[0]], parts.slice(1));
+};
+const inList = (list: any[], value: any) => list.includes(value) || (value === undefined && list.includes(null));
 function matches(row: any, filter: any): boolean {
   return Object.entries(filter).every(([key, test]: any) => {
     if (key === '$or') return test.some((q: any) => matches(row, q));
     if (key === '$and') return test.every((q: any) => matches(row, q));
-    const value = get(row, key);
+    if (test && typeof test === 'object' && '$elemMatch' in test) {
+      const arr = get(row, key);
+      return Array.isArray(arr) && arr.some((el: any) => matches(el, test.$elemMatch));
+    }
+    const candidates = key.includes('.') ? values(row, key.split('.')) : [get(row, key)];
+    return candidates.some(value => matchOne(value, test));
+  });
+}
+function matchOne(value: any, test: any): boolean {
+  {
     if (test === null) return value == null;
-    if (test && typeof test === 'object') return Object.entries(test).every(([op, v]: any) => {
+    if (test && typeof test === 'object' && !(test instanceof Array)) return Object.entries(test).every(([op, v]: any) => {
       switch (op) {
         case '$exists': return (value !== undefined) === v;
         case '$ne': return value !== v;
-        case '$in': return v.includes(value);
-        case '$nin': return !v.includes(value);
+        case '$in': return inList(v, value);
+        case '$nin': return !inList(v, value);
         case '$lt': return value < v;
         case '$lte': return value <= v;
         case '$gte': return value >= v;
@@ -30,13 +47,26 @@ function matches(row: any, filter: any): boolean {
       }
     });
     return value === test;
-  });
+  }
 }
 function memoryModel(rows: any[]) {
   const query = (fn: () => any): any => ({ lean() { return this; }, select() { return this; }, exec: async () => copy(fn()) });
-  const update = (row: any, change: any) => {
-    for (const [key, value] of Object.entries(change.$set || {})) set(row, key, value);
+  /** `arr.$[a].field` with `arrayFilters: [{ 'a.x': … }]` — applied to every matching element. */
+  const filtered = (row: any, key: string, opts: any, fn: (target: any, field: string) => void): boolean => {
+    const m = /^(.+)\.\$\[(\w+)\]\.(.+)$/.exec(key);
+    if (!m) return false;
+    const [, arrPath, name, field] = m;
+    const spec = Object.assign({}, ...(opts?.arrayFilters || []));
+    const sub = Object.fromEntries(Object.entries(spec).filter(([k]) => k.startsWith(name + '.')).map(([k, v]) => [k.slice(name.length + 1), v]));
+    for (const el of get(row, arrPath) || []) if (matches(el, sub)) fn(el, field);
+    return true;
+  };
+  const update = (row: any, change: any, opts?: any) => {
+    for (const [key, value] of Object.entries(change.$set || {})) {
+      if (!filtered(row, key, opts, (el, f) => set(el, f, value))) set(row, key, value);
+    }
     for (const key of Object.keys(change.$unset || {})) {
+      if (filtered(row, key, opts, (el, f) => { delete el[f]; })) continue;
       const parts = key.split('.');
       const parent = get(row, parts.slice(0, -1).join('.'));
       if (parent) delete parent[parts[parts.length - 1]];
@@ -65,9 +95,9 @@ function memoryModel(rows: any[]) {
       if (row) update(row, change);
       return { modifiedCount: row ? 1 : 0 };
     })),
-    updateMany: jest.fn((q: any, change: any) => query(() => {
+    updateMany: jest.fn((q: any, change: any, opts?: any) => query(() => {
       const selected = rows.filter(r => matches(r, q));
-      selected.forEach(r => update(r, change));
+      selected.forEach(r => update(r, change, opts));
       return { modifiedCount: selected.length };
     })),
     deleteOne: jest.fn((q: any) => query(() => {
@@ -240,6 +270,39 @@ describe('Bosta grouped bank payout', () => {
     jest.setSystemTime(new Date(nextDue));
     await confirm(service, nextDue, 425);
     expect(entries.map(e => e.amount)).toEqual([1175, 425]);
+  });
+
+  it('counts a reshipped failed waybill and a wallet compensation once each (Dec 6, 2026)', async () => {
+    rows.push({ _id: 'reshipped', type: 'مبيعات', bostaOrderId: 'new',
+      shipmentAttempts: [
+        { attemptNo: 1, bostaOrderId: 'old', fault: 'courier', carrierFee: 40, endedAt: '2026-10-15T10:00:00.000Z' },
+        // Written before the rules (no fault) — never counted.
+        { attemptNo: 0, bostaOrderId: 'older', carrierFee: 999, endedAt: '2026-10-14T10:00:00.000Z' },
+        // After this transfer's day — belongs to a later one.
+        { attemptNo: 2, bostaOrderId: 'later', fault: 'customer', carrierFee: 70, endedAt: '2026-10-23T10:00:00.000Z' },
+      ],
+      carrierCompensations: [
+        { _id: 'c1', status: 'approved', channel: 'wallet', approvedAmount: 60, approvedAt: '2026-10-16T10:00:00.000Z' },
+        // Paid outside the transfer — its own vault entry, never part of the transfer.
+        { _id: 'c2', status: 'approved', channel: 'direct', approvedAmount: 500, approvedAt: '2026-10-16T10:00:00.000Z' },
+        { _id: 'c3', status: 'claimed', channel: '', claimedAmount: 800 },
+      ] });
+    expect(await service.preview('2026-10-21', method)).toMatchObject({ expected: 1220, failedLegFees: 40, compensation: 60 });
+    await confirm(service, dueAt, 1195);
+    const p = payouts[0];
+    expect(p).toMatchObject({ state: 'completed', expected: 1220, difference: 0, failedLegFeesBooked: 40, compensationBooked: 60 });
+    const tx = rows.find(r => r._id === 'reshipped');
+    expect(tx.shipmentAttempts[0].carrierPayoutId).toBe(p._id);
+    expect(tx.shipmentAttempts[2].carrierPayoutId).toBeUndefined();
+    expect(tx.carrierCompensations[0]).toMatchObject({ carrierPayoutId: p._id, status: 'received' });
+    expect(tx.carrierCompensations[1].carrierPayoutId).toBeUndefined();
+    expect(entries.map(e => e.amount)).toEqual([1195]);
+
+    // The next transfer carries the later failed waybill only — nothing counted twice.
+    const nextDue = '2026-10-23T09:00:00.000Z';
+    rows.push(order('next', 500, 50, nextDue));
+    jest.setSystemTime(new Date(nextDue));
+    expect(await service.preview('2026-10-23', method)).toMatchObject({ expected: 380, failedLegFees: 70, compensation: 0 });
   });
 
   it('blocks a batch awaiting a fee review', async () => {

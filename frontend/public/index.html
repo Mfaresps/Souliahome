@@ -40,14 +40,14 @@
 </script>
 <script src="/config.js"></script>
 <script defer src="/be-button-motion.js?v=20261109-subtle"></script>
-<script src="/order-status.js?v=20261114-courier-return"></script>
+<script src="/order-status.js?v=20261206-receipt-state"></script>
 <script defer src="/order-status-preview.js?v=20261109-stable-preview"></script>
 <link rel="stylesheet" href="/order-status-preview.css?v=20261029-group-previews">
-<link rel="stylesheet" href="/order-status.css?v=20261108-bosta-delay">
+<link rel="stylesheet" href="/order-status.css?v=20261206-receipt-state">
 <script>
 // Load same-origin libraries on demand; startup never downloads Excel or charts.
 (function () {
-  var sources = {xlsx:'/vendor/xlsx-0.18.5.min.js', chart:'/vendor/chart-4.4.0.min.js', socket:'/vendor/socket.io-4.7.5.min.js', settingsIntegrations:'/shopify-settings.js?v=20261020-connection-status', shopifyOrdersChunk:'/shopify-orders-route.js?v=20261110-address-direction', invoiceViews:'/invoice-views-route.js?v=20261109-phase7', followupsView:'/followups-view-route.js?v=20261110-trail-actions', shopifyKpis:'/shopify-kpis.js?v=20261125-deferral', depositHistory:'/deposit-history.js?v=20261203-filters', shopifyEditApprovals:'/shopify-edit-approvals.js?v=20261127-freeship', invoiceImage:'/invoice-image.js?v=20261203-online'};
+  var sources = {xlsx:'/vendor/xlsx-0.18.5.min.js', chart:'/vendor/chart-4.4.0.min.js', socket:'/vendor/socket.io-4.7.5.min.js', settingsIntegrations:'/shopify-settings.js?v=20261020-connection-status', shopifyOrdersChunk:'/shopify-orders-route.js?v=20261110-address-direction', invoiceViews:'/invoice-views-route.js?v=20261109-phase7', followupsView:'/followups-view-route.js?v=20261110-trail-actions', shopifyKpis:'/shopify-kpis.js?v=20261204-tab-menu', depositHistory:'/deposit-history.js?v=20261203-filters', shopifyEditApprovals:'/shopify-edit-approvals.js?v=20261205-decide', invoiceImage:'/invoice-image.js?v=20261206-redelivery'};
   var tasks = {};
   window.souliaLibraryReady = function (name) {
     if (tasks[name]) return tasks[name];
@@ -4645,6 +4645,16 @@ body.dark-mode .search-order-badge-amber{background:#3a2c0c;color:#fcd34d}
    حد القراءة، والسطر ده هو اللي بيشرح إن الفلوس مش هتتخصم من الخزنة، يعني أهم
    سطر في الشاشة كان أخفت واحد فيها. */
 .fd-hint{font-size:.75rem;color:var(--text);opacity:.72;line-height:1.65}
+.fd-hint[hidden],.fd-block[hidden],.fd-rs-result[hidden]{display:none!important}
+.fd-fault-line{margin-top:8px}
+#fd-refund.is-locked{background:var(--bg-alt);cursor:not-allowed}
+.fd-comp-hint{padding:8px 10px;border:1px dashed var(--border);border-radius:8px}
+/* Reship: the result for Soulia before confirming. Neutral box; the figure carries the tone. */
+.fd-rs-result{padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-alt);font-size:.84rem;font-weight:600}
+.fd-rs-result.is-loss{color:#b91c1c}
+.fd-rs-result.is-gain{color:#15803d}
+body.dark-mode .fd-rs-result.is-loss{color:#fca5a5}
+body.dark-mode .fd-rs-result.is-gain{color:#86efac}
 
 /* أسباب الفشل. المختار **مش أخضر**: الأخضر في التطبيق معناه «تمّ بنجاح»، و«رفض
    الاستلام» مش نجاح — هو مجرد التوصيف المختار. فالتحديد بيتعمل بالحبر والوزن
@@ -11741,6 +11751,13 @@ body.dark-mode .dpx-div-gap.is-higher{background:#172554;color:#93c5fd}
 .dpx-meter .f.is-low{background:#d08a1e}
 .dpx-cov small{font-size:.74rem;color:var(--muted)}
 .dpx-cov small b{color:var(--text);font-weight:600}
+/* «محجوز لطلب أقدم: #3266» — why the warehouse figure is not free for this order */
+.dpx-older{display:block;font-size:.72rem;line-height:1.5;color:#b45309}
+.dpx-cov small.dpx-older{color:#b45309}
+.dpx-older-ref{all:unset;cursor:pointer;font-weight:600;color:inherit;text-decoration:underline;text-underline-offset:2px}
+.dpx-older-ref:hover{color:var(--text)}
+.dpx-older-ref:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:3px}
+body.dark-mode .dpx-older,body.dark-mode .dpx-cov small.dpx-older{color:#fbbf24}
 .dpx-short{font-size:1rem;font-weight:700;color:#b42318;direction:ltr;unicode-bidi:isolate}
 .dpx-short.is-none{color:var(--muted);font-weight:500}
 .dpx-buyc{display:inline-flex;flex-direction:column;align-items:center;line-height:1.2}
@@ -14848,7 +14865,7 @@ body.pu-dragging-active .pu-group:not(.pu-group-dragging){box-shadow:0 2px 8px r
 .pu-pt-move-btn{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:.72rem;border:none;background:#2563eb;color:#fff;cursor:pointer;font-weight:600;white-space:nowrap;transition:background .14s;margin-right:auto}
 .pu-pt-move-btn:hover{background:#1d4ed8}
 .pu-pt-list{display:flex;flex-direction:column;border:1.5px solid var(--border);border-top:none;border-radius:0 0 8px 8px;overflow:hidden}
-.pu-pt-row{display:grid;grid-template-columns:20px 80px 1fr auto 76px;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid var(--border);cursor:grab;transition:background .1s;direction:rtl;position:relative;user-select:none;-webkit-user-select:none}
+.pu-pt-row{display:grid;grid-template-columns:20px 96px 1fr auto 76px;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid var(--border);cursor:grab;transition:background .1s;direction:rtl;position:relative;user-select:none;-webkit-user-select:none}
 /* While Shift is held, rows read as range-select targets (no text selection, no grab cursor) */
 .pu-pt-list.pu-shift-active .pu-pt-row{cursor:pointer}
 /* Newest orders highlight — right accent bar + soft amber wash */
@@ -14911,7 +14928,21 @@ body.pu-prep-merge-drag .pu-prep-card:not(.pu-group-dragging):not(.pu-group-merg
 .pu-pt-row-sel,.pu-pt-row-sel.pu-pt-row-new{background:color-mix(in srgb,#2563eb 7%,var(--surface))!important}
 .pu-pt-ref{display:inline-flex;align-items:center;font-weight:700;font-size:.76rem;color:#1e40af;font-family:monospace;white-space:nowrap;background:#dbeafe;border:1px solid #bfdbfe;padding:1px 7px;border-radius:5px}
 body.dark-mode .pu-pt-ref{color:#93c5fd;background:#1e3a8a;border-color:#1e40af}
+button.pu-pt-ref.is-link{cursor:pointer;margin:0;min-height:0;line-height:1.5;transition:background .15s,border-color .15s}
+button.pu-pt-ref.is-link:hover{background:#bfdbfe;border-color:#93c5fd;text-decoration:underline;text-underline-offset:2px}
+button.pu-pt-ref.is-link:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+body.dark-mode button.pu-pt-ref.is-link:hover{background:#1e40af;border-color:#3b82f6}
 .pu-pt-client{font-size:.8rem;color:var(--text);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pu-pt-kindhead{display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:.72rem;font-weight:700;color:var(--muted);background:var(--bg-alt);border-bottom:1px solid var(--border);direction:rtl}
+.pu-pt-kindhead b{font-weight:600;font-size:.68rem;min-width:18px;padding:0 6px;border-radius:9px;background:var(--surface,#fff);border:1px solid var(--border);text-align:center;color:var(--text)}
+.pu-pt-kindhead.is-exchange{color:#1d4ed8}
+.pu-pt-kind{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:6px;flex-shrink:0;vertical-align:middle;margin-inline-end:6px}
+.pu-pt-kindhead .pu-pt-kind{margin:0}
+.pu-pt-kind.is-sale{color:#15803d;background:#dcfce7}
+.pu-pt-kind.is-exchange{color:#1d4ed8;background:#dbeafe}
+body.dark-mode .pu-pt-kind.is-sale{color:#86efac;background:rgba(34,197,94,.16)}
+body.dark-mode .pu-pt-kind.is-exchange{color:#93c5fd;background:rgba(59,130,246,.2)}
+body.dark-mode .pu-pt-kindhead.is-exchange{color:#93c5fd}
 .pu-pt-ship{font-size:.68rem;color:var(--muted);white-space:nowrap;display:inline-flex;align-items:center;gap:2px}
 .pu-pt-total{font-size:.79rem;font-weight:700;color:var(--text);text-align:left;white-space:nowrap}
 body.dark-mode .pu-pt-row:hover{background:color-mix(in srgb,var(--primary) 8%,var(--surface))}
@@ -16758,6 +16789,10 @@ body.dark-mode .dashboard-v2 .ds-ship-tab.is-danger .ds-ship-tab-count{backgroun
 .sm-btn-confirm:hover{background:var(--accent)}
 .sm-btn-confirm.danger{background:var(--red)}
 .sm-btn-confirm.danger:hover{background:#b91c1c}
+/* Dark mode: --primary is grey there. A decision that works in place (and the Shopify edit approval, which is one)
+   stays the deposit button's green before, during and after — busy/done states cannot be hovered. */
+body.dark-mode #soulia-modal-overlay.shopify-edit-decision .sm-btn-confirm:not(.danger),
+body.dark-mode .sm-btn-confirm.soulia-decide:not(.danger){background:var(--accent)}
 @media(max-width:480px){#soulia-modal{border-radius:14px}#soulia-modal-footer{flex-direction:column-reverse}#soulia-modal-footer .sm-btn{width:100%;text-align:center}}
 
 /* ═══ FIELD INFO TOOLTIP ═══ */
@@ -17400,6 +17435,29 @@ body.dark-mode .spdep-review-notice{color:#fbbf24}
 .spdep-review-card .spdep-actions [onclick*="approve"]{background:var(--accent);border-color:var(--accent);color:#fff}
 .spdep-review-card .spdep-actions [onclick*="reject"]{color:var(--red);border-color:#ef444460}
 .spdep-review-card .spdep-actions [onclick*="withdraw"]{border-style:dashed;color:var(--muted);font-weight:600}
+/* Page header ⋯ menu: an option of another tab, or the whole menu when the tab has none (_spSyncTabMenu). */
+#page-shopify-orders .sp-tab-off{display:none!important}
+/* Decision button (Dec 4, 2026 — the abandoned-carts «تطبيق» feel): busy in place → a drawn check + one ring,
+   then the window closes and the receipt card leaves the review list. Transform + opacity only. */
+.soulia-decide{display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:background-color .2s ease,border-color .2s ease}
+.soulia-decide.is-busy{cursor:progress;opacity:.92}
+.soulia-decide.is-busy,.soulia-decide.is-done{pointer-events:none}
+.soulia-decide .spdep-spin{width:14px;height:14px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;animation:spdepSpin .7s linear infinite;flex-shrink:0}
+.soulia-decide>span{animation:spdepSwap .2s ease-out}
+.soulia-decide.is-done{opacity:1;animation:spdepDone .9s ease-out}
+.soulia-decide .spdep-check{width:16px;height:16px;flex-shrink:0}
+.soulia-decide .spdep-check path{stroke-dasharray:1;stroke-dashoffset:1;animation:spdepDraw .32s .05s ease-out forwards}
+.spdep-review-card.is-leaving,.appr-card.is-leaving{animation:spdepCardOut .26s ease-in forwards;pointer-events:none}
+@keyframes spdepSpin{to{transform:rotate(360deg)}}
+@keyframes spdepSwap{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes spdepDraw{to{stroke-dashoffset:0}}
+@keyframes spdepDone{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 50%,transparent)}100%{box-shadow:0 0 0 10px color-mix(in srgb,var(--accent) 0%,transparent)}}
+@keyframes spdepCardOut{to{opacity:0;transform:scale(.96) translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){
+  .soulia-decide>span,.soulia-decide.is-done,.soulia-decide .spdep-check path,.spdep-review-card.is-leaving,.appr-card.is-leaving{animation:none}
+  .soulia-decide .spdep-check path{stroke-dashoffset:0}
+  .soulia-decide .spdep-spin{animation-duration:1.6s}
+}
 @media(max-width:640px){
   #sp-deposits-tab-content{min-width:0;overflow:clip}
   #sp-deposits-tab-content .spdep-review{width:100%;box-sizing:border-box;margin:10px auto;padding:0 8px}
@@ -17824,7 +17882,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 .mov-compact-menu .dd-item{white-space:normal}
 
 </style>
-<link rel="stylesheet" href="/navigation-shell.css?v=20261110-service-navigation">
+<link rel="stylesheet" href="/navigation-shell.css?v=20261206-groups">
 <link rel="stylesheet" href="/employee-home.css?v=20261028-staff-presence">
 <link rel="stylesheet" href="/admin-team-home.css?v=20261109-compact2">
 <link rel="stylesheet" href="/sales-overview.css?v=20261111-multi-month-values">
@@ -17839,7 +17897,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <link rel="stylesheet" href="/notification-settings.css?v=20261103-neutral-surfaces">
 <link rel="stylesheet" href="/roles-permissions.css?v=20261113-roles1">
 <link rel="stylesheet" href="/announcements.css?v=4">
-<link rel="stylesheet" href="/shopify-abandoned.css?v=31">
+<link rel="stylesheet" href="/shopify-abandoned.css?v=32">
 <link rel="stylesheet" href="/paymob.css?v=19">
 <link rel="stylesheet" href="/user-sessions.css?v=6">
 <link rel="stylesheet" href="/password-policy.css?v=2">
@@ -17853,6 +17911,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <link rel="stylesheet" href="/manager-otp.css?v=1">
 <link rel="stylesheet" href="/browse-access.css?v=4">
 <link rel="stylesheet" href="/abuse-guard.css?v=1">
+<link rel="stylesheet" href="/carrier-compensation.css?v=20261206">
 <link rel="stylesheet" href="/bundle-analytics.css?v=1">
 <link rel="stylesheet" href="/supplier-return-statements.css?v=3">
 <link rel="stylesheet" href="/promotions.css?v=1">
@@ -17871,7 +17930,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <link rel="stylesheet" href="/shopify-responsive.css?v=20261204-abn-pager">
 <link rel="stylesheet" href="/shopify-deposit-fab.css?v=20261109-white-plus">
 <link rel="stylesheet" href="/products-mobile.css?v=20261022">
-<link rel="stylesheet" href="/deposit-entry-compact.css?v=20261202-duplicate-evidence">
+<link rel="stylesheet" href="/deposit-entry-compact.css?v=20261205-dup-review">
 <link rel="stylesheet" href="/shopify-receipt-peek.css?v=20261110-details">
 <link rel="stylesheet" href="/inventory-responsive.css?v=20261020-1">
 <link rel="stylesheet" href="/pickup-workspace.css?v=20261129-pickup-lines">
@@ -17892,13 +17951,13 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <link rel="stylesheet" href="/login-redesign.css?v=26">
 <link rel="stylesheet" href="/data-loading.css?v=20261110-shopify-subtabs">
 <link rel="stylesheet" href="/scan-station-redesign.css?v=20261102-larger-compact-photos">
-<link rel="stylesheet" href="/prep-workspace-compact.css?v=20261126-photo-frame2">
+<link rel="stylesheet" href="/prep-workspace-compact.css?v=20261205-scan-product">
 <link rel="stylesheet" href="/reports-refined.css?v=20261103-1">
 <link rel="stylesheet" href="/comment-thread.css?v=20261110-neutral-cards">
 <link rel="stylesheet" href="/comment-inline-edit.css?v=20261109-1">
 <link rel="stylesheet" href="/copy-button.css?v=20261109-1">
 <link rel="stylesheet" href="/text-shimmer.css?v=20261108-1">
-<script src="/loading-system.js?v=20261110-field-shimmer" defer></script>
+<script src="/loading-system.js?v=20261205-decide" defer></script>
 </head>
 <body>
 <div id="splash-screen" role="status" aria-live="polite">
@@ -20693,6 +20752,8 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 </div><!-- end cmp-complaints-section -->
 
 </div><!-- end page-complaints -->
+<!-- خدمة ما بعد البيع (Dec 6, 2026) — drawn by after-sales-page.js; returns and exchanges, their report and policy. -->
+<div class="page" id="page-after-sales"><div id="asp-root"></div></div>
 <section class="page" id="page-complaint-detail" aria-label="Complaint file">
   <article id="complaint-workspace" class="cf-case-page" aria-labelledby="cf-case-title"></article>
 </section>
@@ -21114,6 +21175,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
     <div class="rv-ratios" id="rv-flow-ratios"></div>
     <div class="rv-costsrc" id="rv-cost-sources"></div>
     <div class="rv-costsrc" id="rv-markdowns"></div>
+    <div class="rv-costsrc" id="rv-failed-deliveries"></div>
   </section>
 
   <!-- ② Daily trend -->
@@ -22316,18 +22378,22 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
     <details id="sp-tools-menu" class="sp-header-menu">
       <summary data-i18n-aria-label="spMoreActions" aria-label="المزيد" title="المزيد"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>
       <div class="sp-tools-panel">
-    <button id="sp-deposit-analysis-btn" class="btn btn-sm" type="button" onclick="openDepositDecisionReport()" hidden>تحليل العربون</button>
-        <button class="btn btn-sm sp-icon-btn" type="button" id="sp-sync-old" hidden onclick="openShopifySync()">مزامنة الطلبات القديمة</button>
-        <button class="btn btn-sm sp-icon-btn" onclick="openImportOldOrdersModal()" data-i18n-title="spImportOld" title="استيراد أوردر قديم">
+    <button id="sp-deposit-analysis-btn" class="btn btn-sm" type="button" data-sp-tabs="orders,deposits,deposit-log" onclick="openDepositDecisionReport()" hidden>تحليل العربون</button>
+        <button class="btn btn-sm sp-icon-btn" type="button" id="sp-sync-old" data-sp-tabs="orders" hidden onclick="openShopifySync()">مزامنة الطلبات القديمة</button>
+        <button class="btn btn-sm sp-icon-btn" data-sp-tabs="orders" onclick="openImportOldOrdersModal()" data-i18n-title="spImportOld" title="استيراد أوردر قديم">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         <span data-i18n="spImportOld">استيراد أوردر قديم</span></button>
-        <button class="btn btn-sm sp-icon-btn" onclick="openArchiveExport('shopify')" data-i18n-title="xpBtnTitle" title="تصدير نسخة أوفلاين كاملة (Excel متعدد الأوراق)" data-i18n-aria-label="xpBtnTitle" aria-label="تصدير نسخة أوفلاين كاملة">
+        <button class="btn btn-sm sp-icon-btn" data-sp-tabs="orders" onclick="openArchiveExport('shopify')" data-i18n-title="xpBtnTitle" title="تصدير نسخة أوفلاين كاملة (Excel متعدد الأوراق)" data-i18n-aria-label="xpBtnTitle" aria-label="تصدير نسخة أوفلاين كاملة">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 18 15 15"/></svg>
         <span data-i18n="spCompactExport">تصدير Excel</span></button>
-        <button class="btn btn-sm sp-icon-btn" id="sp-kpi-toggle" type="button" onclick="_spkToggle()" aria-controls="sp-kpi" aria-pressed="true" title="إخفاء الملخص">
+        <!-- «السلات المتروكة»: its own Excel (the view, search and clicked card) — the orders export above is orders-only. -->
+        <button class="btn btn-sm sp-icon-btn" type="button" id="sp-tools-abn-export" data-sp-tabs="abandoned" onclick="window.SouliaAbandoned?.exportView()">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13l3 4M11 13l-3 4M13 17h3"/></svg>
+        <span data-i18n="spAbnExport">تصدير السلات (Excel)</span></button>
+        <button class="btn btn-sm sp-icon-btn" id="sp-kpi-toggle" type="button" data-sp-tabs="orders,abandoned" onclick="_spkToggle()" aria-controls="sp-kpi" aria-pressed="true" title="إخفاء الملخص">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="12" width="4" height="8" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="17" rx="1"/></svg>
         <span id="sp-kpi-toggle-label">إظهار الملخص</span></button>
-        <button type="button" class="btn btn-sm" id="sp-tools-report" onclick="_spOpenTabReport()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 2H6v20h14V8zM14 2v6h6M9 13h8M9 17h5"/></svg><span data-i18n="spCompactReport">تقرير الأوردرات</span></button>
+        <button type="button" class="btn btn-sm" id="sp-tools-report" data-sp-tabs="orders,abandoned" onclick="_spOpenTabReport()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 2H6v20h14V8zM14 2v6h6M9 13h8M9 17h5"/></svg><span data-i18n="spCompactReport">تقرير الأوردرات</span></button>
         <span id="shopify-last-refresh" role="status"></span>
       </div>
     </details>
@@ -24813,20 +24879,23 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <script src="/deposit-history.js?v=20261203-filters"></script>
 <link rel="stylesheet" href="/deposit-decision.css?v=20261110-small-reason">
 <script src="/deposit-decision.js?v=20261110-small-reason"></script>
-<script src="/shopify-kpis.js?v=20261204-tab-report"></script>
+<script src="/shopify-kpis.js?v=20261204-tab-menu"></script>
 <script src="/shopify-confirm-deferral.js?v=20261204-shared"></script>
-<link rel="stylesheet" href="/invoice-unit-identities.css?v=20261114-return-when-shipped">
-<script src="/invoice-unit-identities.js?v=20261114-return-when-shipped"></script>
+<link rel="stylesheet" href="/invoice-unit-identities.css?v=20261206-expected">
+<script src="/invoice-unit-identities.js?v=20261206-expected"></script>
 <link rel="stylesheet" href="/cancellations-analytics.css?v=20261030-1">
 <script src="/cancellations-analytics.js?v=20261030-details"></script>
-<link rel="stylesheet" href="/after-sales.css?v=20261123-account-breakdown">
-<script src="/after-sales.js?v=20261129-district-guess"></script>
+<link rel="stylesheet" href="/after-sales.css?v=20261206-drafts">
+<script src="/after-sales.js?v=20261206-drafts"></script>
+<link rel="stylesheet" href="/after-sales-page.css?v=20261206-drafts">
+<script src="/after-sales-page.js?v=20261206-quiet"></script>
 <link rel="stylesheet" href="/complaint-flow.css?v=20261110-inline-solution">
-<script src="/complaint-flow.js?v=20261110-verify-product-save"></script>
-<link rel="stylesheet" href="/customer-piece-return.css?v=20261020-1">
-<script src="/customer-piece-return.js?v=20261113-supplier"></script>
+<script src="/complaint-flow.js?v=20261206-issues"></script>
+<link rel="stylesheet" href="/customer-piece-return.css?v=20261206-expected">
+<script src="/customer-piece-return.js?v=20261206-expected"></script>
 <script src="/failed-delivery-identities.js?v=20261114-condition"></script>
-<script src="/invoice-image.js?v=20261203-online"></script>
+<script src="/invoice-image.js?v=20261206-redelivery"></script>
+<script src="/carrier-compensation.js?v=20261206"></script>
 <script src="/animated-number.js?v=20261108"></script>
 <script src="/comment-inline-edit.js?v=20261109-1"></script>
 <script src="/copy-button.js?v=20261109-1"></script>
@@ -26266,6 +26335,8 @@ const PERMS_AR = {dashboard:'الرئيسية',assistant:'مساعد SOULIA',tra
    JOB_TEMPLATES) was a second place to grant access and was removed. */
 const NAV_ICONS = {
   followups:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  // A parcel with a circular arrow: goods coming back or being swapped. (The plain back-arrow read as «undo».)
+  afterSales:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0"/><path d="M3.3 7 12 12l8.7-5"/><path d="M12 22V12"/><path d="M21.5 17a3.5 3.5 0 1 1-1.03-2.47"/><path d="M20.6 12.2v2.4h-2.4"/></svg>',
   customerComplaints:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM12 7v4m0 3h.01"/></svg>',
   barcodes:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><path d="M8 8v8m3-8v8m3-8v8m3-8v8"/></svg>',
   dashboard:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/></svg>',
@@ -26333,10 +26404,14 @@ const NAV_ITEMS = [
   // sidebar row, but present so hasPerm()/validPages lookups by id resolve.
   {id:'followups',label:'متابعة الطلبات',labelEn:'Order Follow-ups',icon:'',perm:'complaints',hidden:true},
   {id:'complaint-detail',label:'ملف الشكوى',labelEn:'Complaint file',icon:NAV_ICONS.customerComplaints,perm:'complaints',hidden:true},
+  // «خدمة ما بعد البيع» (Dec 6, 2026): a child of the Customer Service group (see buildSidebar). Its perm is the
+  // virtual key 'after-sales' resolved by hasPerm.
+  {id:'after-sales',label:'خدمة ما بعد البيع',labelEn:'After-sales',icon:'',perm:'after-sales',hidden:true},
 ];
 
 const TRANSLATIONS = {
   /* ── Clients module (i18n Aug 2026) ── */
+  csTabAfterSales:{ar:'خدمة ما بعد البيع',en:'After-sales'},
   clSearchPh:{ar:'بحث عملاء...',en:'Search clients...'},
   clSortMostOrders:{ar:'ترتيب: الأكثر طلبات',en:'Sort: Most orders'},
   clSortTopSales:{ar:'ترتيب: الأعلى مبيعات',en:'Sort: Highest sales'},
@@ -29261,23 +29336,49 @@ const TRANSLATIONS = {
   fdDoneShipCost:{ar:'تكلفة الإرجاع {v}',en:'Return cost {v}'},
   fdDoneRefunded:{ar:'رُدّ للعميل {v}',en:'Refunded {v}'},
   fdDoneRetained:{ar:'شحن محتجز {v}',en:'Shipping retained {v}'},
+  fdDoneGoodsLoss:{ar:'قطع مشطوبة بتكلفة {v}',en:'Pieces written off, cost {v}'},
+  fdDoneOther:{ar:'مصاريف على العميل {v}',en:'Costs charged {v}'},
+  fdDoneFaultCourier:{ar:'المسؤولية: شركة الشحن',en:'Responsibility: the courier'},
+  fdDoneFaultCustomer:{ar:'المسؤولية: العميل',en:'Responsibility: the customer'},
+  fdFaultCourierTag:{ar:'خطأ شركة الشحن — تتحمّل سوليا التكلفة ويمكن طلب تعويض',en:'Courier fault — Soulia carries the cost; a compensation can be claimed'},
+  fdFaultCustomerTag:{ar:'من العميل — تُخصم رسوم شركة الشحن والمصاريف من المبلغ المردود له',en:'Customer’s doing — the courier fee and costs are deducted from their refund'},
+  fdReshipFault:{ar:'سبب فشل التوصيل',en:'Why the delivery failed'},
+  fdReshipFaultCourier:{ar:'خطأ شركة الشحن',en:'Courier fault'},
+  fdReshipFaultCustomer:{ar:'من العميل',en:'Customer’s doing'},
+  fdReshipFaultCourierHint:{ar:'تتحمّل سوليا رسوم الشحنة الفاشلة، ولا يُضاف شيء على العميل. يمكن طلب تعويض من شركة الشحن من بطاقة «تعويض شركة الشحن».',en:'Soulia carries the failed waybill; nothing is added for the customer. A compensation can be claimed from the «Carrier compensation» card.'},
+  fdReshipFaultCustomerHint:{ar:'تُضاف رسوم إعادة التوصيل على الفاتورة في سطر مستقل، وتحصّلها شركة الشحن مع المبلغ المتبقي.',en:'The redelivery fee is added to the invoice as its own line, and the courier collects it with the amount due.'},
+  fdReshipCarrierFee:{ar:'رسوم الشحنة الفاشلة',en:'Fee of the failed waybill'},
+  fdReshipCarrierFeeHint:{ar:'ما خصمته شركة الشحن على هذه البوليصة. لا يُخصم من الخزنة — تخصمه شركة الشحن من تحويلها.',en:'What the courier charged for this waybill. Not taken from the vault — the courier nets it out of its transfer.'},
+  fdReshipCharge:{ar:'رسوم إعادة التوصيل على العميل',en:'Redelivery fee charged to the customer'},
+  fdReshipResLoss:{ar:'النتيجة على سوليا: خسارة {v}',en:'Result for Soulia: a loss of {v}'},
+  fdReshipResGain:{ar:'النتيجة على سوليا: فائض {v}',en:'Result for Soulia: a surplus of {v}'},
+  fdReshipResZero:{ar:'النتيجة على سوليا: لا خسارة',en:'Result for Soulia: no loss'},
+  fdReshipErrFault:{ar:'اختر سبب فشل التوصيل',en:'Pick why the delivery failed'},
+  fdReshipLastCharge:{ar:'رسوم إعادة توصيل {v}',en:'Redelivery fee {v}'},
+  fdReshipLastFee:{ar:'رسوم الشحنة الفاشلة {v}',en:'Failed waybill {v}'},
+  ivRedeliveryFee:{ar:'رسوم إعادة التوصيل',en:'Redelivery fee'},
   fdModalTitle:{ar:'إنهاء معالجة فشل التوصيل',en:'Close failed delivery'},
   fdOr:{ar:'أو',en:'or'},
   fdQtyPieces:{ar:'{v} قطعة',en:'{v} pcs'},
   fdSecItems:{ar:'يعود إلى المخزون',en:'Returning to stock'},
-  fdSecItemsLost:{ar:'لا يعود إلى المخزون',en:'Not returning to stock'},
+  fdSecItemsLost:{ar:'تُشطب كقطع مفقودة',en:'Written off as lost'},
   fdBtnFinishQty:{ar:'إنهاء وإرجاع {v} قطعة',en:'Finish · return {v} pcs'},
   fdItemsHint:{ar:'تدخل جميعها المخزون سليمة — في حال وجود تالف أو ناقص، تُعالَج بتسوية مخزون بعد الإنهاء',en:'All re-enter stock as sellable — handle damaged or missing units with a stock adjustment afterwards'},
   fdNoItems:{ar:'لا توجد أصناف على هذا الطلب',en:'No items on this order'},
-  fdItemsLostHint:{ar:'الشحنة مفقودة — لا يعود أي صنف إلى المخزون، ويبقى الطلب مسجّلاً حتى تُسوّى المطالبة',en:'The shipment is lost — nothing re-enters stock, and the order stays recorded until the claim is settled'},
+  fdItemsLostHint:{ar:'الشحنة مفقودة — يُلغى البيع وتُشطب القطع كمفقودة، وتُحتسب تكلفتها خسارة يمكن استردادها بطلب تعويض من شركة الشحن',en:'The shipment is lost — the sale is cancelled and the pieces are written off as lost; their cost is a loss a carrier compensation can recover'},
   fdSecReason:{ar:'سبب فشل التوصيل',en:'Why the delivery failed'},
-  fdSecShip:{ar:'تكلفة الإرجاع',en:'Return shipping cost'},
+  fdSecShip:{ar:'رسوم شركة الشحن على هذه الشحنة',en:'Courier fee for this waybill'},
   fdShipLabel:{ar:'المبلغ الذي خصمته شركة الشحن',en:'charged by the courier'},
-  fdShipHint:{ar:'لا تُخصم من الخزنة — تخصمها شركة الشحن من تحويلاتها، فينخفض رصيد الخزنة تلقائياً',en:'Not deducted from the vault — the courier nets it out of its transfers, so the vault falls on its own'},
+  fdShipHint:{ar:'لا تُخصم من الخزنة — تخصمها شركة الشحن من تحويلها القادم، فيصل التحويل أقل بقيمتها.',en:'Not deducted from the vault — the courier nets it out of its next transfer, which arrives smaller by that amount.'},
   fdSecRefund:{ar:'المبلغ المردود للعميل',en:'Refund to the customer'},
   fdRefundOf:{ar:'من إجمالي {v} محصّلة',en:'out of {v} collected'},
   fdRetainedNone:{ar:'يُرد المبلغ بالكامل',en:'The full amount goes back'},
-  fdRetainedKept:{ar:'تحتفظ الشركة بمبلغ {v} مقابل الشحن',en:'The company keeps {v} against shipping'},
+  fdRetainedKept:{ar:'تحتفظ سوليا بمبلغ {v} مقابل الشحن والمصاريف',en:'Soulia keeps {v} against shipping and costs'},
+  fdSecOther:{ar:'مصاريف أخرى على العميل (تغليف وغيره)',en:'Other costs charged to the customer (packaging, etc.)'},
+  fdOtherNotePh:{ar:'بيان المصاريف — مثل: تغليف',en:'What they are — e.g. packaging'},
+  fdOtherHint:{ar:'تُخصم مع رسوم شركة الشحن من المبلغ المردود للعميل. لا تُسجَّل مصروفًا جديدًا — هي ما يُسترد من العميل.',en:'Deducted with the courier fee from the refund. Not a new expense — it is what the customer pays back.'},
+  fdRefundCourierFull:{ar:'خطأ شركة الشحن — يُرد للعميل كامل ما دفعه، وتتحمّل سوليا التكلفة',en:'Courier fault — the customer gets back everything they paid; Soulia carries the cost'},
+  fdCompAfterClose:{ar:'بعد الإنهاء افتح «طلب تعويض من شركة الشحن» من بطاقة «تعويض شركة الشحن» في الفاتورة — يُغلق الأمر بقبوله واستلامه أو برفضه.',en:'After closing, open «Claim compensation from the carrier» on the invoice’s «Carrier compensation» card — the matter ends when it is accepted and received, or rejected.'},
   fdSecNote:{ar:'ملاحظة',en:'Note'},
   fdNotePh:{ar:'اختياري',en:'Optional'},
   fdBtnFinish:{ar:'إنهاء المعالجة',en:'Finish'},
@@ -29287,11 +29388,6 @@ const TRANSLATIONS = {
   fdToastReship:{ar:'الطلب جاهز لإعادة الشحن — أرسله إلى شركة الشحن',en:'Ready to Ship again — send it to the courier'},
   fdReshipTitle:{ar:'إعادة الشحن',en:'Ship again'},
   fdReshipIntro:{ar:'الطلب نفسه برقمه نفسه — بوليصة شحن جديدة، وتُحفظ المحاولة السابقة في سجل المحاولات',en:'Same order, same number — a new waybill, with the failed attempt kept in the attempts log'},
-  fdReshipCost:{ar:'تكلفة الشحن الجديدة',en:'New shipping cost'},
-  fdReshipPayer:{ar:'من يتحمّل التكلفة؟',en:'Who pays for it?'},
-  fdReshipPayerHint:{ar:'«على العميل» تزيد إجمالي الطلب والمبلغ المستحق عليه، و«على الشركة» تُسجَّل خسارة شحن',en:'"Charge the customer" raises the order total and what is owed; "company bears it" records a shipping loss'},
-  fdReshipOnCustomer:{ar:'على العميل',en:'Charge the customer'},
-  fdReshipOnCompany:{ar:'على الشركة',en:'Company bears it'},
   carrierLabel:{ar:'شركة الشحن',en:'Shipping carrier'},
   carrierConnected:{ar:'مربوطة',en:'Connected'},
   carrierConnectedHint:{ar:'مربوطة بالنظام — يمكن إرسال الشحنة إليها مباشرة',en:'Wired to the system — shipments can be sent directly'},
@@ -30808,6 +30904,7 @@ const TRANSLATIONS = {
   spCompactExport:{ar:'تصدير Excel',en:'Export Excel'},
   spCompactReport:{ar:'تقرير الطلبات',en:'Orders report'},
   spAbnReport:{ar:'تقرير السلات المتروكة',en:'Abandoned checkouts report'},
+  spAbnExport:{ar:'تصدير السلات (Excel)',en:'Export checkouts (Excel)'},
   spLastRefresh:{ar:'آخر تحديث {time}',en:'Last updated {time}'},
   spTabOrders:{ar:'الطلبات',en:'Orders'},
   spTabFollowupBoard:{ar:'لوحة المتابعة',en:'Follow-up board'},
@@ -31024,6 +31121,25 @@ const TRANSLATIONS = {
   spDepUploadUnusedHint:{ar:'اختر صورة إيصال آخر غير مستخدم؛ لا يمكن تسجيل نفس العربون مرتين.',en:'Choose an unused receipt; the same deposit cannot be recorded twice.'},
   spDepImageAlertTitle:{ar:'راجع الإيصال',en:'Review receipt'},
   spDepDuplicateAlertTitle:{ar:'هذا الإيصال مستخدم بالفعل',en:'Receipt already used'},
+  spDupRvToggle:{ar:'الإيصال صحيح؟ أرسله إلى المدير للمراجعة',en:'Receipt is genuine? Send it to a manager for review'},
+  spDupRvLead:{ar:'لا يدخل المبلغ الخزنة إلا بعد اعتماد المدير، ولا يُعتمد ما دام المبلغ نفسه مسجّلًا مرتين.',en:'The money reaches the vault only after a manager approves it, and never while the same money is recorded twice.'},
+  spDupRvWrong:{ar:'سُجّل بالخطأ على طلب آخر',en:'Recorded on another order by mistake'},
+  spDupRvWrongHint:{ar:'يُسحب الإيصال من الطلب الآخر أو يُرفض هناك قبل اعتماد هذا.',en:'The receipt on the other order is withdrawn or rejected before this one is approved.'},
+  spDupRvShared:{ar:'تحويل واحد يغطي أكثر من طلب للعميل نفسه',en:'One transfer covers several orders of the same customer'},
+  spDupRvSharedHint:{ar:'لا يتجاوز مجموع العرابين المسجّلة منه مبلغ التحويل.',en:'The deposits taken from it never add up to more than the transfer.'},
+  spDupRvOther:{ar:'سبب آخر',en:'Another reason'},
+  spDupRvNote:{ar:'ملاحظة للمدير',en:'Note for the manager'},
+  spDupRvNotePh:{ar:'مثال: العميل أرسل الإيصال على الطلب الخطأ',en:'e.g. the customer sent it on the wrong order'},
+  spDupRvTotal:{ar:'إجمالي مبلغ التحويل',en:'Whole transfer amount'},
+  spDupRvGo:{ar:'متابعة بمسار المراجعة',en:'Continue for review'},
+  spDupRvPickReason:{ar:'اختر سبب إرسال الإيصال للمراجعة.',en:'Choose why the receipt goes to review.'},
+  spDupRvNoteReq:{ar:'اكتب السبب للمدير.',en:'Write the reason for the manager.'},
+  spDupRvTotalReq:{ar:'اكتب إجمالي مبلغ التحويل.',en:'Enter the whole transfer amount.'},
+  spDupRvBanner:{ar:'سيُرسل هذا الإيصال إلى المدير للمراجعة',en:'This receipt will go to a manager for review'},
+  spDupRvBannerSub:{ar:'مطابق لـ {refs} · {reason}',en:'Matches {refs} · {reason}'},
+  spDupRvCancel:{ar:'إلغاء مسار المراجعة',en:'Cancel review'},
+  spDupRvNotice:{ar:'أُرسل للمراجعة رغم تطابقه مع {refs}',en:'Sent for review although it matches {refs}'},
+  spDupRvTransferTotal:{ar:'مبلغ التحويل {amount}',en:'Transfer amount {amount}'},
   spDepConfirmAmountVault:{ar:'راجعت المبلغ والخزنة',en:'I checked the amount and vault'},
   spDepBlockedVault:{ar:'اختر الخزنة اللي دخل فيها العربون.',en:'Choose the vault the deposit went into.'},
   spDepBlockedAck:{ar:'علّم على «المتابعة مع مراجعة المدير» للمتابعة.',en:'Tick “Continue with manager review” to continue.'},
@@ -31176,7 +31292,6 @@ const TRANSLATIONS = {
   spBlkOrdersN:{ar:'{n} طلب',en:'{n} orders'},
   spBlkMoreN:{ar:'+{n}',en:'+{n}'},
   spBulkConfirmBtn:{ar:'تحضير وشحن {n} طلب',en:'Prepare & Ship {n} orders'},
-  spSending:{ar:'⏳ جارٍ الإرسال للتحضير والشحن...',en:'⏳ Processing Prepare & Ship...'},
   spBatchWorking:{ar:'جارٍ تسجيل الطلبات للتحضير والشحن',en:'Recording orders for preparation and shipping'},
   spBatchDoneCount:{ar:'تم تسجيل {n}',en:'{n} recorded'},
   spBatchFailedCount:{ar:'تعذّر تسجيل {n}',en:'{n} failed'},
@@ -31228,7 +31343,6 @@ const TRANSLATIONS = {
   spStockBlockTitle:{ar:'لا يمكن التحضير والشحن — نقص في المخزن:',en:'Cannot Prepare & Ship — insufficient stock:'},
   spNoNegative:{ar:'لا يمكن إدخال قيمة سالبة',en:'A negative value is not allowed'},
   spMaxIs:{ar:'الحد الأقصى هو {v} EGP',en:'The maximum is {v} EGP'},
-  spVerifying:{ar:'⏳ جارٍ التحقق...',en:'⏳ Verifying...'},
   spDepositNumbersOnly:{ar:'حقل العربون يقبل أرقاماً فقط',en:'The deposit field accepts numbers only'},
   spDepositExceedsTotal:{ar:'العربون ({dep}) أكبر من إجمالي الطلب ({total})',en:'The deposit ({dep}) is greater than the order total ({total})'},
   spDupRefToast:{ar:'الرقم المرجعي {ref} مكرر - يوجد معاملة بنفس الرقم',en:'Reference number {ref} is duplicated — a transaction with the same number exists'},
@@ -31424,6 +31538,10 @@ const TRANSLATIONS = {
   dpColCoverage:{ar:'المتاح من المطلوب',en:'Available of required'},
   dpColBuy:{ar:'اشترِ',en:'Buy'},
   dpCovLine:{ar:'{a} متاح من {r}',en:'{a} free of {r}'},
+  dpHeldOlderOne:{ar:'المتوفر في المخزن محجوز لطلب أقدم: {refs}',en:'Stock on hand is held for an older order: {refs}'},
+  dpHeldOlderMany:{ar:'المتوفر في المخزن محجوز لطلبات أقدم: {refs}',en:'Stock on hand is held for older orders: {refs}'},
+  dpHeldOlderMore:{ar:'و{n} غيرها',en:'and {n} more'},
+  dpHeldOlderTip:{ar:'هذه الطلبات أقدم، فتأخذ المخزون قبل هذا الطلب. اضغط لفتح الطلب.',en:'These orders are older, so they take the stock first. Click to open the order.'},
   dpBuyNoteSafety:{ar:'منها {n} أمان',en:'incl. {n} safety'},
   dpClose:{ar:'إغلاق',en:'Close'},
   dpTabAnalysis:{ar:'تحليل المخزون',en:'Stock analysis'},
@@ -32205,6 +32323,9 @@ const TRANSLATIONS = {
   puAllReadyBanner:{ar:'كل الطلبات جاهزة — سيتم النقل تلقائياً للاستلام…',en:'All orders are ready — moving to pick-up automatically…'},
   /* Pending table */
   puPtRefClient:{ar:'المرجع · العميل',en:'Ref · Client'},
+  puOpenInvoiceTitle:{ar:'فتح الفاتورة',en:'Open the invoice'},
+  puKindSale:{ar:'بيع',en:'Sale'},
+  puKindExchange:{ar:'استبدال',en:'Exchange'},
   puPtShiftHint:{ar:'Shift + كليك للتحديد المتعدد',en:'Shift + click for multi-select'},
   puPtShiftHintTitle:{ar:'اضغط Shift مع الكليك لتحديد نطاق من الصفوف دفعة واحدة',en:'Hold Shift and click to select a range of rows at once'},
   puPtValue:{ar:'القيمة',en:'Value'},
@@ -32941,6 +33062,7 @@ function applyLang() {
     if (currentPage === 'products') renderProducts();
     if (currentPage === 'barcodes') window.renderBarcodeManagement?.();
     if (currentPage === 'promotions') window.Promotions?.render();
+    if (currentPage === 'after-sales') window.AfterSalesPage?.relabel();
     // Dashboard sections use template literals. Redraw cached data when language changes.
     // During showApp(), language is applied before the initial route enters the page.
     if (currentPage === 'dashboard' && window.souliaPushAppReady !== false) {
@@ -34565,12 +34687,44 @@ function hidePageOverlay(container) {
   container.classList.remove('ss-overlay-host');
 }
 
+/* ── Decision button (Dec 4–5, 2026 — the abandoned-carts «تطبيق» feel), shared by the deposit decision and
+   showConfirm({onConfirm}): busy in place (spinner + «جارٍ …», width pinned) → a drawn check + one ring with
+   «تم …» → the caller closes the window. CSS `.soulia-decide`. ⚠ loading-system.js must exclude the button
+   (it hides the text of any aria-busy button). Defined before the «Shopify Orders» marker: the approvals page
+   uses it without the lazy Shopify part. */
+const _souliaCalmMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+/** Puts the button in its busy state; returns restore() for a failure. */
+function souliaDecideBusy(btn, busyWord, partner) {
+  const idle = btn.innerHTML;
+  btn.classList.add('soulia-decide');
+  btn.style.minWidth = btn.offsetWidth + 'px';
+  btn.classList.remove('is-done'); btn.classList.add('is-busy'); btn.setAttribute('aria-busy', 'true');
+  btn.innerHTML = `<i class="spdep-spin" aria-hidden="true"></i><span>${esc(busyWord)}</span>`;
+  if (partner) partner.disabled = true;
+  return () => {
+    if (!btn.isConnected) return;
+    btn.classList.remove('is-busy', 'is-done'); btn.removeAttribute('aria-busy'); btn.innerHTML = idle; btn.style.minWidth = '';
+    if (partner) partner.disabled = false;
+  };
+}
+/** The same button shows a drawn check + one ring for a moment before the window closes. */
+async function souliaDecideDone(btn, doneWord) {
+  if (!btn?.isConnected) return;
+  btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); btn.classList.add('soulia-decide', 'is-done');
+  btn.innerHTML = `<svg class="spdep-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" pathLength="1"/></svg><span>${esc(doneWord)}</span>`;
+  await new Promise(r => setTimeout(r, _souliaCalmMotion() ? 250 : 700));
+}
+
 /* ════════════════════════════════════════════════════════════════
    CUSTOM MODAL ENGINE — replaces all native confirm/prompt/alert
+   ⚠ showConfirm(q, {onConfirm, busyLabel, doneLabel}): the confirm button runs onConfirm() IN PLACE (busy →
+   check → close) and the promise resolves true only once it succeeded. A throw restores the button, keeps the
+   window open and shows the message; Escape / backdrop / cancel are ignored while it runs.
    ════════════════════════════════════════════════════════════════ */
 (function(){
   let _resolve = null;
   let _isPrompt = false;
+  let _onConfirm = null, _words = null, _running = false;
 
   const overlay  = () => document.getElementById('soulia-modal-overlay');
   const modal    = () => document.getElementById('soulia-modal');
@@ -34585,6 +34739,8 @@ function hidePageOverlay(container) {
   const elCancel = () => document.getElementById('soulia-modal-cancel');
 
   function _close(value) {
+    if (_running) return;   // an onConfirm is working: nothing closes the window until it ends
+    _onConfirm = null; _words = null;
     overlay().classList.remove('active');
     setTimeout(() => {
       elPWrap().style.display = 'none';
@@ -34596,8 +34752,29 @@ function hidePageOverlay(container) {
     if (_resolve) { _resolve(value); _resolve = null; }
   }
 
-  function _open({ title, icon='info', rows=[], question='', confirmLabel=t('dlgConfirm'), cancelLabel=t('cancel'), danger=false, prompt=false, placeholder='', required=false }) {
+  /** Confirm pressed (click or Enter) with an onConfirm: the work happens in the same button. */
+  async function _runConfirm() {
+    if (_running || !_onConfirm) return;
+    const btn = elConfirm(), run = _onConfirm, words = _words || {};
+    _running = true;
+    const restore = souliaDecideBusy(btn, words.busy || t('dlgConfirm'), elCancel());
+    try {
+      await run();
+      await souliaDecideDone(btn, words.done || t('dlgConfirm'));
+      _running = false;
+      _close(true);   // the button keeps its check while the window fades; _open() resets it for the next dialog
+    } catch (e) {
+      _running = false;
+      restore();
+      toast(e?.message || String(e), true);
+    }
+  }
+
+  function _open({ title, icon='info', rows=[], question='', confirmLabel=t('dlgConfirm'), cancelLabel=t('cancel'), danger=false, prompt=false, placeholder='', required=false, onConfirm=null, busyLabel='', doneLabel='' }) {
     _isPrompt = prompt;
+    _onConfirm = typeof onConfirm === 'function' ? onConfirm : null;
+    _words = { busy: busyLabel, done: doneLabel };
+    elCancel().disabled = false;
 
     elTitle().innerHTML = title;
     elIcon().className = icon;
@@ -34629,6 +34806,7 @@ function hidePageOverlay(container) {
 
     elConfirm().textContent = confirmLabel;
     elConfirm().className = 'sm-btn sm-btn-confirm' + (danger ? ' danger' : '');
+    elConfirm().style.minWidth = ''; elConfirm().removeAttribute('aria-busy');
     elCancel().textContent = cancelLabel;
     elCancel().style.display = cancelLabel ? '' : 'none';
 
@@ -34661,6 +34839,8 @@ function hidePageOverlay(container) {
           return;
         }
         _close(val || null);
+      } else if (_onConfirm) {
+        _runConfirm();
       } else {
         _close(true);
       }
@@ -34676,7 +34856,7 @@ function hidePageOverlay(container) {
         // The print check replaces itself with a focused Continue button. Prevent the
         // native Enter click from activating that new button in the same key press.
         if (overlay().classList.contains('awb-print-check')) e.preventDefault();
-        _close(true);
+        if (_onConfirm) { e.preventDefault(); _runConfirm(); } else _close(true);
       }
     });
   });
@@ -34684,8 +34864,8 @@ function hidePageOverlay(container) {
   // Public API
   // Defaults are resolved through t() on every call (default params evaluate per-invocation),
   // so these dialogs follow the active language without needing a re-render.
-  window.showConfirm = function(question, { title=t('dlgConfirm'), icon='warn', rows=[], confirmLabel=t('dlgConfirm'), cancelLabel=t('cancel'), danger=false }={}) {
-    return _open({ title, icon, rows, question, confirmLabel, cancelLabel, danger, prompt:false });
+  window.showConfirm = function(question, { title=t('dlgConfirm'), icon='warn', rows=[], confirmLabel=t('dlgConfirm'), cancelLabel=t('cancel'), danger=false, onConfirm=null, busyLabel='', doneLabel='' }={}) {
+    return _open({ title, icon, rows, question, confirmLabel, cancelLabel, danger, prompt:false, onConfirm, busyLabel, doneLabel });
   };
   window.showPrompt = function(question, { title=t('dlgPromptTitle'), placeholder='', required=false, icon='info' }={}) {
     return _open({ title, icon, rows:[], question, confirmLabel:t('dlgOk'), cancelLabel:t('cancel'), prompt:true, placeholder, required });
@@ -35351,7 +35531,14 @@ function detectVaultPulse() {
 }
 
 function isAdmin() { return currentUser && currentUser.role === 'admin'; }
-function hasPerm(p) { if (isAdmin()) return true; return currentUser && currentUser.perms && currentUser.perms.includes(p); }
+/* «خدمة ما بعد البيع» has no permission key of its own: the page opens for whoever the server lets read the
+   case list (⚠ mirror of backend after-sales-access.guard.ts, handler `list`). */
+const AFTER_SALES_PAGE_PERMS = ['transaction', 'movements', 'reports', 'inventory-units-condition', 'shopify-prepare-ship'];
+function hasPerm(p) {
+  if (isAdmin()) return true;
+  if (p === 'after-sales') return AFTER_SALES_PAGE_PERMS.some(k => currentUser?.perms?.includes(k));
+  return currentUser && currentUser.perms && currentUser.perms.includes(p);
+}
 /* «لوحة المتابعة» (#shopify-orders/follow-up) has its own permission (Dec 2, 2026); it used to
    open for anyone holding `complaints`. Adding a follow-up from the board still needs `complaints`. */
 function canSeeShopifyFollowupBoard() { return hasPerm('shopify-followup-board'); }
@@ -35512,6 +35699,8 @@ function _navItemAllowed(n) {
   if (n.adminOnly && !isAdmin()) return false;
   if (n.id === 'promotions') return promoPerm('view');
   if (n.id === 'categories') return catPerm('view');
+  // The Customer Service group also holds «خدمة ما بعد البيع», which has its own access rule.
+  if (n.id === 'complaints') return !!(hasPerm('complaints') || hasPerm('after-sales'));
   return !!hasPerm(n.perm);
 }
 const canViewCategories       = () => catPerm('view');
@@ -37270,6 +37459,17 @@ window.mentionNotifier = (function () {
             <div class="stz-meta">${clientName ? `<bdi class="stz-strong">${esc(clientName)}</bdi>` : ''}${clientName && who ? '<span class="stz-sep">·</span>' : ''}${who}</div>
           </div>
         </div>`;
+    } else if (_secSysNotice(payload) || _abuseSysNotice(payload)) {
+      // Security / tampering notices: their own title and one line — never «mentioned you» with the raw stored text.
+      const sys = _secSysNotice(payload) || _abuseSysNotice(payload);
+      el.innerHTML = `
+        <div class="stz-main">
+          <div class="stz-tile" style="color:${sys.color}">${sys.icon}</div>
+          <div class="stz-body">
+            <div class="stz-eyebrow"><span class="stz-kind">${esc(sys.title)}</span><span class="stz-time">${esc(t('stzNow'))}</span></div>
+            ${sys.detail ? `<div class="stz-snippet">${sys.detail}</div>` : ''}
+          </div>
+        </div>`;
     } else if (_abnSysNotice(payload)) {
       // A new abandoned cart: cart icon, the customer and the cart value — nothing else (owner, Dec 4, 2026).
       const abn = _abnSysNotice(payload);
@@ -38104,14 +38304,16 @@ function buildSidebar() {
     }
     // Customer Service is a disclosure; its children own the destination routes.
     const _navTargetId = n.id === 'complaints' ? 'followups' : n.id;
-    const _navActive = currentPage === n.id || currentPage === _navTargetId || n.id === 'complaints' && currentPage === 'complaint-detail';
+    const _navActive = currentPage === n.id || currentPage === _navTargetId || n.id === 'complaints' && (currentPage === 'complaint-detail' || currentPage === 'after-sales');
     if (n.id === 'complaints') {
       const open = _customerServiceNavOpen;
       html += `<a class="nav-item nav-parent${_navActive?' active':''}${open?' is-open':''}" data-page="complaints" href="#complaints" role="button" aria-controls="nav-sub-complaints" aria-expanded="${open}" onclick="handleCustomerServiceNavClick(event)" onkeydown="if(event.key===' '){event.preventDefault();this.click()}"><span>${n.icon}</span><span>${esc(navLabel(n))}${badge}</span><svg class="nav-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></a>`;
-      html += `<div class="nav-sub${open?' is-open':''}" id="nav-sub-complaints" ${open?'':'hidden'}>`+[
-        ['followups','csTabFollowups',NAV_ICONS.followups,fuUnseenCount],
-        ['complaints','csTabComplaints',NAV_ICONS.customerComplaints,pendingCmpCount],
-      ].map(([page,label,icon,count])=>{const active=currentPage===page||page==='complaints'&&currentPage==='complaint-detail';return `<a class="nav-sub-item${active?' active':''}" data-cs-sub="${page}" href="#${page}" ${active?'aria-current="page"':''} onclick="handleNavClick(event,'${page}')"><span class="nav-sub-icon" aria-hidden="true">${icon}</span><span>${esc(t(label))}</span>${count>0?`<span class="nav-sub-badge">${count}</span>`:''}</a>`;}).join('')+'</div>';
+      html += `<div class="nav-sub${open?' is-open':''}" id="nav-sub-complaints" ${open?'':'inert aria-hidden="true"'}><div class="nav-sub-inner">`+[
+        ...(hasPerm('complaints') ? [['followups','csTabFollowups',NAV_ICONS.followups,fuUnseenCount],
+          ['complaints','csTabComplaints',NAV_ICONS.customerComplaints,pendingCmpCount]] : []),
+        // Returns and exchanges (Dec 6, 2026). Admins see how many requests wait for their decision.
+        ...(hasPerm('after-sales') ? [['after-sales','csTabAfterSales',NAV_ICONS.afterSales,pendingReturnCount]] : []),
+      ].map(([page,label,icon,count])=>{const active=currentPage===page||page==='complaints'&&currentPage==='complaint-detail';return `<a class="nav-sub-item${active?' active':''}" data-cs-sub="${page}" href="#${page}" ${active?'aria-current="page"':''} onclick="handleNavClick(event,'${page}')"><span class="nav-sub-icon" aria-hidden="true">${icon}</span><span>${esc(t(label))}</span>${count>0?`<span class="nav-sub-badge">${count}</span>`:''}</a>`;}).join('')+'</div></div>';
       return;
     }
     // التقارير: صف أب يفتح قائمة فرعية بتبويباته، كل تبويب برابط مستقل.
@@ -38122,14 +38324,14 @@ function buildSidebar() {
       if (subTabs.length) {
         const open = _reportsNavOpen;
         html += `<a class="nav-item nav-parent${_navActive ? ' active' : ''}${open ? ' is-open' : ''}" data-page="${n.id}" href="#${_pageSlug(n.id)}" role="button" aria-controls="nav-sub-reports" aria-expanded="${open}" onclick="handleReportsNavClick(event)" onkeydown="if(event.key===' '){event.preventDefault();this.click()}"><span>${n.icon}</span><span>${esc(navLabel(n))}${badge}</span><svg class="nav-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></a>`;
-        html += `<div class="nav-sub${open ? ' is-open' : ''}" id="nav-sub-reports" ${open?'':'hidden'}>`
+        html += `<div class="nav-sub${open ? ' is-open' : ''}" id="nav-sub-reports" ${open?'':'inert aria-hidden="true"'}><div class="nav-sub-inner">`
           + subTabs.map(t => {
               const sub = t.id === REPORT_TABS[0].id ? 'reports' : 'reports/' + t.id;
               const act = _navActive && activeReportTab === t.id;
               const icon = qs(`#page-reports [data-rep-tab="${t.id}"] svg`)?.outerHTML || NAV_ICONS.reports;
               return `<a class="nav-sub-item${act ? ' active' : ''}" data-rep-sub="${t.id}" href="#${sub}" onclick="handleReportSubNavClick(event,'${t.id}')"><span class="nav-sub-icon" aria-hidden="true">${icon}</span><span>${esc(reportTabLabel(t.id))}</span></a>`;
             }).join('')
-          + `</div>`;
+          + `</div></div>`;
         return;
       }
     }
@@ -38159,7 +38361,13 @@ function _syncSidebarGroup(id, open) {
   parent?.setAttribute('aria-expanded', String(open));
   const submenu = qs('#nav-sub-' + id);
   submenu?.classList.toggle('is-open', open);
-  if (submenu) submenu.hidden = !open;
+  // Opens and folds with a height animation (navigation-shell.css); a closed group is inert, never
+  // display:none, so the fold is seen and its links leave the tab order and the accessibility tree.
+  if (submenu) {
+    submenu.hidden = false;
+    if (open) { submenu.removeAttribute('inert'); submenu.removeAttribute('aria-hidden'); }
+    else { submenu.setAttribute('inert', ''); submenu.setAttribute('aria-hidden', 'true'); }
+  }
   qsa('#nav-sub-complaints [data-cs-sub]').forEach(row => {
     const active = row.dataset.csSub === currentPage || row.dataset.csSub === 'complaints' && currentPage === 'complaint-detail';
     row.classList.toggle('active', active);
@@ -38169,16 +38377,22 @@ function _syncSidebarGroup(id, open) {
 function handleCustomerServiceNavClick(e) {
   if (e.ctrlKey || e.metaKey || e.button === 1) return;
   e.preventDefault();
-  if (!hasPerm('complaints')) return;
-  if (window.innerWidth > 768 && document.body.classList.contains('sidebar-collapsed')) toggleSidebar();
+  if (!hasPerm('complaints') && !hasPerm('after-sales')) return;
+  if (window.innerWidth > 768 && document.body.classList.contains('sidebar-collapsed')) {
+    if (typeof toggleShellFlyout === 'function') { toggleShellFlyout(e.currentTarget, true); return; }
+    toggleSidebar();
+  }
   _customerServiceNavOpen = !_customerServiceNavOpen;
   _syncSidebarGroup('complaints', _customerServiceNavOpen);
 }
 function handleReportsNavClick(e) {
   if (e.ctrlKey || e.metaKey || e.button === 1) return; // let the browser open a new tab
   e.preventDefault();
-  if (window.innerWidth > 768 && document.body.classList.contains('sidebar-collapsed')) toggleSidebar();
   if (!hasPerm('reports') || !REPORT_TABS.some(tab => canViewReportTab(tab.id))) return;
+  if (window.innerWidth > 768 && document.body.classList.contains('sidebar-collapsed')) {
+    if (typeof toggleShellFlyout === 'function') { toggleShellFlyout(e.currentTarget, true); return; }
+    toggleSidebar();
+  }
   _reportsNavOpen = !_reportsNavOpen;
   _syncSidebarGroup('reports', _reportsNavOpen);
 }
@@ -39205,6 +39419,103 @@ function _secSysNotice(m) {
     return out(L('تغيير الرقم السري للنظام', 'System PIN changed'), L('بواسطة ', 'By ') + iso(r[1]), '#2563eb');
   return null;
 }
+/* «نظام حماية النظام» (abuse-guard.service.ts notify / suspend — ⚠ wire format, parsed here, never rewritten on the
+   server). The stored text carried an emoji, «الموظف: / النوع: / التفاصيل:» rows and the raw API path
+   («/api/upload/deposit-receipts/…/orders/shopify — الساعة 0»), which read as noise. Shown as a title (what was
+   noticed) + one line: the employee · what they were doing, in words · the extra fact (hour, count, fields).
+   A path we do not recognise is never printed — it becomes «إجراء في النظام». */
+const _ABUSE_KIND = {
+  'محاولات متكررة لتنفيذ ما لا يُسمح له به': ['محاولات متكررة لإجراءات غير مسموح بها', 'Repeated attempts at forbidden actions'],
+  'ضغط متكرر على نفس الإجراء': ['تكرار الإجراء نفسه', 'The same action repeated'],
+  'عدد كبير جدًا من العمليات في دقيقة واحدة': ['عدد كبير من العمليات في دقيقة واحدة', 'Too many actions in one minute'],
+  'إرسال بيانات تلاعب (صلاحيات أو أدوار)': ['محاولة تعديل الصلاحيات أو الأدوار', 'Attempt to change permissions or roles'],
+  'رفع عدد كبير من الصور': ['رفع عدد كبير من الصور', 'Many images uploaded'],
+  'تعليقات مكررة أو كثيفة': ['تعليقات مكررة أو كثيفة', 'Repeated or dense comments'],
+  'حذف أو إلغاء جماعي': ['حذف أو إلغاء جماعي', 'Bulk delete or cancel'],
+  'تعديل جماعي لأسعار البيع': ['تعديل جماعي لأسعار البيع', 'Bulk sale-price changes'],
+  'تسويات مخزون سالبة متكررة': ['تسويات مخزون سالبة متكررة', 'Repeated negative stock adjustments'],
+  'تراجعات متكررة': ['تراجعات متكررة', 'Repeated reversals'],
+  'طلبات أكواد متكررة': ['طلبات متكررة لأكواد المدير', 'Repeated manager-code requests'],
+  'تصفح جماعي متكرر': ['تصفح جماعي متكرر', 'Repeated bulk browsing'],
+  'عمل خارج ساعات العمل': ['نشاط خارج ساعات العمل', 'Activity outside working hours'],
+  'حذف أو رفض عربون': ['حذف أو رفض عربون', 'Deposit removed or rejected'],
+};
+// What a request path was doing, first match wins. Order matters: specific deposit actions before «upload».
+const _ABUSE_ACTIONS = [
+  [/deposit-(?:receipts|requests)\/.*\breject\b/, 'رفض إيصال عربون', 'Rejecting a deposit receipt'],
+  [/deposit-(?:receipts|requests)\/.*\bwithdraw\b/, 'سحب إيصال عربون', 'Withdrawing a deposit receipt'],
+  [/deposit-receipts\/.*\brefund\b/, 'ردّ عربون', 'Refunding a deposit'],
+  [/deposit-receipts\/.*\bcancel\b/, 'إلغاء عربون', 'Cancelling a deposit'],
+  [/deposit-receipts|deposit-requests/, 'رفع إيصال عربون', 'Uploading a deposit receipt'],
+  [/invoice-images/, 'رفع صورة فاتورة', 'Uploading an invoice image'],
+  [/\/comments$/, 'إضافة تعليق', 'Adding a comment'],
+  [/\/payments\/[^/]+\/undo$|reverse-collect/, 'التراجع عن دفعة', 'Undoing a payment'],
+  [/\/undo(\/|$)|\/reverse(\/|$)|undo-delivered|return-to-preparing/, 'التراجع عن إجراء', 'Undoing an action'],
+  [/discount-otp|request-edit$/, 'طلب كود مدير', 'Requesting a manager code'],
+  [/inventory-movements\/adjust/, 'تسوية مخزون', 'Adjusting stock'],
+  [/products\/bulk-update/, 'تعديل أصناف جماعي', 'Bulk product edit'],
+  [/\/products(\/|$)/, 'تعديل صنف', 'Editing a product'],
+  [/\/cancel(\/|$)|bulk-delete|batch-delete|\/delete(\/|$)|\/remove(\/|$)/, 'حذف أو إلغاء', 'Deleting or cancelling'],
+  [/\/reject(\/|$)/, 'رفض طلب', 'Rejecting a request'],
+  [/shopify\/orders/, 'العمل على طلب Shopify', 'Working on a Shopify order'],
+  [/followups/, 'العمل على متابعة', 'Working on a follow-up'],
+  [/\/expenses/, 'تسجيل مصروف', 'Recording an expense'],
+  [/\/vault/, 'حركة خزنة', 'A vault entry'],
+  [/supplier/, 'العمل على حساب مورد', 'Working on a supplier account'],
+  [/\/transactions/, 'العمل على معاملة', 'Working on a transaction'],
+  [/upload|\/images?(\/|$)|\/photos?(\/|$)/, 'رفع صورة', 'Uploading an image'],
+];
+function _abuseSysNotice(m) {
+  if (!m || m.fromName !== 'نظام حماية النظام') return null;
+  const en = currentLang === 'en';
+  const L = (ar, e) => en ? e : ar;
+  const iso = s => '\u2068' + s + '\u2069';
+  const text = String(m.commentText || '');
+  const field = (label) => ((new RegExp('^\\s*' + label + ':\\s*(.*)$', 'm').exec(text) || [])[1] || '').trim();
+  const name = field('الموظف');
+  const detail = field('التفاصيل');
+  const path = (/\/[\w\-.]+(?:\/[\w\-.]+)+/.exec(detail) || [])[0] || '';
+  const action = () => {
+    if (!path) return '';
+    const hit = _ABUSE_ACTIONS.find(([rx]) => rx.test(path));
+    return hit ? L(hit[1], hit[2]) : L('إجراء في النظام', 'An action in the system');
+  };
+  // The extra fact the server put beside the path: the Cairo hour, a count, or forged field names.
+  const extra = () => {
+    let r;
+    if ((r = /الساعة\s+(\d{1,2})/.exec(detail))) {
+      const h = Number(r[1]) % 12 || 12, pm = Number(r[1]) >= 12;
+      return en ? `around ${h} ${pm ? 'PM' : 'AM'}` : `قرابة الساعة ${h} ${pm ? 'م' : 'ص'}`;
+    }
+    if ((r = /(\d+)\s*طلبًا مرفوضًا/.exec(detail))) return L(`${r[1]} طلبًا مرفوضًا`, `${r[1]} refused requests`);
+    if ((r = /(\d+)\s*ملفات مرفوضة/.exec(detail))) return L(`${r[1]} ملفات مرفوضة`, `${r[1]} rejected files`);
+    if ((r = /(\d+)\s*صورة خلال (\d+) دقائق/.exec(detail))) return L(`${r[1]} صورة خلال ${r[2]} دقائق`, `${r[1]} images in ${r[2]} minutes`);
+    if ((r = /(\d+)\s*تعليقات خلال (\d+) دقائق/.exec(detail))) return L(`${r[1]} تعليقات خلال ${r[2]} دقائق`, `${r[1]} comments in ${r[2]} minutes`);
+    if (/أُوقف التقليب 3 مرات/.test(detail)) return L('أُوقف التصفح 3 مرات اليوم', 'Browsing paused 3 times today');
+    if ((r = /(?:الحقول:|—)\s*([A-Za-z][\w, ]+)$/.exec(detail))) return iso(r[1].trim());
+    if ((r = /COMMENT_(DUPLICATE|DENSITY|LIMIT)/.exec(detail)))
+      return { DUPLICATE: L('تعليق مكرر', 'duplicate comment'), DENSITY: L('تعليقات كثيرة على سجل واحد', 'many comments on one record'), LIMIT: L('تجاوز حد التعليقات', 'comment limit reached') }[r[1]];
+    return '';
+  };
+  const shield = c => `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="${c}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6Z"/><path d="M12 8v5m0 3h.01"/></svg>`;
+  const out = (title, parts, color) => {
+    const line = parts.filter(Boolean).join(' · ');
+    return { title, detailText: line, detail: esc(line), color, icon: shield(color), ref: '', employee: name };
+  };
+  const who = name && name !== '—' ? iso(name) : '';
+  if (/إيقاف حساب موظف/.test(text)) {
+    const reason = field('السبب');
+    const kind = _ABUSE_KIND[reason];
+    const dur = field('المدة');
+    const at = ((/حتى\s+(.+)/.exec(dur) || [])[1] || '').trim();   // «02:30 م» (Cairo, Latin digits)
+    const until = /يرفعه المدير/.test(dur) ? L('حتى يرفعه المدير', 'until an admin lifts it')
+      : at ? L('حتى ', 'until ') + iso(en ? at.replace(/\s*ص$/, ' AM').replace(/\s*م$/, ' PM') : at) : '';
+    return out(L('إيقاف حساب موظف مؤقتًا', 'Employee account suspended'),
+      [who, kind ? L(kind[0], kind[1]) : (reason && !en ? reason : ''), until], '#dc2626');
+  }
+  const kind = _ABUSE_KIND[field('النوع')];
+  return out(kind ? L(kind[0], kind[1]) : L('نشاط غير معتاد', 'Unusual activity'), [who, action(), extra()], '#b45309');
+}
 
 function _buildMentionCardHtml(m, cls = 'nc-mention-card') {
   const ago       = window.souliaNotificationTimeHtml?.(m.ts) || _timeAgo(m.ts);
@@ -39567,7 +39878,7 @@ function _buildMentionCardHtml(m, cls = 'nc-mention-card') {
   }
 
   // ── Automatic follow-up notices (متابعة تلقائية / تذكير المتابعة) — system senders, not people ──
-  const fuSys = _fuSysNotice(m) || _secSysNotice(m) || _paymobSysNotice(m) || _abnSysNotice(m);
+  const fuSys = _fuSysNotice(m) || _secSysNotice(m) || _abuseSysNotice(m) || _paymobSysNotice(m) || _abnSysNotice(m);
   if (fuSys) {
     const c = fuSys.color;
     return `<div class="${cls}" style="position:relative;padding:10px 12px;padding-inline-start:${pad};cursor:pointer;${isUnread ? 'background:var(--bg-alt)' : ''}" ${clickAttr}>${unreadBarOf(c)}
@@ -40627,9 +40938,10 @@ async function onMentionNotifClick(mentionId, txId, commentId) {
     await _openDepositNoImageOrder(txId);
     return;
   }
-  // «نظام حماية النظام»: suspension / suspicious-activity alerts → the security panel (Users page).
+  // «نظام حماية النظام»: a suspension → the suspended accounts list; an activity alert → «سجل الأمان» (Users page).
   if (m?.fromName === 'نظام حماية النظام') {
-    if (isAdmin()) { navigateTo('users'); setTimeout(() => { try { loadSecurityPanel(); } catch (_) {} qs('#locked-users-list')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 450); }
+    const target = /^suspend:/.test(String(m?.txId || '')) ? '#locked-users-list' : '#security-panel-wrap';
+    if (isAdmin()) { navigateTo('users'); setTimeout(() => { try { loadSecurityPanel(); } catch (_) {} qs(target)?.scrollIntoView({ block: target === '#locked-users-list' ? 'center' : 'start', behavior: 'smooth' }); }, 450); }
     return;
   }
   // Security notices («نظام الأمان»: new-device sign-in, failed attempts, PIN changed) → the security log.
@@ -41533,9 +41845,11 @@ function refreshInvoiceView(id) {
   if (String(window._currentInvoiceTxId) === String(id)) { showInvoiceDetail(id); return; }
 }
 // Order detail full-page view — navigated to via the transaction/order number (not customer name)
-function openOrderView(id) {
+function openOrderView(id, known) {
   if (!_requirePageAccess('invoice-view')) return;
-  const tx = transactions.find(t => t._id === id);
+  // A screen that holds the order itself (e.g. the pickup board, whose orders are not always in the
+  // in-memory list) passes it: the invoice page then reads the full record from the server by id.
+  const tx = transactions.find(t => t._id === id) || (known && String(known._id) === String(id) ? known : null);
   if (!tx) return;
   if (tx.purchaseDetailsHidden) { showRestrictedPurchaseDetail(tx); return; }
   window._invoiceViewTxId = id;
@@ -41696,7 +42010,9 @@ function goCreateTransaction(txKind) {
 }
 
 function onPageEnter(page) {
+  if (page !== 'after-sales') window.AfterSalesPage?.leave();
   switch (page) {
+    case 'after-sales': { _customerServiceNavOpen = true; window.AfterSalesPage?.enter(); break; }
     case 'dashboard': loadDashboard(true).catch(e => toast('خطأ: ' + e.message, true)); break;
     case 'transaction': {
       const pmr = pendingMovementReturn;
@@ -56345,7 +56661,16 @@ function _saleShipDisc(tx) {
   return Math.min(sd, Math.max(0, Number(tx?.shipCost) || 0), Math.max(0, Number(tx?.discount) || 0));
 }
 function _saleShipCharged(tx) {
-  return Math.max(0, (Number(tx?.shipCost) || 0) - _saleShipDisc(tx));
+  // + «رسوم إعادة التوصيل» — shipping, never product sales (⚠ mirror of invoiceShipCharged).
+  return Math.max(0, (Number(tx?.shipCost) || 0) - _saleShipDisc(tx)) + _redeliveryFeeOf(tx);
+}
+/** «رسوم إعادة التوصيل» on a sale (Dec 6, 2026) — its own invoice line, inside total and remaining. */
+function _redeliveryFeeOf(tx) {
+  return Math.max(0, Number(tx?.redeliveryFee) || 0);
+}
+/** ⚠ Mirror of isDeliveredToCustomer (shared/failed-delivery-accounting.util.ts) — one rule for both paths. */
+function _isDeliveredToCustomer(tx) {
+  return !!tx && (!!tx.deliveredAt || String(tx.bostaStatus || '').toUpperCase() === 'DELIVERED' || tx.pickupStatus === 'Delivered');
 }
 /* Money of a PENDING Shopify order — ⚠ mirror of backend shopify/shopify-order-total.util.ts (keep in step).
    `ours` = codes + extra discount, `freeShip` = «شحن مجاني» (the customer pays no shipping).
@@ -58306,7 +58631,9 @@ function recalcEditTx() {
     const di = qs('#edit-tx-discount'); if (di) di.value = discount;
   }
   const shipCost = isPurTx ? 0 : (Number(qs('#edit-tx-shipcost')?.value) || 0);
-  const total = Math.max(0, itemsTotal - discount + shipCost);
+  // «رسوم إعادة التوصيل» — set by a reship after a customer-caused failure, read-only here, inside the total.
+  const redelivery = isSaleTx ? _redeliveryFeeOf(origTx) : 0;
+  const total = Math.max(0, itemsTotal - discount + shipCost + redelivery);
   const depInput = qs('#edit-tx-deposit');
   const depositRaw = Number(depInput?.value) || 0;
   const depositExceedsTotal = depositRaw > total && total > 0;
@@ -58417,6 +58744,7 @@ function recalcEditTx() {
       ${discRowHtml}
       ${shipCost ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>${t('ivShippingCost')}</span><span>+ ${fmtJ(shipCost)}</span></div>` : ''}
       ${_eSd > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>${esc(t('sdFreeShipping'))}</span><span style="color:var(--red)">- ${fmtJ(_eSd)}</span></div>` : ''}
+      ${redelivery > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>${t('ivRedeliveryFee')}</span><span>+ ${fmtJ(redelivery)}</span></div>` : ''}
       <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>${t('colDeposit')}${isSaleTx && depMethod ? ` <span class="text-xs text-muted">(${esc(depMethod)})</span>` : ''}</span><span style="color:${depositExceedsTotal ? 'var(--red)' : 'var(--green)'}">${fmtJ(deposit)}</span></div>
       <div style="display:flex;justify-content:space-between;padding-top:6px;border-top:2px solid var(--border);font-size:1rem;margin-bottom:4px"><strong>${t('editTxFinalTotal')}</strong><strong style="color:var(--primary)">${fmtJ(total)}</strong></div>
       <div style="display:flex;justify-content:space-between;margin-top:4px"><span>${t('colRemaining')}</span><strong style="color:${remaining > 0 ? 'var(--red)' : 'var(--green)'}">${remaining > 0 ? fmtJ(remaining) : '<svg viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;flex-shrink:0;width:1em;height:1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg> ' + t('txFullyPaidLabel')}</strong></div>
@@ -58433,7 +58761,7 @@ let _editOpenBaseline = null;
 function _editCurrentTotals(id) {
   const items = (editTxItems || []).filter(it => it.name || it.productId).reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
   const discount = Math.min(Math.max(0, Number(qs('#edit-tx-discount')?.value) || 0), items);
-  const total = Math.max(0, items - discount + (Number(qs('#edit-tx-shipcost')?.value) || 0));
+  const total = Math.max(0, items - discount + (Number(qs('#edit-tx-shipcost')?.value) || 0) + _redeliveryFeeOf(_editTx()));
   return { id, total, deposit: Math.min(Number(qs('#edit-tx-deposit')?.value) || 0, total) };
 }
 async function saveEditMovement(id) {
@@ -58532,7 +58860,7 @@ async function _saveEditMovementImpl(id) {
   if (discountRaw > itemsTotal) { toast(`الخصم (${fmtN(discountRaw)} ج) يتجاوز إجمالي الأصناف (${fmtN(itemsTotal)} ج) — يرجى تعديل الخصم قبل الحفظ`, true); return; }
   const discount = Math.min(Math.max(0, discountRaw), itemsTotal);
   const shipCost = Number(qs('#edit-tx-shipcost')?.value) || 0;
-  const total = Math.max(0, itemsTotal - discount + shipCost);
+  const total = Math.max(0, itemsTotal - discount + shipCost + (tx.type === 'مبيعات' ? _redeliveryFeeOf(tx) : 0));
   if (total <= 0 && tx.type !== 'مشتريات') { toast('الإجمالي النهائي يجب أن يكون أكبر من صفر', true); return; }
   const depositRaw = Number(qs('#edit-tx-deposit').value) || 0;
   if (depositRaw > total) { toggleEditMetaPanel(true); toast('العربون لا يمكن أن يتجاوز إجمالي الفاتورة', true); qs('#edit-tx-deposit')?.focus(); return; }
@@ -62530,7 +62858,7 @@ function renderDpOrdersTab(tab) {
       <tr>
         <td class="dp-ord-priority-1"><span class="dp-ord-ref">#${esc(o.ref)}</span>${_dpPosHtml(o)}</td>
         <td class="dp-ord-priority-1"><span class="dp-ord-client">${esc(o.client)}</span></td>
-        <td class="dp-ord-priority-2"><div class="dp-ord-items">${o.missingItems.map(i => `<span class="missing-item">${esc(i.name)}</span> — ${tf('dpRequiredQtyShort', { n: fmtN(i.required) })}`).join('<br>')}</div></td>
+        <td class="dp-ord-priority-2"><div class="dp-ord-items">${o.missingItems.map(i => `<span class="missing-item">${esc(i.name)}</span> — ${tf('dpRequiredQtyShort', { n: fmtN(i.required) })}${_dpHeldOlderHtml(_dpLineBySku(i.sku), o.date)}`).join('<br>')}</div></td>
         <td class="dp-ord-priority-1" style="text-align:center"><div class="dp-ord-items">${o.missingItems.map(i => `${fmtN(i.available)} / <span class="missing-item">${fmtN(i.missing)}</span>`).join('<br>')}</div></td>
         <td class="dp-ord-priority-3"><span class="dp-ord-date">${esc(fmtDate(o.date))}</span></td>
         <td class="dp-ord-priority-1" style="text-align:center">${fmtJ(o.orderTotal)}</td>
@@ -62655,7 +62983,41 @@ function _dpCoverageHtml(l) {
   return `<div class="dpx-cov">
     <div class="dpx-meter"><i class="f${l.status === 'low' ? ' is-low' : ''}" style="width:${covered * 100}%"></i>${shortPct > 0 ? `<i class="s" style="width:${shortPct * 100}%"></i>` : ''}</div>
     <small>${tf('dpCovLine', { a: `<b>${fmtN(free)}</b>`, r: `<b>${fmtN(req)}</b>` })}</small>
+    ${(Number(l.shortage) || 0) > 0 ? _dpHeldOlderHtml(l) : ''}
   </div>`;
+}
+
+/**
+ * Why a product shows less than the warehouse holds: the stock is shared out
+ * oldest first, so older pending orders take it before these. Names them
+ * («محجوز لطلب أقدم: #3266»), each a link to the order. '' when none.
+ */
+function _dpHeldOlderHtml(l, beforeDate) {
+  let list = Array.isArray(l?.reservedOlderOrders) ? l.reservedOlderOrders : [];
+  // For one order: only the orders that really came before it.
+  const cut = beforeDate ? Date.parse(beforeDate) : NaN;
+  if (Number.isFinite(cut)) list = list.filter(o => !(Date.parse(o.date) >= cut));
+  if (!list.length || !(Number(l.reservedOlder) > 0)) return '';
+  const MAX = 3;
+  const links = list.slice(0, MAX).map(o => {
+    const id = String(o.transactionId || '');
+    const ref = `#${esc(String(o.ref || '').replace(/^#+/, ''))}${(Number(o.qty) || 0) > 1 ? ` (${fmtN(o.qty)})` : ''}`;
+    return /^[a-f0-9]{24}$/i.test(id)
+      ? `<button type="button" class="dpx-older-ref" onclick="event.stopPropagation();_dpOpenOlder('${id}')"><bdi>${ref}</bdi></button>`
+      : `<bdi>${ref}</bdi>`;
+  });
+  if (list.length > MAX) links.push(esc(tf('dpHeldOlderMore', { n: fmtN(list.length - MAX) })));
+  const sep = currentLang === 'en' ? ', ' : '، ';
+  return `<small class="dpx-older" title="${escHtml(t('dpHeldOlderTip'))}">${tf(list.length === 1 ? 'dpHeldOlderOne' : 'dpHeldOlderMany', { refs: links.join(sep) })}</small>`;
+}
+function _dpOpenOlder(id) {
+  openSpOrderPeek(id);
+  _dpRefreshWhenGone('sp-peek');
+}
+/** The analysis line of a product, by SKU (for the per-order tabs). */
+function _dpLineBySku(sku) {
+  const k = String(sku || '').trim().toLowerCase();
+  return (_dpAnalysis?.lines || []).find(l => String(l.sku || '').trim().toLowerCase() === k) || null;
 }
 
 function _dpBuyCellHtml(l) {
@@ -65846,6 +66208,7 @@ function buildInvoiceHtml(tx) {
             + `<div class="r"><span>الشحن</span><span class="num">+${fmtN(tx.shipCost)}</span></div>`
             + `<div class="r"><span>شحن مجاني</span><span class="num">−${fmtN(_sd)}</span></div>`;
         })()}
+        ${!isPur && _redeliveryFeeOf(tx) > 0 ? `<div class="r"><span>رسوم إعادة التوصيل</span><span class="num">+${fmtN(_redeliveryFeeOf(tx))}</span></div>` : ''}
         <div class="g${(isPur || isSupRet) && !isCancelled ? ' is-quiet' : ''}"><span class="l">${isPur ? 'إجمالي المشتريات' : isSupRet ? 'قيمة المرتجع' : isRet ? 'إجمالي المرتجع' : 'الإجمالي'}</span><span class="t">${money(total)} ${cur}</span></div>
       </div>
     </div>
@@ -66418,6 +66781,7 @@ function showInvoiceDetail(id, highlightCommentId, revalidatedForOpen = false) {
                 return (_pd ? `<div class="sum-line discount"><span class="lbl">${t('ivDiscount')} ${discBadgeHtml(_pd, tx.discountCode, itemsTotal, { size: 'sm', inline: true, txId: tx._id })}${_shopifyCodeTagsHtml(tx, true)}</span><span class="val">- ${fmtJ(_pd)}</span></div>` : '')
                   + (_sd ? `<div class="sum-line discount is-ship-disc"><span class="lbl">${esc(t('sdFreeShipping'))}</span><span class="val">- ${fmtJ(_sd)}</span></div>` : '');
               })()}
+              ${!isPurchase && _redeliveryFeeOf(tx) > 0 ? `<div class="sum-line"><span class="lbl">${t('ivRedeliveryFee')}</span><span class="val">${fmtJ(_redeliveryFeeOf(tx))}</span></div>` : ''}
             </div>
             <div class="inv-summary-card highlight">
               <div class="card-label">${t('ivGrandTotal')}</div>
@@ -66629,6 +66993,12 @@ function _invMoreMenuHtml(tx, editLocked, secondaryActionsHtml = '') {
     items.push(`<div class="dd-item" style="color:var(--orange)" onclick="openReverseCollect('${id}')"><svg viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;flex-shrink:0;width:1em;height:1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M3 13C5.4 7.4 11.5 4 18 5.5"/><path d="M21 17v-6h-6"/><path d="M21 11c-2.4 5.6-8.5 9-15 7.5"/></svg> ${t('undoCollection')}</div>`);
   }
 
+  // «تسجيل وصول قطعة مرتجعة» for a return nobody expected (owner, Dec 6, 2026) — the invoice itself shows the button only
+  // when a piece is expected back (failed delivery, an approved older return). Same dialog (customer-piece-return.js).
+  if (window.InvoiceUnitIdentities?.menuReturnOk?.(tx)) {
+    div();
+    items.push(`<div class="dd-item" data-customer-piece-return="${id}" title="${escHtml(currentLang === 'en' ? 'A piece came back without a return request (its QR label torn or missing)' : 'وصلت قطعة من هذا الطلب دون طلب استرجاع (ملصق QR ممزّق أو مفقود)')}"><svg viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;flex-shrink:0;width:1em;height:1em" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12"/></svg> ${currentLang === 'en' ? 'Record a returned piece' : 'تسجيل وصول قطعة مرتجعة'}</div>`);
+  }
   // إلغاء / أرشفة
   if (!isStatusCancelled(tx.payStatus) && !tx.cancelled && !isStatusCompleted(tx.payStatus)) {
     div();
@@ -66667,12 +67037,13 @@ function _invMoreMenuHtml(tx, editLocked, secondaryActionsHtml = '') {
 /* ⚠ `lost` هو المخرج الوحيد اللي البضاعة مابترجعش فيه — الشحنة مش عندك، فتسجيلها
    راجعة بيديك مخزون وهمي. وهو موجود لأنه المخرج من حلقة «لسه ما وصلتش»: من غيره
    الطلب اللي ضاع عند شركة الشحن يفضل مستني للأبد بلا نهاية. */
+/* `fault` = who carries the cost (⚠ mirrors OUTCOME_FAULT in shared/failed-delivery-accounting.util.ts). */
 const FD_OUTCOMES = [
-  { v: 'refused',       ar: 'رفض الاستلام',              en: 'Customer refused' },
-  { v: 'unreachable',   ar: 'تعذّر الوصول للعميل',        en: 'Unreachable' },
-  { v: 'bad-address',   ar: 'عنوان غير صحيح',            en: 'Wrong address' },
-  { v: 'courier-error', ar: 'خطأ شركة الشحن',            en: 'Courier error' },
-  { v: 'lost',          ar: 'فقدان الشحنة لدى الشركة',   en: 'Lost at the courier', noStock: true },
+  { v: 'refused',       ar: 'رفض الاستلام',              en: 'Customer refused', fault: 'customer' },
+  { v: 'unreachable',   ar: 'تعذّر الوصول للعميل',        en: 'Unreachable', fault: 'customer' },
+  { v: 'bad-address',   ar: 'عنوان غير صحيح',            en: 'Wrong address', fault: 'customer' },
+  { v: 'courier-error', ar: 'خطأ شركة الشحن',            en: 'Courier error', fault: 'courier' },
+  { v: 'lost',          ar: 'فقدان الشحنة لدى الشركة',   en: 'Lost at the courier', noStock: true, fault: 'courier' },
 ];
 const _fdOutcomeLabel = (v) => {
   const o = FD_OUTCOMES.find(x => x.v === v);
@@ -66713,8 +67084,12 @@ function _fdBannerHtml(tx) {
   if (tx.failedDelivery) {
     const fd = tx.failedDelivery;
     const bits = [];
+    if (fd.fault === 'courier') bits.push(t('fdDoneFaultCourier'));
+    else if (fd.fault === 'customer') bits.push(t('fdDoneFaultCustomer'));
     if (fd.goodsBack) bits.push(t('fdDoneStockBack'));
     if (Number(fd.returnShipCost) > 0) bits.push(t('fdDoneShipCost', { v: fmtN(fd.returnShipCost) }));
+    if (Number(fd.goodsLossCost) > 0) bits.push(t('fdDoneGoodsLoss', { v: fmtN(fd.goodsLossCost) }));
+    if (Number(fd.otherCharges) > 0) bits.push(t('fdDoneOther', { v: fmtN(fd.otherCharges) }) + (fd.otherChargesNote ? ` (${fd.otherChargesNote})` : ''));
     if (Number(fd.refundAmount) > 0) bits.push(t('fdDoneRefunded', { v: fmtN(fd.refundAmount) }));
     if (Number(fd.shipRetained) > 0) bits.push(t('fdDoneRetained', { v: fmtN(fd.shipRetained) }));
     return `<div class="fd-banner is-done">
@@ -66782,11 +67157,18 @@ function _fdReshipBannerHtml(tx) {
   if (last.bostaTrackingNumber) bits.push(`${esc(t('fdPrevTracking'))}: ${_fdTrackLinkHtml(last.bostaTrackingNumber)}`);
   if (last.finalStatus) bits.push(esc(_bostaStatusLabel(last.finalStatus)));
   if (last.endedAt) bits.push(esc(_fdDate(last.endedAt)));
-  const addedShip = Number(tx.shipCost || 0) - Number(last.shipCost || 0);
+  if (last.fault === 'courier') bits.push(esc(t('fdReshipFaultCourier')));
+  else if (last.fault === 'customer') bits.push(esc(t('fdReshipFaultCustomer')));
+  if (Number(last.carrierFee) > 0) bits.push(esc(t('fdReshipLastFee', { v: fmtN(last.carrierFee) })));
+  // Reships recorded from Dec 6, 2026 put the customer's fee on its own line (redeliveryFee);
+  // older ones raised shipCost, so their difference is still shown the old way.
+  const addedShip = last.fault ? 0 : Number(tx.shipCost || 0) - Number(last.shipCost || 0);
+  const charged = last.fault ? Number(last.customerCharge) || 0 : 0;
   return `<div class="fd-reship-bar">
     <span class="fd-reship-n">${esc(t('fdReshipBadge', { v: fmtN(attempts.length + 1) }))}</span>
     <span class="fd-reship-meta">${bits.join(' · ')}</span>
     ${addedShip > 0 ? `<span class="fd-reship-cost">${esc(t('fdReshipExtra', { v: fmtN(addedShip) }))}</span>` : ''}
+    ${charged > 0 ? `<span class="fd-reship-cost">${esc(t('fdReshipLastCharge', { v: fmtN(charged) }))}</span>` : ''}
   </div>`;
 }
 
@@ -66880,6 +67262,7 @@ function openFdCloseModal(id) {
         </div>
         ${lost ? `<div class="fd-sep"><span>${esc(t('fdOr'))}</span></div>
         <button type="button" class="fd-radio is-nostock" data-v="${lost.v}" data-nostock="1" onclick="_fdPickOutcome(this)">${esc(currentLang === 'en' ? lost.en : lost.ar)}</button>` : ''}
+        <div class="fd-hint fd-fault-line" id="fd-fault-line" data-fault="${normal[0]?.fault || ''}">${esc(normal[0]?.fault === 'courier' ? t('fdFaultCourierTag') : t('fdFaultCustomerTag'))}</div>
       </div>
 
       <div class="fd-panel" id="fd-items-block">
@@ -66901,23 +67284,36 @@ function openFdCloseModal(id) {
         <label class="fd-block-lbl" for="fd-ship-cost">${esc(t('fdSecShip'))}</label>
         <div class="fd-row">
           <div class="fd-input-wrap">
-            <input type="number" id="fd-ship-cost" min="0" step="0.01" value="0" class="fd-num" inputmode="decimal">
+            <input type="number" id="fd-ship-cost" min="0" step="0.01" value="0" class="fd-num" inputmode="decimal" oninput="_fdRecalcRefund(${held})">
             <span class="fd-unit">${esc(t('fdCurrency'))}</span>
           </div>
         </div>
         <div class="fd-hint">${esc(t('fdShipHint'))}</div>
       </div>
 
+      <div class="fd-block" id="fd-other-block">
+        <label class="fd-block-lbl" for="fd-other">${esc(t('fdSecOther'))}</label>
+        <div class="fd-row">
+          <div class="fd-input-wrap">
+            <input type="number" id="fd-other" min="0" step="0.01" value="0" class="fd-num" inputmode="decimal" oninput="_fdRecalcRefund(${held})">
+            <span class="fd-unit">${esc(t('fdCurrency'))}</span>
+          </div>
+        </div>
+        <input type="text" id="fd-other-note" class="fd-note" placeholder="${escHtml(t('fdOtherNotePh'))}" style="margin-top:6px">
+        <div class="fd-hint">${esc(t('fdOtherHint'))}</div>
+      </div>
+
       ${held > 0 ? `<div class="fd-block">
         <label class="fd-block-lbl" for="fd-refund">${esc(t('fdSecRefund'))} — ${esc(t('fdRefundOf', { v: fmtN(held) }))}</label>
         <div class="fd-row">
           <div class="fd-input-wrap">
-            <input type="number" id="fd-refund" min="0" max="${held}" step="0.01" value="${held}" class="fd-num" inputmode="decimal" oninput="_fdSyncRetained(${held})">
+            <input type="number" id="fd-refund" min="0" max="${held}" step="0.01" value="${held}" class="fd-num" inputmode="decimal" oninput="this.dataset.manual='1';_fdSyncRetained(${held})">
             <span class="fd-unit">${esc(t('fdCurrency'))}</span>
           </div>
         </div>
         <div class="fd-hint" id="fd-retained-hint">${esc(t('fdRetainedNone'))}</div>
       </div>` : ''}
+      <div class="fd-hint fd-comp-hint" id="fd-comp-hint" hidden>${esc(t('fdCompAfterClose'))}</div>
 
       <div class="fd-block">
         <label class="fd-block-lbl" for="fd-note">${esc(t('fdSecNote'))}</label>
@@ -66932,8 +67328,40 @@ function openFdCloseModal(id) {
       </button>
     </div>
   `, 'width:min(94vw,480px);max-width:480px;padding:0;overflow:hidden', { lockDismiss: true });
-  _csPrefillReturnFee(String(id));
+  _fdApplyFault(normal[0]?.fault || '', held);
+  // The carrier fee arrives a moment later — the refund follows it (unless the user typed their own).
+  _csPrefillReturnFee(String(id)).then(() => _fdRecalcRefund(held));
   window.FailedDeliveryIdentities?.load(String(id));
+}
+
+/* Who caused the failure decides the refund (owner, Dec 6, 2026 — mirrors closeFailedDelivery):
+   customer → paid − carrier fee − other costs (packaging…); courier → everything back, locked,
+   and a compensation claim from the carrier is the way the matter ends. */
+function _fdApplyFault(fault, held) {
+  const customer = fault === 'customer';
+  const other = qs('#fd-other-block');
+  if (other) other.hidden = !customer;
+  const refund = qs('#fd-refund');
+  if (refund) {
+    refund.readOnly = !customer;
+    refund.classList.toggle('is-locked', !customer);
+    delete refund.dataset.manual;
+  }
+  const comp = qs('#fd-comp-hint');
+  if (comp) comp.hidden = customer;
+  _fdRecalcRefund(held);
+}
+
+function _fdRecalcRefund(held) {
+  const refund = qs('#fd-refund');
+  const fault = qs('#fd-fault-line')?.dataset.fault || '';
+  if (refund && refund.dataset.manual !== '1') {
+    const fee = Math.max(0, Number(qs('#fd-ship-cost')?.value) || 0);
+    const other = fault === 'customer' ? Math.max(0, Number(qs('#fd-other')?.value) || 0) : 0;
+    const v = fault === 'customer' ? Math.max(0, Math.round((held - fee - other) * 100) / 100) : held;
+    refund.value = String(v);
+  }
+  _fdSyncRetained(held);
 }
 
 /* اختيار «ضاعت» بيغيّر معنى الشاشة كلها: مافيش بضاعة راجعة، فالبانل بيبهت
@@ -66944,6 +67372,13 @@ function _fdPickOutcome(btn) {
   // مش على `#fd-outcomes` لوحده.
   qsa('.fd-modal-body .fd-radio').forEach(b => b.classList.toggle('on', b === btn));
   const noStock = btn.dataset.nostock === '1';
+  const fault = FD_OUTCOMES.find(o => o.v === btn.dataset.v)?.fault || '';
+  const faultLine = qs('#fd-fault-line');
+  if (faultLine) {
+    faultLine.dataset.fault = fault;
+    faultLine.textContent = fault === 'courier' ? t('fdFaultCourierTag') : t('fdFaultCustomerTag');
+  }
+  _fdApplyFault(fault, Number(qs('#fd-refund')?.max) || 0);
 
   const block = qs('#fd-items-block');
   if (block) block.classList.toggle('is-off', noStock);
@@ -66965,6 +67400,7 @@ function _fdSyncRetained(held) {
   if (!el) return;
   const refund = Math.max(0, Number(qs('#fd-refund')?.value) || 0);
   const kept = Math.max(0, held - Math.min(refund, held));
+  if (qs('#fd-fault-line')?.dataset.fault === 'courier') { el.textContent = t('fdRefundCourierFull'); return; }
   el.textContent = kept > 0 ? t('fdRetainedKept', { v: fmtN(kept) }) : t('fdRetainedNone');
 }
 
@@ -66981,6 +67417,10 @@ async function submitFdClose(id) {
   };
   const refundEl = qs('#fd-refund');
   if (refundEl) body.refundAmount = Math.max(0, Number(refundEl.value) || 0);
+  if (FD_OUTCOMES.find(o => o.v === outcome)?.fault === 'customer') {
+    body.otherCharges = Math.max(0, Number(qs('#fd-other')?.value) || 0);
+    body.otherChargesNote = (qs('#fd-other-note')?.value || '').trim();
+  }
   if (btn) { btn.disabled = true; btn.style.opacity = '.6'; }
   try {
     if (outcome !== 'lost') body.identities = await window.FailedDeliveryIdentities.collectForReturn(id);
@@ -67013,48 +67453,86 @@ function openFdReshipModal(id) {
     </div>
     <div class="fd-modal-body">
       <div class="fd-hint">${esc(t('fdReshipIntro'))}</div>
-      <div class="fd-hint">${currentLang === 'en' ? 'The same piece identities stay on this customer invoice for the next shipment.' : 'هويات نفس القطع ستظل مرتبطة بنفس فاتورة العميل للشحن مرة أخرى.'}</div>
+      <div class="fd-hint">${currentLang === 'en' ? 'The same piece identities stay on this customer invoice for the next shipment.' : 'هويات القطع نفسها تظل مرتبطة بفاتورة العميل نفسها للشحن مرة أخرى.'}</div>
       <div class="fd-block">
-        <label class="fd-block-lbl" for="fd-rs-cost">${esc(t('fdReshipCost'))}</label>
+        <div class="fd-block-lbl">${esc(t('fdReshipFault'))}</div>
+        <div class="fd-radios" id="fd-rs-fault">
+          <button type="button" class="fd-radio" data-v="courier" onclick="_fdPickFault(this)">${esc(t('fdReshipFaultCourier'))}</button>
+          <button type="button" class="fd-radio" data-v="customer" onclick="_fdPickFault(this)">${esc(t('fdReshipFaultCustomer'))}</button>
+        </div>
+        <div class="fd-hint" id="fd-rs-fault-hint" hidden></div>
+      </div>
+      <div class="fd-block">
+        <label class="fd-block-lbl" for="fd-ship-cost">${esc(t('fdReshipCarrierFee'))}</label>
         <div class="fd-row">
           <div class="fd-input-wrap">
-            <input type="number" id="fd-rs-cost" min="0" step="0.01" value="0" class="fd-num" inputmode="decimal">
+            <input type="number" id="fd-ship-cost" min="0" step="0.01" value="0" class="fd-num" inputmode="decimal" oninput="this.dataset.manual='1';_fdReshipResult()">
+            <span class="fd-unit">${esc(t('fdCurrency'))}</span>
+          </div>
+        </div>
+        <div class="fd-hint">${esc(t('fdReshipCarrierFeeHint'))}</div>
+      </div>
+      <div class="fd-block" id="fd-rs-charge-block" hidden>
+        <label class="fd-block-lbl" for="fd-rs-charge">${esc(t('fdReshipCharge'))}</label>
+        <div class="fd-row">
+          <div class="fd-input-wrap">
+            <input type="number" id="fd-rs-charge" min="0" step="0.01" value="0" class="fd-num" inputmode="decimal" oninput="_fdReshipResult()">
             <span class="fd-unit">${esc(t('fdCurrency'))}</span>
           </div>
         </div>
       </div>
-      <div class="fd-block">
-        <div class="fd-block-lbl">${esc(t('fdReshipPayer'))}</div>
-        <div class="fd-radios" id="fd-rs-payer">
-          <button type="button" class="fd-radio on" data-v="1" onclick="_fdPickPayer(this)">${esc(t('fdReshipOnCustomer'))}</button>
-          <button type="button" class="fd-radio" data-v="0" onclick="_fdPickPayer(this)">${esc(t('fdReshipOnCompany'))}</button>
-        </div>
-        <div class="fd-hint">${esc(t('fdReshipPayerHint'))}</div>
-      </div>
+      <div class="fd-rs-result" id="fd-rs-result" aria-live="polite" hidden></div>
     </div>
     <div class="fd-modal-foot">
       <button class="btn" onclick="closeModal()">${esc(t('cancel'))}</button>
       <button class="btn btn-primary" id="fd-rs-submit" onclick="submitFdReship('${String(id)}')">${esc(t('fdReshipConfirm'))}</button>
     </div>
-  `, 'width:min(94vw,440px);max-width:440px;padding:0;overflow:hidden', { lockDismiss: true });
+  `, 'width:min(94vw,460px);max-width:460px;padding:0;overflow:hidden', { lockDismiss: true });
+  // What Bosta charged for the waybill that failed — the same reading the close dialog uses.
+  _csPrefillReturnFee(String(id)).then(() => _fdReshipResult());
 }
 
-function _fdPickPayer(btn) {
+/* سبب الفشل يحدد من يدفع: خطأ شركة الشحن → لا شيء على العميل (الحقل يختفي)، ومن العميل →
+   رسوم إعادة التوصيل في سطر مستقل على الفاتورة. لا اختيار افتراضي: القرار يُكتب عن قصد. */
+function _fdPickFault(btn) {
   btn.parentElement.querySelectorAll('.fd-radio').forEach(b => b.classList.toggle('on', b === btn));
+  const customer = btn.dataset.v === 'customer';
+  const hint = qs('#fd-rs-fault-hint');
+  if (hint) { hint.hidden = false; hint.textContent = customer ? t('fdReshipFaultCustomerHint') : t('fdReshipFaultCourierHint'); }
+  const block = qs('#fd-rs-charge-block');
+  if (block) block.hidden = !customer;
+  if (customer) qs('#fd-rs-charge')?.focus();
+  _fdReshipResult();
+}
+
+/* النتيجة على سوليا قبل التأكيد = رسوم الشحنة الفاشلة − ما يدفعه العميل (shared/failed-delivery-accounting.util). */
+function _fdReshipResult() {
+  const el = qs('#fd-rs-result');
+  const fault = qs('#fd-rs-fault .fd-radio.on')?.dataset.v;
+  if (!el) return;
+  if (!fault) { el.hidden = true; return; }
+  const fee = Math.max(0, Number(qs('#fd-ship-cost')?.value) || 0);
+  const charge = fault === 'customer' ? Math.max(0, Number(qs('#fd-rs-charge')?.value) || 0) : 0;
+  const net = Math.round((fee - charge) * 100) / 100;
+  el.hidden = false;
+  el.className = 'fd-rs-result ' + (net > 0 ? 'is-loss' : net < 0 ? 'is-gain' : 'is-zero');
+  el.textContent = net > 0 ? t('fdReshipResLoss', { v: fmtN(net) }) : net < 0 ? t('fdReshipResGain', { v: fmtN(-net) }) : t('fdReshipResZero');
 }
 
 async function submitFdReship(id) {
   const btn = qs('#fd-rs-submit');
-  // مُقيَّد بمجموعة الدافع تحديدًا — `.fd-modal-body .fd-radio.on` كان هيلقط أول
-  // زرار مختار في الشاشة أيًّا كانت مجموعته لو اتضافت مجموعة تانية بعدين.
-  const payer = qs('#fd-rs-payer .fd-radio.on')?.dataset.v;
+  const fault = qs('#fd-rs-fault .fd-radio.on')?.dataset.v;
+  if (!fault) { toast(t('fdReshipErrFault'), true); qs('#fd-rs-fault .fd-radio')?.focus(); return; }
+  const feeEl = qs('#fd-ship-cost');
   if (btn) { btn.disabled = true; btn.style.opacity = '.6'; }
   try {
     await api(`/transactions/${id}/failed-delivery/reship`, {
       method: 'POST',
       body: JSON.stringify({
-        addShipCost: Math.max(0, Number(qs('#fd-rs-cost')?.value) || 0),
-        chargeCustomer: payer !== '0',
+        fault,
+        carrierFee: Math.max(0, Number(feeEl?.value) || 0),
+        carrierFeeSource: feeEl?.dataset.manual === '1' || !feeEl?.parentElement?.querySelector('.cs-auto-tag') ? 'manual' : 'bosta',
+        customerCharge: fault === 'customer' ? Math.max(0, Number(qs('#fd-rs-charge')?.value) || 0) : 0,
       }),
     });
     closeModal();
@@ -67586,6 +68064,7 @@ function renderInvoiceViewPage() {
       return (_pd ? _sumRow(`${t('ivDiscount')} ${discBadgeHtml(_pd, tx.discountCode, itemsTotal, { size:'sm', inline:true, txId: tx._id })}${_shopifyCodeTagsHtml(tx, true)}`, '− ' + fmt(_pd)) : '')
         + _sumRow(`<span title="${escHtml(t('sdShipDiscount'))}">${esc(t('sdFreeShipping'))}</span>`, '− ' + fmt(_sd), { cls: 'is-ship-disc' });
     })()}
+    ${!isPurchase && _redeliveryFeeOf(tx) > 0 ? _sumRow(t('ivRedeliveryFee'), fmt(_redeliveryFeeOf(tx))) : ''}
     <div class="inv2-sum-row inv2-sum-total is-hero">
       <span class="inv2-sum-k">${t('ivGrandTotal')}</span>
       <span class="inv2-sum-v is-grand" style="direction:ltr">${fmt(isSupplierReturn ? (_srSettlement?.returnValue ?? itemsTotal) : (tx.total||0))}</span>
@@ -68049,6 +68528,7 @@ function renderInvoiceViewPage() {
         ${tx.type === 'مبيعات' && (tx.depositDecision || tx.shipWithoutDeposit || tx.depositDecisionHistory?.length) && typeof depositDecisionSummaryHtml === 'function' ? depositDecisionSummaryHtml(tx) : ''}
         ${shipDeliveryHtml}
         ${csInvoiceCardHtml(tx)}
+        ${window.SouliaCompensation ? window.SouliaCompensation.cardHtml(tx) : ''}
         ${shippingDetailsHtml}
         ${confirmationByFooterHtml}
       </div>
@@ -82598,7 +83078,7 @@ function _apprReturnDetailHtml(r, o) {
   const money = `<section class="awm"><h4 class="awt-title">${esc(_apprText('التسوية المالية', 'Settlement'))}</h4>
     ${mrow(_apprText('قيمة القطع المرتجعة', 'Returned value'), fmtJ(credit))}
     ${o.isEx ? mrow(_apprText('قيمة القطع البديلة', 'Replacement value'), fmtJ(repl)) : ''}
-    ${fee ? mrow(o.isEx ? _apprText('رسوم الاستبدال', 'Exchange fee') : _apprText('رسوم الإرجاع', 'Return fee'), fmtJ(fee)) : ''}
+    ${fee ? mrow(o.isEx ? _apprText('رسوم الاستبدال', 'Exchange fee') : _apprText('رسوم الاسترجاع', 'Return fee'), fmtJ(fee)) : ''}
     ${result}
     ${o.vr ? mrow(_apprText('خزنة ردّ المبلغ', 'Refund account'), o.vaultSelect(o.vr, 'refund'), 'is-vault') : ''}
     ${o.vc ? mrow(_apprText('خزنة تحصيل الفرق', 'Collection account'), o.vaultSelect(o.vc, 'collect'), 'is-vault') : ''}
@@ -82608,7 +83088,7 @@ function _apprReturnDetailHtml(r, o) {
     r.rejectedReason ? _apprDl(_apprText('سبب الرفض', 'Rejection reason'), esc(r.rejectedReason)) : '',
   ].join('');
   const hint = r.workflow?.version === 2 && o.isPending
-    ? _apprText('الاعتماد يفتح ملف الطلب لمتابعة الاستلام والشحن والتسوية.', 'Approving opens the case to handle receipt, shipping and settlement.')
+    ? _apprText('القرار يُتخذ من هنا مباشرة. متابعة الشحن والاستلام والتسوية بعد الاعتماد من ملف الطلب.', 'Decide here directly. Shipping, receipt and settlement follow in the case after approval.')
     : o.hint;
   return `<div class="aw-sheet">${facts}${lines}${money}${review ? `<div class="aw-review">${review}</div>` : ''}${hint ? `<div class="appr-note">${hint}</div>` : ''}</div>`;
 }
@@ -82629,7 +83109,8 @@ async function rejectExpenseFromAppr(id) {
   catch (e) { toast(t('errorPrefix', { v: e.message }), true); }
 }
 async function approveReturnFromAppr(id) {
-  if ((returnRequests || []).find(r => String(r._id) === String(id))?.workflow?.version === 2) return window.AfterSales.open(id);
+  // After-sales case: decided in place (one small window), never by opening the whole case.
+  if ((returnRequests || []).find(r => String(r._id) === String(id))?.workflow?.version === 2) return window.AfterSales.decide(id, 'approve');
   if (!await showConfirm('سيتم خصم مبلغ الرد المحدد من الخزنة.', { title: 'اعتماد طلب الاسترجاع', icon: 'warn' })) return;
   try {
     await api('/returns/' + id + '/approve', { method: 'POST', body: '{}' });
@@ -82643,7 +83124,7 @@ async function approveReturnFromAppr(id) {
   } catch (e) { toast('خطأ: ' + e.message, true); }
 }
 async function rejectReturnFromAppr(id) {
-  if ((returnRequests || []).find(r => String(r._id) === String(id))?.workflow?.version === 2) return window.AfterSales.open(id);
+  if ((returnRequests || []).find(r => String(r._id) === String(id))?.workflow?.version === 2) return window.AfterSales.decide(id, 'reject');
   const reason = await showPrompt('سبب رفض الاسترجاع (اختياري):', { title: 'رفض طلب الاسترجاع', icon: 'warn' });
   if (reason === null) return; // user pressed cancel
   try {
@@ -86378,6 +86859,7 @@ function renderReportChartsTab(r) {
   renderTopSellersChart(r);
   renderStagnantStockPanel(r);
   renderCostSourcesPanel(r);
+  renderFailedDeliveryPanel(r);
   renderMarkdownsPanel(r);
   renderTopCustomers(r);
 }
@@ -86633,6 +87115,41 @@ function renderCostSourcesPanel(r) {
         <td class="rv-cs-num">${fmtN(v.lines)}</td><td class="rv-cs-num">${fmtN(v.qty)}</td><td class="rv-cs-num">${fmtJ(Math.round(v.cost))}</td><td class="rv-cs-num">${pct}%</td></tr>`; }).join('')}</tbody></table>
     ${cs.zeroCostLines ? `<div class="rv-cs-zero">${fmtN(cs.zeroCostLines)} سطر تكلفته صفر</div>` : ''}
     <div class="rv-cs-note">للعرض بس — الربح اتحسب بنفس التكلفة اللي فوق، والتصنيف ده مابيغيّرش أي رقم.</div>
+  </details>`;
+}
+
+/* «خسائر فشل التوصيل» (Dec 6, 2026 — shared/failed-delivery-accounting.util.ts). Already subtracted from
+   the gross profit above; this states what it is made of and who caused it. Counted from the date the
+   rules started (`effectiveAt`) — older failures keep the figures they were recorded with. */
+function renderFailedDeliveryPanel(r) {
+  const box = qs('#rv-failed-deliveries');
+  if (!box) return;
+  const fd = r && r.failedDeliveries;
+  if (!fd || !fd.orders) { box.innerHTML = ''; return; }
+  const en = currentLang === 'en';
+  const L = (ar, e) => (en ? e : ar);
+  const m = (v) => `<bdi>${esc(fmtJT(Math.round((Number(v) || 0) * 100) / 100))}</bdi>`;
+  const T = fd.totals, C = fd.byFault.courier, U = fd.byFault.customer;
+  const line = (label, a, b, c, neg) => `<tr><td>${esc(label)}</td>
+    <td class="rv-cs-num">${neg && a ? '−' : ''}${m(a)}</td><td class="rv-cs-num">${neg && b ? '−' : ''}${m(b)}</td><td class="rv-cs-num">${neg && c ? '−' : ''}${m(c)}</td></tr>`;
+  const since = fd.effectiveAt ? new Date(fd.effectiveAt).toLocaleDateString(en ? 'en-GB' : 'ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  const rows = (fd.rows || []).slice(0, 12).map(x => `<tr>
+    <td><a href="javascript:void(0)" onclick="openOrderView('${escHtml(x.txId)}')"><bdi>#${esc(x.ref)}</bdi></a> <span class="rv-cs-hint" style="display:inline">${esc(x.client || '')}</span></td>
+    <td>${esc(x.fault === 'courier' ? L('شركة الشحن', 'Courier') : x.fault === 'customer' ? L('العميل', 'Customer') : '—')}</td>
+    <td class="rv-cs-num">${m(x.net)}</td></tr>`).join('');
+  box.innerHTML = `<details class="rv-cs">
+    <summary>${esc(L('خسائر فشل التوصيل', 'Failed-delivery losses'))} — <bdi>${esc(fmtJT(T.net))}</bdi> · ${fmtN(fd.orders)} ${esc(L('طلب', 'orders'))}</summary>
+    <table class="rv-cs-tbl"><thead><tr><th></th><th class="rv-cs-num">${esc(L('الإجمالي', 'Total'))}</th><th class="rv-cs-num">${esc(L('خطأ شركة الشحن', 'Courier fault'))}</th><th class="rv-cs-num">${esc(L('من العميل', 'Customer'))}</th></tr></thead>
+    <tbody>
+      ${line(L('رسوم الشحنات الفاشلة', 'Failed waybill fees'), T.carrierFees, C.carrierFees, U.carrierFees)}
+      ${T.goodsLoss ? line(L('بضاعة لم ترجع (مفقودة / تالفة)', 'Goods not returned (lost / damaged)'), T.goodsLoss, C.goodsLoss, U.goodsLoss) : ''}
+      ${T.redeliveryFees ? line(L('رسوم إعادة التوصيل المحصّلة', 'Redelivery fees charged'), T.redeliveryFees, C.redeliveryFees, U.redeliveryFees, true) : ''}
+      ${T.retainedShipping ? line(L('محتجز من عربون العميل', 'Kept from the customer’s deposit'), T.retainedShipping, C.retainedShipping, U.retainedShipping, true) : ''}
+      ${T.compensation ? line(L('تعويض شركة الشحن', 'Carrier compensation'), T.compensation, C.compensation, U.compensation, true) : ''}
+      <tr class="is-total"><td><strong>${esc(L('صافي الخسارة', 'Net loss'))}</strong></td><td class="rv-cs-num"><strong>${m(T.net)}</strong></td><td class="rv-cs-num">${m(C.net)}</td><td class="rv-cs-num">${m(U.net)}</td></tr>
+    </tbody></table>
+    ${rows ? `<table class="rv-cs-tbl" style="margin-top:10px"><thead><tr><th>${esc(L('الطلب', 'Order'))}</th><th>${esc(L('المسؤولية', 'Responsibility'))}</th><th class="rv-cs-num">${esc(L('صافي الخسارة', 'Net loss'))}</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+    <div class="rv-cs-note">${esc(L('مخصومة من الربح الإجمالي أعلاه. رسوم شركة الشحن لا تُخصم من الخزنة — تخصمها شركة الشحن من تحويلها.', 'Already subtracted from the gross profit above. Courier fees never leave the vault directly — the courier nets them out of its transfer.'))}${since ? ' ' + esc(L(`محسوبة من ${since}.`, `Counted from ${since}.`)) : ''}</div>
   </details>`;
 }
 
@@ -87105,6 +87622,7 @@ Object.assign(TRANSLATIONS, {
   csOrderTotal:{ar:'إجمالي الطلب',en:'Order total'},
   csDepositPaid:{ar:'عربون مدفوع',en:'Deposit paid'},
   csCollectedByBosta:{ar:'حصّلته بوسطة عند التسليم',en:'Collected by Bosta on delivery'},
+  bwPaidOnline:{ar:'دفعه العميل إلكترونيًا عبر بوسطة ({m}) — يصل مع تحويل بوسطة',en:'Paid online through Bosta ({m}) — arrives with the Bosta transfer'},
   csSecFees:{ar:'مستحقات بوسطة',en:'Bosta fees'},
   csShippingFee:{ar:'سعر الشحن',en:'Shipping'},
   csSizePart:{ar:'منها فرق الحجم {s}',en:'incl. size {s}'},
@@ -87211,6 +87729,8 @@ Object.assign(TRANSLATIONS, {
   csLed_groupDetails:{ar:'تفاصيل شحنات {d}',en:'Shipments for {d}'},
   csLed_groupGross:{ar:'المبلغ المحصل',en:'Collected amount'},
   csLed_returnFee:{ar:'تكلفة رجوع شحنة',en:'Return-leg fee'},
+  csLed_failedLeg:{ar:'رسوم شحنة فاشلة أُعيد شحنها',en:'Fee of a failed waybill (reshipped)'},
+  csLed_compensation:{ar:'تعويض من بوسطة',en:'Compensation from Bosta'},
   csLed_asFee:{ar:'تكلفة شحنة استبدال / مرتجع عميل',en:'Exchange / customer-return shipment fee'},
   csLed_asCollection:{ar:'فرق استبدال حصّلته بوسطة',en:'Exchange difference collected by Bosta'},
   csLed_payout:{ar:'تحويل إلى {v}',en:'Transfer to {v}'},
@@ -87826,6 +88346,8 @@ function _csLineLabel(l) {
     case 'collection': return `${esc(t('csLed_collection'))}${l.party ? ` · ${esc(l.party)}` : ''}`;
     case 'fees': return `${esc(t('csLed_fees'))}${l.note ? ` · ${esc(l.note)}` : ''}`;
     case 'return-fee': return `${esc(t('csLed_returnFee'))}${l.party ? ` · ${esc(l.party)}` : ''}`;
+    case 'failed-leg-fee': return `${esc(t('csLed_failedLeg'))}${l.party ? ` · ${esc(l.party)}` : ''}${l.note ? `<span class="cs-sub"><bdi>${esc(l.note)}</bdi></span>` : ''}`;
+    case 'compensation': return `${esc(t('csLed_compensation'))}${l.party ? ` · ${esc(l.party)}` : ''}${l.note ? `<span class="cs-sub"><bdi>${esc(l.note)}</bdi></span>` : ''}`;
     case 'after-sales-collection':
     case 'after-sales-fee': return `${esc(t(l.kind === 'after-sales-fee' ? 'csLed_asFee' : 'csLed_asCollection'))}${l.party ? ` · ${esc(l.party)}` : ''}${l.note ? `<span class="cs-sub"><bdi>${esc(l.note)}</bdi></span>` : ''}`;
     case 'bank-transfer': return esc(t('csLed_payout', { v: _payMethodLabel(l.note) }));
@@ -88223,12 +88745,15 @@ function csInvoiceCardHtml(tx) {
   const rawWallet = live?.data?.wallet;
   const w = (rawWallet && cs?.phase === 'bank' ? { ...rawWallet, nextCashoutDate: cs.cashoutDueAt } : rawWallet) || (cs?.walletDepositedAt ? { depositedAmount: cs.net, depositedAt: cs.walletDepositedAt, nextCashoutDate: cs.cashoutDueAt } : null);
   const logFees = live?.data?.logFees || null;
+  const _onlineAll = Number(live?.data?.onlinePaid ?? cs?.carrierOnlinePaid) || 0;
 
   // Hero — the figure the reader came for, large: what reached the wallet. Then the money's
   // two dates as a two-step track: in the wallet → to the bank.
   let hero = '', track = '';
   if (w && w.depositedAmount != null) {
-    hero = `<div class="bw-hero"><span class="bw-hero-k">${esc(t('bwNet'))}</span><span class="bw-hero-v">${_csMoney(w.depositedAmount)}</span></div>`;
+    // An online payment is outside the cash cycle's figure (it reads −fees), so the net is stated whole.
+    const _bwNetV = _onlineAll > 0 && rawWallet ? _csR2(Number(w.depositedAmount) + _onlineAll) : w.depositedAmount;
+    hero = `<div class="bw-hero"><span class="bw-hero-k">${esc(t('bwNet'))}</span><span class="bw-hero-v">${_csMoney(_bwNetV)}</span></div>`;
     const cashoutPast = cs?.phase === 'bank' && st === 'settled';
     track = `<ol class="bw-track">
       <li class="${w.depositedAt ? 'is-done' : 'is-next'}"><span class="bw-dot"></span><span class="bw-tk">${esc(t('bwDeposited'))}</span><span class="bw-tv cs-num">${esc(_bwDT(w.depositedAt))}</span></li>
@@ -88240,9 +88765,13 @@ function csInvoiceCardHtml(tx) {
   }
 
   // Fees — Bosta's own wallet record when present, otherwise the shipment log.
+  // ⚠ A customer who paid online through Bosta (Flash / ValU / card) leaves cashCycle.cod at 0 —
+  //   Bosta still collected it and pays it with the ordinary transfer (owner, Dec 6, 2026).
+  const onlinePaid = Number(live?.data?.onlinePaid ?? cs?.carrierOnlinePaid) || 0;
+  const onlineMethod = String(live?.data?.onlineMethod || cs?.carrierOnlineMethod || '');
   let collected = null, fees = null, parts = '', note = '';
   if (w) {
-    collected = w.cod; fees = w.bostaFees || 0;
+    collected = w.cod != null ? _csR2(Number(w.cod) + onlinePaid) : w.cod; fees = w.bostaFees || 0;
     const extras = Object.entries(w.extraFees || {}).filter(([, v]) => v > 0);
     const discs = Object.entries(w.discounts || {}).filter(([, v]) => v > 0);
     // The rate is a Latin run inside Arabic prose — isolated, or «0.5%» renders as «%0.5».
@@ -88274,6 +88803,7 @@ function csInvoiceCardHtml(tx) {
     : `<span class="bw-diff ${v > 0 ? 'is-up' : 'is-down'}">${t(v > 0 ? 'bwOverBy' : 'bwUnderBy', { v: _csN(Math.abs(v)) })}</span>`}</div>`;
   const money = fees == null ? '' : `<div class="bw-sec">
       ${collected != null ? _bwRow(esc(t('bwCollected')), _csN(collected)) : ''}
+      ${onlinePaid > 0 ? `<div class="bw-note">${esc(t('bwPaidOnline', { m: onlineMethod || 'online' }))}</div>` : ''}
       <details class="bw-fees"${_ivMoreAttrs('fees:' + tx._id)}>
         <summary title="${escHtml(t('bwFeesToggle'))}"><span class="bw-fees-k">${esc(t('bwFees'))}${_IV_CHEV}</span><b>${_csS(-fees)}</b></summary>
         <div class="bw-parts">${parts}
@@ -89351,6 +89881,41 @@ async function openHighValueOtpFlow(discount, itemsTotal, onSuccess) {
     toast('فشل طلب كود التحقق: ' + (e?.message || ''), true);
   }
 }
+
+/**
+ * The same «كود المدير» for a discount, opened from any screen that is not the new-sale form (owner, Dec 6, 2026:
+ * an exchange request's discount follows the sales rules). The code binds to the employee, the invoice ref and the
+ * amount — the server checks all three. `onOk()` runs once the code is verified.
+ */
+async function openDiscountOtpFor({ discount, itemsTotal, client, txRef, onOk }) {
+  txRef = String(txRef || '').replace(/^#+/, '');
+  _hvOtpCtx = { discount, itemsTotal, otpId: '', expiresAt: '', client, txRef, txType: 'مبيعات', onSuccess: typeof onOk === 'function' ? () => onOk(_hvOtpCtx.otpId) : null };
+  try {
+    const res = await api('/discount-otp/request', { method: 'POST', body: JSON.stringify({ discountAmount: discount, itemsTotal, client, txRef, txType: 'مبيعات' }) });
+    _hvOtpCtx.otpId = res.otpId; _hvOtpCtx.expiresAt = res.expiresAt;
+    const userName = (currentUser?.name || currentUser?.username || '').trim();
+    qs('#hv-otp-info').innerHTML = `
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>${currentLang === 'en' ? 'Employee' : 'الموظف'}</span><strong>${esc(userName) || '—'}</strong></div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>${currentLang === 'en' ? 'Customer' : 'العميل'}</span><strong>${esc(client) || '—'}</strong></div>
+      ${txRef ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>${currentLang === 'en' ? 'Invoice' : 'رقم الفاتورة'}</span><strong style="color:var(--accent)">#${esc(txRef)}</strong></div>` : ''}
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>${currentLang === 'en' ? 'Discount' : 'قيمة الخصم'}</span><strong style="color:#e11d48">${fmtJ(discount)}</strong></div>
+      <div style="display:flex;justify-content:center;align-items:center;margin-top:8px"><strong id="hv-otp-countdown">00:00</strong></div>`;
+    if (_hvOtpTimer) clearInterval(_hvOtpTimer);
+    _hvOtpTimer = _startOtpCountdown(res.expiresAt, '#hv-otp-countdown', () => {
+      clearInterval(_hvOtpTimer);
+      const msg = qs('#hv-otp-msg');
+      if (msg) { msg.textContent = currentLang === 'en' ? 'The code expired — request a new one' : 'انتهت صلاحية الكود — اطلب كودًا جديدًا'; msg.style.color = '#dc2626'; }
+    });
+    qs('#hv-otp-input').value = ''; qs('#hv-otp-msg').textContent = ''; qs('#hv-otp-msg').style.color = '';
+    qs('#hv-otp-modal').classList.add('active');
+    setTimeout(() => qs('#hv-otp-input')?.focus(), 50);
+    return true;
+  } catch (e) { toast((currentLang === 'en' ? 'Could not request the code: ' : 'تعذّر طلب كود التحقق: ') + (e?.message || ''), true); return false; }
+}
+window.souliaDiscountOtp = openDiscountOtpFor;
+// «عربون على الفرق» while an exchange request is written: the dialogs live in the Shopify part (lazy in the served
+// build); naming the function here gives it a bridge that loads that part first.
+window.souliaCaseDeposit = opts => openCaseDepositDraft(opts);
 
 function closeHighValueOtpModal() {
   if (_hvOtpTimer) { clearInterval(_hvOtpTimer); _hvOtpTimer = null; }
@@ -106537,6 +107102,18 @@ function _puPendingHeaderHTML(allSel, someSel, cnt) {
   `;
 }
 
+// Kind of a pending order: an exchange replacement (after-sales) or an ordinary sale.
+function _puPendingKind(o) {
+  return (typeof isMovExchangeSale === 'function' ? isMovExchangeSale(o) : o?.afterSales?.role === 'replacement') ? 'exchange' : 'sale';
+}
+function _puKindIcon(kind, inRow) {
+  const label = esc(t(kind === 'exchange' ? 'puKindExchange' : 'puKindSale'));
+  const path = kind === 'exchange'
+    ? '<path d="M7 7h11l-3-3M17 17H6l3 3"/>'
+    : '<path d="M6 8h12l-1 12H7L6 8z"/><path d="M9 8V7a3 3 0 016 0v1"/>';
+  return `<span class="pu-pt-kind is-${kind}"${inRow ? ` title="${label}" role="img" aria-label="${label}"` : ' aria-hidden="true"'}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg></span>`;
+}
+
 // ── Build compact pending orders table ───────────────────────
 function _puBuildPendingTable(orders) {
   const S = _puSVG;
@@ -106559,7 +107136,25 @@ function _puBuildPendingTable(orders) {
   // Order rows
   const list = document.createElement('div');
   list.className = 'pu-pt-list';
-  orders.forEach(o => {
+  // Classified by kind (owner, Dec 6, 2026): sales first, then exchange replacements, each under its own
+  // heading with an icon. Order inside a section is unchanged; Shift-range follows this visual order.
+  const kinds = { sale: [], exchange: [] };
+  orders.forEach(o => kinds[_puPendingKind(o)].push(o));
+  const grouped = [];
+  ['sale', 'exchange'].forEach(kind => {
+    if (!kinds[kind].length) return;
+    grouped.push({ head: kind, n: kinds[kind].length });
+    kinds[kind].forEach(o => grouped.push(o));
+  });
+  grouped.forEach(o => {
+    if (o.head) {
+      const head = document.createElement('div');
+      head.className = 'pu-pt-kindhead is-' + o.head;
+      head.dataset.kind = o.head;
+      head.innerHTML = `${_puKindIcon(o.head)}<span>${esc(t(o.head === 'exchange' ? 'puKindExchange' : 'puKindSale'))}</span><b>${fmtN(o.n)}</b>`;
+      list.appendChild(head);
+      return;
+    }
     const oid = String(o._id);
     const checked = _puPendingSelected.has(oid);
     const isNew = _puNewOrderIds.has(oid);
@@ -106601,8 +107196,8 @@ function _puBuildPendingTable(orders) {
     });
     row.innerHTML = `
       <input type="checkbox" ${checked?'checked':''} style="width:14px;height:14px;accent-color:#2563eb;cursor:pointer;flex-shrink:0">
-      <span class="pu-pt-ref">${esc(o.ref||'—')}</span>
-      <span class="pu-pt-client">${esc(o.client||'—')}${isNew ? ` <span class="pu-pt-new-badge">${t('puNewBadge')}</span>` : ''}</span>
+      ${o.ref ? `<button type="button" class="pu-pt-ref is-link" dir="ltr" data-pu-open-order title="${esc(t('puOpenInvoiceTitle'))}">#${esc(o.ref)}</button>` : '<span class="pu-pt-ref">—</span>'}
+      <span class="pu-pt-client">${_puKindIcon(_puPendingKind(o), true)}${esc(o.client||'—')}${isNew ? ` <span class="pu-pt-new-badge">${t('puNewBadge')}</span>` : ''}</span>
       ${o.shipCo ? `<span class="pu-pt-ship">${S.truck} ${esc(o.shipCo)}</span>` : '<span></span>'}
       <span class="pu-pt-total">${fmtJT(o.total||0)}</span>
     `;
@@ -106618,6 +107213,8 @@ function _puBuildPendingTable(orders) {
       if (!fromCheckbox) cb.checked = nextChecked;
       puPtRowCheck(e, oid, nextChecked);
     });
+    // The order number opens its invoice, like everywhere else — never a selection click.
+    row.querySelector('[data-pu-open-order]')?.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); openOrderView(oid, o); });
     list.appendChild(row);
   });
   wrap.appendChild(list);
@@ -108602,13 +109199,16 @@ function _pwScanIntroHtml(o, state) {
   const nextRemaining = nextItem ? Math.max(0, Number(nextItem.qty) - nextHandled) : 0;
   const readyText = manualReview ? (en ? 'Review pieces prepared without a scan' : 'راجع القطع المجهزة بدون مسح') : complete ? (en ? 'All pieces accounted for' : 'تم حساب جميع القطع') : busy ? (state?.summary ? (en ? 'Checking scan…' : 'جارٍ التحقق من المسحة…') : (en ? 'Loading order data…' : 'جارٍ تحميل بيانات الطلب…')) : (en ? 'Scanner ready' : 'الماسح جاهز');
   const feedbackLabel = feedback?.already ? (en ? 'Order already prepared' : 'الطلب محضّر بالفعل') : feedback?.wrongProduct ? (en ? 'Wrong product · not added' : 'منتج خطأ · لم يُضف') : feedback?.error ? (feedback.exceptionAction ? (en ? 'Could not update preparation' : 'تعذر تحديث التجهيز') : (en ? 'Scan rejected · no piece added' : 'مسحة مرفوضة · لم تُضف قطعة')) : feedback?.pending ? (feedback.exceptionAction ? (en ? 'Saving preparation' : 'جارٍ تسجيل التجهيز') : (en ? 'Checking barcode' : 'جارٍ التحقق من الباركود')) : feedback?.exceptionAction === 'undo' ? (en ? 'Skip undone · scan required' : 'تم التراجع عن التخطي · يلزم المسح') : (en ? 'Scan accepted · piece saved' : 'مسحة صحيحة · تم تسجيل القطعة');
+  // A fresh accepted scan plays a short pop once; later re-renders continue it (negative delay) instead of restarting it.
+  const _pwFreshAge = feedback && !feedback.error && !feedback.pending && !feedback.exceptionAction && feedback.at ? Date.now() - feedback.at : Infinity;
+  const _pwFreshScan = _pwFreshAge < 650 ? { cls: ' is-fresh', style: `style="--pw-fresh-delay:-${Math.max(0, Math.round(_pwFreshAge))}ms" ` } : { cls: '', style: '' };
   return `<div class="pw-scan-intro pw-scan-compact pw-scan-station${manualReview?' is-manual-review':complete?' is-confirmed':''}${feedback?.error?' has-rejected-scan':''}${feedback?.wrongProduct?' has-wrong-product':''}">
     <div class="pw-station-main"><div class="pw-station-target"><span class="pw-station-eyebrow">${complete ? (manualReview ? (en?'Review before approval':'راجع قبل الاعتماد') : (en?'Order ready':'الطلب جاهز')) : (en?'Scan next':'امسح التالي')}</span><strong>${nextItem ? esc(nextItem.name || (en?'Unnamed product':'صنف بدون اسم')) : complete ? (en?'All pieces accounted for':'تم حساب جميع القطع') : (en?'Find the next piece':'حدد القطعة التالية')}</strong><small>${nextItem ? `${en?'Needed now':'المطلوب الآن'}: ${fmtN(nextRemaining)} ${en?(nextRemaining===1?'piece':'pieces'):'قطعة'}${nextItem.code ? ` · ${en?'Code':'الكود'} <bdi>${esc(nextItem.code)}</bdi>` : ''}` : manualReview ? (en?'Approve preparation after checking the exceptions below.':'اعتمد التحضير بعد مراجعة الاستثناءات أدناه.') : complete ? (en?'You can approve preparation.':'يمكنك اعتماد التحضير.') : (en?'Scans can be queued while data loads.':'يمكنك المسح أثناء تحميل البيانات.')}</small></div><div class="pw-station-remaining"><b>${state?.summary ? fmtN(Math.max(0,total-matched-skipped)) : '—'}</b><span>${en?'remaining':'متبقية'}</span></div></div>
     <div class="pw-scan-overview"><span><b>${fmtN(matched)}</b>${en?'Scanned':'تم مسحها'}</span><span><b>${fmtN(total)}</b>${en?'Required':'مطلوبة'}</span>${skipped ? `<span class="pw-scan-exceptions"><b>${fmtN(skipped)}</b>${en?'Without scan':'بدون مسح'}</span>` : ''}</div>
     <div class="pw-reader-bar"><span class="pw-reader-light${busy?' is-busy':''}" aria-hidden="true">${manualReview?'!':complete?'✓':''}</span><strong>${readyText}</strong>${complete ? '' : `<button type="button" class="pw-manual-toggle" aria-expanded="${!!state?.manualOpen}" data-pu-edit="prepare" onclick="pwToggleManualScan('${esc(String(o._id))}')">${state?.manualOpen?(en?'Close manual entry':'إغلاق الإدخال اليدوي'):(en?'Type a barcode':'إدخال باركود يدوي')}</button>`}</div>
     ${state?.manualOpen && !complete?`<form class="pw-order-scan pw-manual-form" onsubmit="event.preventDefault();pwSubmitManualScan('${esc(String(o._id))}')"><label for="pw-order-scan">${en?'Piece or pack barcode':'باركود القطعة أو الباك'}</label><div><input id="pw-order-scan" data-scan-input data-unit-code-entry type="text" dir="ltr" autocomplete="off" spellcheck="false" maxlength="160" value="${esc(state.orderScanDraft||'')}" oninput="_pwPickState('${esc(String(o._id))}').orderScanDraft=this.value" placeholder="${en?'Enter the barcode':'أدخل الباركود'}"><button type="submit">${en?'Verify':'تحقق'}</button></div></form>`:''}
     ${state?.error?`<div class="pw-scan-feedback is-error" role="alert">${esc(en?'Could not load preparation data. Check the connection, then retry.':'تعذر تحميل بيانات التحضير. تحقق من الاتصال ثم أعد المحاولة.')} <button type="button" data-pu-edit="prepare" onclick="pwRetryOrderScan('${esc(String(o._id))}')">${en?'Retry':'إعادة المحاولة'}</button></div>`:''}
-    ${feedback?`<div data-pw-scan-result class="pw-scan-feedback pw-station-result ${feedback.wrongProduct?'is-error is-wrong-product':feedback.error?'is-error':feedback.pending?'is-pending':feedback.exceptionAction?'is-exception':'is-success'}" role="${feedback.error?'alert':'status'}"><span class="pw-result-mark" aria-hidden="true">${feedback.wrongProduct?'!':feedback.error?'×':feedback.pending?'…':feedback.exceptionAction==='skip'?'!':feedback.exceptionAction==='undo'?'↶':'✓'}</span><div class="pw-result-copy"><strong>${feedbackLabel}</strong><span>${esc(feedback.text)}</span>${feedback.hint?`<small>${esc(feedback.hint)}</small>`:''}${feedback.identifier?`<code dir="ltr">${esc(feedback.identifier)}</code>`:''}</div>${feedback.retryable&&feedback.identifier?`<button type="button" data-pu-edit="prepare" onclick="_pwRetryLastScan('${esc(String(o._id))}')">${en?'Retry scan':'أعد المحاولة'}</button>`:''}</div>`:''}
+    ${feedback?`<div data-pw-scan-result class="pw-scan-feedback pw-station-result ${feedback.wrongProduct?'is-error is-wrong-product':feedback.error?'is-error':feedback.pending?'is-pending':feedback.exceptionAction?'is-exception':'is-success'}${_pwFreshScan.cls}" ${_pwFreshScan.style}role="${feedback.error?'alert':'status'}"><span class="pw-result-mark" aria-hidden="true">${feedback.wrongProduct?'!':feedback.error?'×':feedback.pending?'…':feedback.exceptionAction==='skip'?'!':feedback.exceptionAction==='undo'?'↶':'✓'}</span><div class="pw-result-copy"><strong>${feedbackLabel}</strong>${feedback.product?`<b class="pw-result-product" dir="auto">${esc(feedback.product)}</b>`:''}${feedback.text?`<span>${esc(feedback.text)}</span>`:''}${feedback.hint?`<small>${esc(feedback.hint)}</small>`:''}${feedback.identifier?`<code dir="ltr">${esc(feedback.identifier)}</code>`:''}</div>${feedback.retryable&&feedback.identifier?`<button type="button" data-pu-edit="prepare" onclick="_pwRetryLastScan('${esc(String(o._id))}')">${en?'Retry scan':'أعد المحاولة'}</button>`:''}</div>`:''}
     ${feedback?.purchaseTransactionId?`<button type="button" data-pw-scan-review class="pw-undo-pick" onclick="pucoShowInvoice('${esc(feedback.purchaseTransactionId)}')">${en?'Review purchase receipt':'مراجعة فاتورة الشراء'}</button>`:''}
     ${total?`<progress class="pw-scan-progress" value="${Math.min(total,matched+skipped)}" max="${total}" aria-label="${en?'Preparation progress':'تقدم التجهيز'}"></progress>`:''}</div>`;
 }
@@ -108657,7 +109257,7 @@ function _pwScanSound(kind) {
 }
 function _pwScanSoundFor(feedback) {
   if (!feedback || feedback.pending) return;
-  const duplicate = feedback.code === 'DUPLICATE_SCAN' || /already registered|already scanned|مسجل بالفعل|مسح هذه القطعة بالفعل/i.test(String(feedback.text || ''));
+  const duplicate = feedback.code === 'DUPLICATE_SCAN' || /already registered|already scanned|مسجلة? بالفعل|مسح هذه القطعة بالفعل/i.test(String(feedback.text || ''));
   _pwScanSound(feedback.error ? (duplicate ? 'warn' : 'alarm') : 'ok');
 }
 async function pwScanAnyOrderUnit(orderId, inputId = 'pw-order-scan', suppliedIdentifier) {
@@ -108817,7 +109417,10 @@ async function pwScanOrderUnit(orderId, lineId, inputId, suppliedIdentifier, uni
     state.orderScanDraft = '';
     state.pendingScanAnimation = {lineId,quantity:result.quantity||1,at:Date.now()};
     window.InvoiceUnitIdentities?.changed(orderId);
-    state.feedback = { text: (currentLang === 'en' ? 'Piece verified and saved.' : 'تم التحقق من القطعة وتسجيلها.') + ((s => s ? ' · ' + s : '')(window.SouliaUnitSupplier?.text(result) || '')), hint: currentLang === 'en' ? 'Scan the next piece.' : 'امسح القطعة التالية.', identifier: result.unit.manualCode || identifier, error: false };
+    { const scanOrder = _pickupOrders.find(row => String(row._id) === String(orderId));
+      const productName = (scanOrder?.items || []).find(item => item.lineId === lineId)?.name || (state.summary?.lines || []).find(row => row.lineId === lineId)?.name || '';
+      const packQty = result.isPack ? Number(result.quantity) || 0 : 0;
+      state.feedback = { product: productName, text: productName ? (packQty ? (currentLang === 'en' ? `Pack · ${packQty} pieces` : `باك · ${packQty} قطع`) : '') : (currentLang === 'en' ? 'Piece verified and saved.' : 'تم التحقق من القطعة وتسجيلها.'), hint: currentLang === 'en' ? 'Scan the next piece.' : 'امسح القطعة التالية.', identifier: result.unit.manualCode || identifier, error: false, at: Date.now() }; }
     _pwScanSoundFor(state.feedback);
     const patched = _pwApplyScanReceipt(state, lineId, result);
     state.scanningLine = null; state.scanningBarcode = ''; state.routing = false;
@@ -119148,7 +119751,7 @@ function renderSpDepositReview() {
     <div id="spdep-auto-banner">${_spAutoApproveBannerHtml()}</div>
     ${_spReceiptLoadError ? `<div class="spdep-warning" role="alert">${esc(_spReceiptLoadError)}</div>` : ''}
     <div id="spdep-bulk-bar"></div>
-    <div class="spdep-review-grid">${rows.map(({o,r}) => `<section class="spdep-review-card${_spDepSelectedIds.has(r.id)?' is-selected':''}${_spAutoApproveIsClean(r)?' is-auto-clean':''}"><label class="spdep-review-pick"><input type="checkbox" ${_spDepSelectedIds.has(r.id)?'checked':''} onchange="_spDepToggleSelect(${_spReceiptJs(r.id)},this.checked,this)" aria-label="${esc(t('spDepApproveSelected'))}"></label><button class="spdep-review-order" onclick="openSpOrderPeek(${_spReceiptJs(String(o._id))})"><bdi>#${esc(o.ref)}</bdi><span>${esc(o.client || '')}</span></button>${_spAutoApproveIsClean(r)?`<span class="spdep-auto-tag" title="${esc(t('spAutoApproveCleanHint'))}">${_spDepIcon('approve')}${esc(t('spAutoApproveClean'))}</span>`:''}${_spReceiptRowHtml(o,r)}</section>`).join('')}</div>
+    <div class="spdep-review-grid">${rows.map(({o,r}) => `<section class="spdep-review-card${_spDepSelectedIds.has(r.id)?' is-selected':''}${_spAutoApproveIsClean(r)?' is-auto-clean':''}" data-spdep-card="${escHtml(String(r.id))}"><label class="spdep-review-pick"><input type="checkbox" ${_spDepSelectedIds.has(r.id)?'checked':''} onchange="_spDepToggleSelect(${_spReceiptJs(r.id)},this.checked,this)" aria-label="${esc(t('spDepApproveSelected'))}"></label><button class="spdep-review-order" onclick="openSpOrderPeek(${_spReceiptJs(String(o._id))})"><bdi>#${esc(o.ref)}</bdi><span>${esc(o.client || '')}</span></button>${_spAutoApproveIsClean(r)?`<span class="spdep-auto-tag" title="${esc(t('spAutoApproveCleanHint'))}">${_spDepIcon('approve')}${esc(t('spAutoApproveClean'))}</span>`:''}${_spReceiptRowHtml(o,r)}</section>`).join('')}</div>
     ${!rows.length && !_spReceiptLoadError ? `<p>${esc(t('spDepReviewEmpty'))}</p>` : ''}</div>`;
   _spDepSyncBulkBar();
 }
@@ -119326,7 +119929,8 @@ function _spRefreshReceiptViews() {
     if (o && summary) summary.innerHTML = _spReceiptSummaryHtml(o);
     if (o && receipts) receipts.innerHTML = _spPeekReceiptsHtml(o,false,false,true);
     const btn = qs('#shopify-approve-btn');
-    if (btn) btn.disabled = !o || !!_spDepositBlockReason(o) || !_spStockVerdict(o).ok || !(window.SouliaAddrCheck?.gateOk() ?? true);
+    // A button already working (spinner / check) is left alone — a live update must not dim it mid-way.
+    if (btn && !modal._running) btn.disabled = !o || !!_spDepositBlockReason(o) || !_spStockVerdict(o).ok || !(window.SouliaAddrCheck?.gateOk() ?? true);
   }
 }
 
@@ -119441,7 +120045,7 @@ async function openSpReceiptForm(orderId, receiptId, session) {
     ${r ? `<div class="spdep-analysis"><div class="spdep-analysis-image"><div class="spdep-preview-wrap">${_spReceiptPreviewHtml(r)}${r.status === '\u0645\u0633\u0648\u062f\u0629' ? `<button type="button" class="spdep-remove-image" aria-label="${esc(t('spDepRemoveImage'))}" title="${esc(t('spDepRemoveImage'))}" onclick="_spAskRemoveReceiptImage()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ''}${r.status === 'مسودة' ? `<span class="spdep-image-saved">${_spDepIcon('approve')}${esc(t('spDepImageSaved'))}</span>` : ''}</div></div><div class="spdep-analysis-details"><small>${esc(r.submittedBy || '')}</small>${_spReceiptAmountFieldHtml(amount,cap,method,recognizing)}${r.noImage ? '' : _spReceiptReadingHtml(r)}${_spReceiptVaultFieldHtml(method,r)}</div></div>` : `<div class="spdep-upload-box"><p>${esc(t('spDepChooseFile'))}</p><div class="spdep-upload-buttons"><label class="spdep-file-pick"><span class="spdep-upload-sensor" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span>${esc(t('spDepSelectImage'))}</span><input id="spdep-file" type="file" accept="image/jpeg,image/png,image/webp" aria-label="${esc(t('spDepSelectImage'))}" onchange="_spUploadReceipt(this)"></label><button type="button" class="btn btn-outline" id="spdep-paste-btn" onclick="_spPasteReceiptFromClipboard(this)">${esc(t('spDepPasteHint'))}</button></div><small>${esc(t('spDepFileLimit'))}</small>${!o.manualReceipt && _spCanNoImageDeposit() ? `<button type="button" class="spdep-noimg-link" onclick="openSpNoImageDeposit(${_spReceiptJs(String(o._id))})">${esc(t('spNoImgLink'))}</button>` : ''}</div><div id="spdep-upload-preview" class="spdep-upload-preview" hidden><button type="button" class="spdep-local-thumb" onclick="_spViewLocalReceipt()" aria-label="${esc(t('spDepView'))}"><img alt="${esc(t('spDepReceipts'))}"><i class="spdep-scan-line"></i><span>${_spDepIcon('view')}</span></button><div role="status" aria-live="polite"><span class="spdep-scanning-icon">${_spDepIcon('image')}</span><p id="spdep-progress-stage">${esc(t('spDepUploading'))}</p><b id="spdep-progress-value" dir="ltr">0%</b><progress id="spdep-progress" max="100" value="0" aria-label="${esc(t('spDepScanning'))}"></progress></div></div>`}
     ${r ? `
     ${r.ocr?.amount != null || r.ocr?.method ? `<p class="spdep-suggestion">${_spDepIcon('image')}${esc(t('spDepSuggestion'))}</p>` : ''}
-    ${(r.warnings || []).length ? (r.status === 'مسودة' ? `<div class="spdep-image-recovery" role="alert">${_spReceiptImageAlert(r.warnings.map(_spReceiptWarningText).join(' · '),(r.warnings || []).some(w=>w.code==='same-image'||w.code==='same-ref'))}</div>` : `<p class="spdep-warning" role="alert">${esc(r.warnings.map(_spReceiptWarningText).join(' · '))}</p>`) : ''}
+    ${r.status === 'مسودة' && _spReceiptForm.duplicateReview ? _spDupReviewBannerHtml(_spReceiptForm.duplicateReview) : (r.warnings || []).length ? (r.status === 'مسودة' ? `<div class="spdep-image-recovery" role="alert">${_spReceiptImageAlert(r.warnings.map(_spReceiptWarningText).join(' · '),(r.warnings || []).some(w=>w.code==='same-image'||w.code==='same-reference'||w.code==='same-ref'))}</div>` : `<p class="spdep-warning" role="alert">${esc(r.warnings.map(_spReceiptWarningText).join(' · '))}</p>`) : ''}
     ${r.status==='مسودة' && _spReceiptHasImageWarning(r) ? `<label class="spdep-confirm-check"><input type="checkbox" id="spdep-warning-ack" onchange="_spDepSyncConfirm()"><span class="spdep-confirm-box">${_spDepIcon('approve')}</span><span class="spdep-confirm-text">${esc(t(o.manualReceipt ? 'txReceiptWarningAck' : 'spDepSkipImageWarning'))}</span></label>` : ''}
     ${!o.manualReceipt && r.needsReview && r.status === 'معلق' ? `<p class="spdep-review-notice">${_spDepIcon('image')}<span>${esc(t('spDepCheck'))}</span></p>` : ''}
 
@@ -119694,6 +120298,13 @@ async function _spNoImgVerify(btn) {
 }
 
 async function _spNoImgRecord(ctx, o, values, otpId) {
+  if (o.caseDraft) {
+    if (_spNoImg !== ctx) return;
+    _spNoImgStopTimer(); _spNoImg = null; _spReceiptForm = null; closeModal();
+    if (_saleDepOrder === o) _saleDepOrder = null;
+    o.caseDraft.done?.({ kind: 'noimage', amount: Number(values.amount) || 0, method: values.method, reason: values.reason || '', ...(otpId ? { otpId } : {}) });
+    return;
+  }
   if (o.saleDeposit) {
     const res = await api(`/transactions/${encodeURIComponent(o.txId)}/deposit-requests/no-image`, { method: 'POST',
       body: JSON.stringify({ amount: values.amount, method: values.method, reason: values.reason, ...(otpId ? { otpId } : {}) }) });
@@ -119728,6 +120339,12 @@ function _spReceiptHasImageWarning(r) {
 
 function _spReceiptNoticeHtml(r) {
   if (r.status === 'معتمد') return '';
+  if (r.duplicateReview) {
+    const dr=r.duplicateReview;
+    const refs=(dr.matches||[]).map(m=>String(m.ref||'').replace(/^#+/,'')).filter(Boolean).map(ref=>'#'+ref).join('، ') || '—';
+    const bits=[tf('spDupRvNotice',{refs}), _spDupReviewReasonLabel(dr.reason), dr.transferTotal ? tf('spDupRvTransferTotal',{amount:fmtN(dr.transferTotal)+(currentLang==='en'?' EGP':' ج')}) : '', dr.note || ''].filter(Boolean);
+    return `<div class="spdep-notice is-review is-duplicate spdep-dupr-notice" role="note">${_spDepIcon('image')}<span>${bits.map(esc).join(' · ')}</span></div>`;
+  }
   if (r.noImage) {
     const bits=[r.status==='معلق' ? t('spNoImgNotice') : t('spNoImgBadge'), r.noImageReason || '', r.noImageAuth==='otp' ? t('spNoImgAuthOtp') : ''].filter(Boolean);
     return `<div class="spdep-notice is-review spdep-noimg-notice" role="note">${_spDepIcon('edit')}<span>${bits.map(esc).join(' · ')}</span></div>`;
@@ -120067,12 +120684,102 @@ function _spReceiptImageAlert(message, duplicate = false, details = null) {
   }).join('');
   const reason=verified?(details.matchReason==='transfer-reference'?(english?'Matching transfer reference':'رقم التحويل متطابق'):(english?'Matching receipt image':'صورة الإيصال متطابقة')):'';
   const evidence=records?`<div class="spdep-duplicate-evidence"><strong>${esc(reason)}</strong><ul>${records}</ul></div>`:'';
-  return `<div class="spdep-recovery-heading"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.5 2.8 18a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 4.5a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></svg><span>${esc(title)}</span></div><div class="spdep-recovery-message">${esc(description)}</div>${evidence}${_spReceiptImageButton()}`;
+  return `<div class="spdep-recovery-heading"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.5 2.8 18a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 4.5a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></svg><span>${esc(title)}</span></div><div class="spdep-recovery-message">${esc(description)}</div>${evidence}${_spReceiptImageButton()}${_spDupReviewOffer(verified||unresolved||duplicate,matches)}`;
+}
+
+/* «إرسال للمراجعة رغم التطابق» (Dec 5, 2026) — a second, safe path when the receipt matches one already
+   recorded (uploaded on the wrong order, or one transfer covering two orders of the same customer).
+   The server keeps the receipt pending without the image/transfer lock and its approval refuses it while
+   the same money would be counted twice. Shopify order receipts only (not manual/sale deposits). */
+function _spDupReviewAllowed() {
+  const context=_spReceiptForm;
+  return !!context && !context.manual && !context.noImage && !context.cancelled;
+}
+function _spDupReviewOffer(isDuplicate, matches) {
+  if (!isDuplicate || !_spDupReviewAllowed()) return '';
+  _spReceiptForm.dupRefs=(matches||[]).map(m=>String(m.ref||'').replace(/^#+/,'')).filter(Boolean);
+  const o=_spOrderById(_spReceiptForm.orderId);
+  const draft=o?.depositReceipts?.find(r=>r.id===_spReceiptForm.receiptId && r.status==='مسودة');
+  const ocrTotal=Number(draft?.ocr?.amount)>0 ? Number(draft.ocr.amount) : '';
+  const opt=(value,label,hint)=>`<label class="spdep-dupr-opt"><input type="radio" name="spdep-dupr" value="${value}" onchange="_spDupReviewPick()"><span><b>${esc(t(label))}</b>${hint?`<small>${esc(t(hint))}</small>`:''}</span></label>`;
+  return `<div class="spdep-dupr"><button type="button" class="spdep-dupr-toggle" aria-expanded="false" onclick="_spDupReviewToggle(this)">${_spDepIcon('edit')}<span>${esc(t('spDupRvToggle'))}</span></button>
+    <div class="spdep-dupr-body" hidden><p class="spdep-dupr-lead">${esc(t('spDupRvLead'))}</p>
+      <div class="spdep-dupr-opts" role="radiogroup">${opt('wrong-order','spDupRvWrong','spDupRvWrongHint')}${opt('shared-transfer','spDupRvShared','spDupRvSharedHint')}${opt('other','spDupRvOther','')}</div>
+      <label class="spdep-field spdep-dupr-total" hidden>${esc(t('spDupRvTotal'))}<input id="spdep-dupr-total" type="number" inputmode="decimal" min="0.01" step="0.01" dir="ltr" value="${esc(String(ocrTotal))}"></label>
+      <label class="spdep-field">${esc(t('spDupRvNote'))}<input id="spdep-dupr-note" type="text" maxlength="300" dir="auto" autocomplete="off" placeholder="${esc(t('spDupRvNotePh'))}"></label>
+      <p id="spdep-dupr-error" class="spdep-dupr-error" role="alert" hidden></p>
+      <button type="button" class="btn btn-sm spdep-dupr-go" onclick="_spDupReviewApply(this)">${esc(t('spDupRvGo'))}</button></div></div>`;
+}
+function _spDupReviewToggle(btn) {
+  const body=btn.nextElementSibling;
+  if (!body) return;
+  const open=body.hidden;
+  body.hidden=!open;
+  btn.setAttribute('aria-expanded',String(open));
+  if (open) body.querySelector('input[name="spdep-dupr"]')?.focus();
+}
+function _spDupReviewPick() {
+  const reason=qs('input[name="spdep-dupr"]:checked')?.value || '';
+  const total=qs('.spdep-dupr-total');
+  if (total) total.hidden=reason!=='shared-transfer';
+  const error=qs('#spdep-dupr-error'); if (error) error.hidden=true;
+}
+function _spDupReviewReasonLabel(reason) {
+  return t(reason==='wrong-order'?'spDupRvWrong':reason==='shared-transfer'?'spDupRvShared':'spDupRvOther');
+}
+function _spDupReviewBannerHtml(review) {
+  const refs=(review.refs||[]).map(ref=>'#'+ref).join('، ') || '—';
+  return `<div class="spdep-dupr-banner" role="status">${_spDepIcon('image')}<div><strong>${esc(t('spDupRvBanner'))}</strong><small>${esc(tf('spDupRvBannerSub',{refs,reason:_spDupReviewReasonLabel(review.reason)}))}</small></div><button type="button" class="spdep-dupr-cancel" onclick="_spDupReviewCancel()">${esc(t('spDupRvCancel'))}</button></div>`;
+}
+function _spDupReviewCancel() {
+  const context=_spReceiptForm;
+  if (!context || context.submitting || context.uploading) return;
+  delete context.duplicateReview;
+  const o=_spOrderById(context.orderId);
+  const draft=o?.depositReceipts?.find(r=>r.id===context.receiptId && r.status==='مسودة');
+  if (draft) openSpReceiptForm(context.orderId,draft.id,context);
+  else { const el=qs('#spdep-error'); if (el) el.hidden=true; }
+}
+async function _spDupReviewApply(btn) {
+  const context=_spReceiptForm;
+  if (!context || context.uploading || context.submitting || context.removing || btn?.disabled) return;
+  const error=qs('#spdep-dupr-error');
+  const fail=(key,focus)=>{ if (error) { error.textContent=t(key); error.hidden=false; } qs(focus)?.focus(); };
+  const reason=qs('input[name="spdep-dupr"]:checked')?.value || '';
+  const note=(qs('#spdep-dupr-note')?.value || '').trim();
+  if (!reason) return fail('spDupRvPickReason','input[name="spdep-dupr"]');
+  if (reason==='other' && note.length<5) return fail('spDupRvNoteReq','#spdep-dupr-note');
+  let transferTotal=null;
+  if (reason==='shared-transfer') {
+    transferTotal=Number(qs('#spdep-dupr-total')?.value || 0);
+    if (!(transferTotal>0)) return fail('spDupRvTotalReq','#spdep-dupr-total');
+    transferTotal=Math.round(transferTotal*100)/100;
+  }
+  context.duplicateReview={reason,note,transferTotal,refs:context.dupRefs||[]};
+  const o=_spOrderById(context.orderId);
+  const draft=o?.depositReceipts?.find(r=>r.id===context.receiptId && r.status==='مسودة');
+  const el=qs('#spdep-error');
+  if (draft) {
+    // Refused at submit: keep what was typed, show the review banner and send again.
+    if (el) { el.classList.remove('spdep-image-recovery');el.classList.add('is-dupr');el.innerHTML=_spDupReviewBannerHtml(context.duplicateReview);el.hidden=false; }
+    const submit=qs('#spdep-submit-btn');
+    if (submit && !submit.disabled) _spSubmitReceipt(submit);
+    else qs('#spdep-confirm-check')?.focus();
+    return;
+  }
+  // Refused at upload (the same image): upload it again as a draft for review.
+  const input=qs('#spdep-file');
+  if (input && _spReceiptLocalFile) {
+    const files=new DataTransfer();files.items.add(_spReceiptLocalFile);input.files=files.files;
+    if (el) el.hidden=true;
+    await _spUploadReceipt(input);
+  } else input?.click();
 }
 
 function _spChooseReceiptImage() {
   const input = qs('#spdep-file, #spdep-replacement-file');
   if (!input || input.disabled || !_spReceiptForm || _spReceiptForm.cancelled || _spReceiptForm.submitting || _spReceiptForm.uploading || _spReceiptForm.removing) return;
+  delete _spReceiptForm.duplicateReview; // a different image starts over on the normal path
   input.value=''; input.click();
 }
 
@@ -120083,6 +120790,7 @@ function _spReceiptError(error, imageError = false) {
     (error?.code==='DEPOSIT_RECEIPT_DUPLICATE' || error?.code==='DEPOSIT_RECEIPT_VERIFY_REQUIRED' || imageError || /صورة|الصورة|إيصال|الإيصال|نفس العربون|التحويل مستخدم|مكرر|duplicate|receipt|image/i.test(message));
   if (el) {
     el.textContent = message; el.hidden = false;
+    el.classList.remove('is-dupr');
     el.classList.toggle('spdep-image-recovery',replace);
     if (replace) {
       const duplicate = /مستخدم|رُفعت بالفعل|مكرر|نفس العربون|duplicate|already.*(?:used|uploaded)/i.test(message);
@@ -120118,6 +120826,7 @@ async function _spUploadReceipt(input) {
   }
   qs('.spdep-upload-box')?.classList.add('is-uploading');
   const body = new FormData(); body.append('file',file);
+  if (!context.manual && context.duplicateReview) body.append('duplicateReview','1');
   if(context.manual) {
     const order=_spOrderById(context.orderId);
     body.append('ref',order?.ref || '');body.append('client',order?.client || '');
@@ -120281,6 +120990,7 @@ async function _spSubmitReceipt(btn) {
   try {
     const suffix = r.status === 'مسودة' ? '/submit' : '';
     const result = await api(_spReceiptApiPath(context,context.manual ? '/submit' : suffix), {method:'PATCH',body:JSON.stringify({amount,method,acknowledgeImageWarning,senderName:qs('#spdep-sender-name')?.value || '',senderBank:qs('#spdep-sender-bank')?.value || '',senderHandle:qs('#spdep-sender-handle')?.value || '',senderPhone:qs('#spdep-sender-phone')?.value || '',transferDateText:qs('#spdep-transfer-date')?.value || '',transferReference:qs('#spdep-transfer-reference')?.value || '',screenshotTime:qs('#spdep-screen-time')?.value || '',
+      ...(!context.manual && suffix && context.duplicateReview ? {duplicateReviewReason:context.duplicateReview.reason,duplicateReviewNote:context.duplicateReview.note || '',...(context.duplicateReview.transferTotal ? {duplicateReviewTransferTotal:context.duplicateReview.transferTotal} : {})} : {}),
       ...(context.manual ? {total:o.total,confirmed:true} : {})})});
     if (!result.success) throw new Error(t('spDepOrderChanged'));
     Object.assign(r,result.receipt);
@@ -120398,24 +121108,61 @@ async function _spReceiptAction(orderId, receiptId, action, btn) {
   openModal(`<div id="spdep-decision"><h3>${esc(label)} · <bdi>#${esc(o.ref)}</bdi></h3>${_spReceiptRowHtml(o,r,true)}
     <p>${esc(t(isPm && action === 'refund' ? 'spPmRefundImpact' : action === 'approve' ? 'spDepApproveImpact' : action === 'refund' ? 'spDepRefundImpact' : 'spDepNoMoney'))}</p>
     ${action === 'reject' || action === 'refund' ? `<label class="spdep-field">${esc(t('spReasonOptional'))}<input id="spdep-reason" maxlength="300"></label>` : ''}
-    <p id="spdep-error" class="spdep-warning" role="alert" hidden></p><div class="spdep-actions"><button class="btn btn-outline" onclick="closeModal()">${esc(t('spCancelShort'))}</button><button id="spdep-decide" class="btn btn-primary">${esc(label)}</button></div></div>`, 'max-width:540px', {lockDismiss:true});
+    <p id="spdep-error" class="spdep-warning" role="alert" hidden></p><div class="spdep-actions"><button class="btn btn-outline" onclick="closeModal()">${esc(t('spCancelShort'))}</button><button id="spdep-decide" class="btn btn-primary soulia-decide">${esc(label)}</button></div></div>`, 'max-width:540px', {lockDismiss:true});
   qs('#modal-content').classList.add('spdep-modal','spdep-decision-modal');
   qs('#spdep-decide').onclick = async function() {
     if (this.disabled || _spReceiptBusy.has(receiptId)) return;
     _spReceiptBusy.add(receiptId);
     this.disabled = true;
+    // Busy in place, like the abandoned-carts «تطبيق»: the button turns into a spinner, nothing else moves.
+    const btn = this, idle = btn.innerHTML, cancelBtn = qs('#spdep-decision .spdep-actions .btn-outline');
+    const words = _spDecideWords(action, isPm);
+    btn.style.minWidth = btn.offsetWidth + 'px';
+    btn.classList.add('is-busy'); btn.setAttribute('aria-busy', 'true');
+    btn.innerHTML = `<i class="spdep-spin" aria-hidden="true"></i><span>${esc(words.busy)}</span>`;
+    if (cancelBtn) cancelBtn.disabled = true;
+    const restore = () => {
+      if (!btn.isConnected) return;
+      btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); btn.innerHTML = idle; btn.style.minWidth = '';
+      if (cancelBtn) cancelBtn.disabled = false;
+    };
     try {
       const suffix = action === 'withdraw' ? '' : '/' + action;
       const result = await api(`/shopify/orders/${orderId}/deposit-receipts/${receiptId}${suffix}`, {method:action==='withdraw'?'DELETE':'PATCH',body:action==='withdraw'?undefined:JSON.stringify({reason:qs('#spdep-reason')?.value || ''})});
       if (!result.success) throw new Error(t('spDepOrderChanged'));
+      await _spDecideDone(btn, words.done);
       if (qs('#spdep-decision')) closeModal();
+      await _spDecideCardLeave(receiptId);
       if (action === 'approve') _spApplyApprovedReceipt(orderId, receiptId, result);
       toast(t(action === 'approve' ? 'spDepApprovedOk' : 'spDepActionOk'));
       if (action === 'approve') _spRefreshAfterReceiptApproval();
       else await loadShopifyOrders();
-    } catch(e) { _spReceiptError(e); }
+    } catch(e) { restore(); _spReceiptError(e); }
     finally { _spReceiptBusy.delete(receiptId); this.disabled=false; }
   };
+}
+
+/** Words for the decision button while it works and once the server said yes (ar/en). */
+function _spDecideWords(action, isPm) {
+  const en = currentLang === 'en';
+  const w = {
+    approve: [['جارٍ الاعتماد…', 'Approving…'], ['تم الاعتماد', 'Approved']],
+    reject: [['جارٍ الرفض…', 'Rejecting…'], ['تم الرفض', 'Rejected']],
+    refund: isPm ? [['جارٍ تسجيل الرد…', 'Booking the refund…'], ['تم تسجيل الرد', 'Refund booked']]
+                 : [['جارٍ رد العربون…', 'Refunding…'], ['تم رد العربون', 'Refunded']],
+    withdraw: [['جارٍ سحب الإيصال…', 'Withdrawing…'], ['تم سحب الإيصال', 'Withdrawn']],
+  }[action] || [['جارٍ التنفيذ…', 'Working…'], ['تم', 'Done']];
+  return { busy: w[0][en ? 1 : 0], done: w[1][en ? 1 : 0] };
+}
+const _spCalmMotion = _souliaCalmMotion;
+/** The same button shows a drawn check + one ring for a moment before the window closes (shared helper). */
+const _spDecideDone = souliaDecideDone;
+/** The decided receipt's card in the review list fades out before the list is redrawn without it. */
+async function _spDecideCardLeave(receiptId) {
+  const card = [...document.querySelectorAll('[data-spdep-card]')].find(el => el.dataset.spdepCard === String(receiptId));
+  if (!card || _spCalmMotion() || !card.offsetParent) return;
+  card.classList.add('is-leaving');
+  await new Promise(r => setTimeout(r, 260));
 }
 
 function _spCloseReceiptImage() {
@@ -121472,11 +122219,21 @@ async function _spRefreshAfterTransfer(txId) {
 async function _confirmApproveShopify(id) {
   if (!_spRequirePrepareShip()) return;
   const btn = qs('#shopify-approve-btn');
-  if (btn) { btn.disabled = true; btn.textContent = t('spVerifying'); }
+  const modal = document.getElementById('shopify-confirm-modal');
+  if (!btn || btn.classList.contains('is-busy') || btn.classList.contains('is-done')) return;
+  // The deposit-approval feel (owner, Dec 5, 2026): the button works in place — spinner + «جارٍ التحضير والشحن…»
+  // (checks and request alike, cancel locked, the window cannot close) → a drawn check → the window closes.
+  // Any refusal brings the button back as it was.
+  const words = currentLang === 'en' ? { busy: 'Preparing & shipping…', done: 'Sent to Prepare & Ship' }
+    : { busy: 'جارٍ التحضير والشحن…', done: 'تم الإرسال للتحضير والشحن' };
+  const cancelBtn = modal?.querySelector('.spd-actions button:not(#shopify-approve-btn)');
+  const busyOff = souliaDecideBusy(btn, words.busy, cancelBtn);
+  if (modal) modal._running = true;
+  const restore = () => { busyOff(); if (modal) modal._running = false; };
 
   if (window.SouliaAddrCheck && !SouliaAddrCheck.gateOk()) {
     toast(currentLang === 'en' ? 'Review the delivery details with the customer first' : 'راجع بيانات التوصيل مع العميل أولًا', true);
-    if (btn) { btn.disabled = false; btn.innerHTML = _spConfirmBtnHTML(); SouliaAddrCheck.sync(); }
+    restore(); SouliaAddrCheck.sync();
     qs('#sp-addr-check')?.scrollIntoView({ block: 'nearest' });
     return;
   }
@@ -121484,7 +122241,7 @@ async function _confirmApproveShopify(id) {
   const receiptBlock = currentOrder ? _spDepositBlockReason(currentOrder) : t('spDepOrderChanged');
   if (receiptBlock) {
     toast(receiptBlock,true);
-    if (btn) { btn.disabled=false; btn.innerHTML=_spConfirmBtnHTML(); }
+    restore();
     return;
   }
   const dep = _spDepositOf(currentOrder).deposit;
@@ -121495,7 +122252,7 @@ async function _confirmApproveShopify(id) {
   const carrierCode = qs('#sp-carrier')?.value || '';
   if (!carrierCode) {
     toast(t('carrierRequired'), true);
-    if (btn) { btn.disabled = false; btn.innerHTML = _spConfirmBtnHTML(); }
+    restore();
     return;
   }
   // Read before anything can remove the dialog — same rule as the carrier above.
@@ -121503,7 +122260,7 @@ async function _confirmApproveShopify(id) {
   const order = _shopifyOrders.find(o => o._id === id);
   if (order && dep > order.total) {
     toast(tf('spDepositExceedsTotal', { dep: dep.toLocaleString('en-US'), total: order.total.toLocaleString('en-US') }), true);
-    if (btn) { btn.disabled = false; btn.innerHTML = _spConfirmBtnHTML(); }
+    restore();
     return;
   }
 
@@ -121512,7 +122269,7 @@ async function _confirmApproveShopify(id) {
   const dupRef = transactions.find(t => t.ref && _orderRefClean && String(t.ref).replace(/^#+/, '') === _orderRefClean);
   if (dupRef) {
     toast(tf('spDupRefToast', { ref: order.ref }), true);
-    if (btn) { btn.disabled = false; btn.innerHTML = _spConfirmBtnHTML(); }
+    restore();
     return;
   }
 
@@ -121521,7 +122278,7 @@ async function _confirmApproveShopify(id) {
   if (missingItems.length) {
     const names = missingItems.map(i => tf('spItemWithCode', { name: i.name, code: i.code })).join('\n');
     toast(tf('spCantSendMissing', { n: missingItems.length, names }), true);
-    if (btn) { btn.disabled = false; btn.innerHTML = _spConfirmBtnHTML(); }
+    restore();
     return;
   }
 
@@ -121536,7 +122293,7 @@ async function _confirmApproveShopify(id) {
     }
     if (lowStockItems.length) {
       toast(tf('spCantSendLowStock', { items: lowStockItems.join('\n') }), true);
-      if (btn) { btn.disabled = false; btn.innerHTML = _spConfirmBtnHTML(); }
+      restore();
       return;
     }
   }
@@ -121547,14 +122304,14 @@ async function _confirmApproveShopify(id) {
   const chainNextId = (chainBox && chainBox.checked) ? chainBox.getAttribute('data-sib-id') : null;
 
   // 4. إرسال
-  const _btnHTML = _spConfirmBtnHTML();
   let transferCommitted = false;
   try {
-    if (btn) { btn.disabled = true; btn.innerHTML = t('spSending'); }
     const res = await _spApproveRequest(id, carrierCode);
     if (!res?.success) throw new Error(t('spDepOrderChanged'));
     transferCommitted = true;
-    _spdHide(document.getElementById('shopify-confirm-modal'));
+    await souliaDecideDone(btn, words.done);
+    if (modal) modal._running = false;
+    _spdHide(modal);
     toast(t('spSentOk'));
     /* Preparing is applied to the transaction approve just created, so it runs
        here and not before: `txId` does not exist until the sale is recorded.
@@ -121575,8 +122332,9 @@ async function _confirmApproveShopify(id) {
     toast(transferCommitted
       ? (currentLang === 'en' ? 'Order transferred. Refresh the page to see the latest data.' : 'تم تحويل الأوردر. حدّث الصفحة لعرض أحدث البيانات.')
       : (e.message || t('spSendError')), true);
-    if (transferCommitted) return;
-    if (btn) { btn.disabled = false; btn.innerHTML = _btnHTML; }
+    if (modal) modal._running = false;
+    if (transferCommitted) { _spdHide(modal); return; }
+    restore();
   }
 }
 
@@ -122636,8 +123394,26 @@ async function openSaleDeposit(txId, mode = 'image', fromEdit = false, fromCase 
   if (mode === 'noimage') openSpNoImageDeposit(_saleDepOrder._id);
   else openSpReceiptForm(_saleDepOrder._id);
 }
+/**
+ * «عربون على الفرق» while an exchange REQUEST is written (owner, Dec 6, 2026): no sale exists yet, so the same dialogs
+ * run on a stand-in (`caseDraft`) and hand the confirmed receipt — or the no-image values — back to the request form.
+ * Nothing is posted to a sale here; the request carries the deposit to the manager, who approves both together.
+ * opts: { originalId, ref, client, cap, mode: 'image'|'noimage', done(result), closed() }
+ */
+function openCaseDepositDraft(opts) {
+  const o = { _id: 'asd:' + opts.originalId, txId: '', saleDeposit: true, manualReceipt: true, caseDraft: { done: opts.done, closed: opts.closed },
+    status: 'pending', cancelled: false, ref: opts.ref || '', client: opts.client || '', total: Math.round((Number(opts.cap) || 0) * 100) / 100,
+    depositReceipts: [], _fromEdit: false };
+  _saleDepOrder = o;
+  if (opts.mode === 'noimage') {
+    if (!_spCanNoImageDeposit()) { toast(t('sdepNoImagePerm'), true); _saleDepOrder = null; opts.closed?.(); return false; }
+    openSpNoImageDeposit(o._id);
+  } else openSpReceiptForm(o._id);
+  return true;
+}
 /** The dialog finished (submitted, cancelled or failed): refresh this sale everywhere, reopen the edit window if it came from there. */
 async function _saleDepAfter(o, message, isError) {
+  if (o?.caseDraft) { if (_saleDepOrder === o) _saleDepOrder = null; if (message) toast(message, !!isError); o.caseDraft.closed?.(); return; }
   if (message) toast(message, !!isError);
   const txId = o?.txId;
   _saleDepOrder = null;
@@ -122655,6 +123431,12 @@ async function _saleDepAfter(o, message, isError) {
 }
 /** Image path: the receipt was confirmed through /transactions/deposit-receipts/:rid/submit — now join it to the sale. */
 async function _saleDepSubmitImage(o, r) {
+  if (o.caseDraft) {
+    _spReceiptForm = null; _spResetLocalReceiptPreview(); closeModal();
+    if (_saleDepOrder === o) _saleDepOrder = null;
+    o.caseDraft.done?.({ kind: 'image', receiptId: r.id, amount: Number(r.amount) || 0, method: r.method, needsReview: !!r.needsReview, warnings: r.warnings || [] });
+    return;
+  }
   const res = await api(`/transactions/${encodeURIComponent(o.txId)}/deposit-requests`, { method: 'POST', body: JSON.stringify({ receiptId: r.id }) });
   _spReceiptForm = null; _spResetLocalReceiptPreview(); closeModal();
   await _saleDepAfter(o, res?.pendingApproval ? t('sdepSentForApproval') : t('sdepApprovedNow'));
@@ -124275,11 +125057,11 @@ function _spRenderHistoryTab() {
 
 // ===================== End Shopify Orders =====================
 </script>
-<script src="/navigation-shell.js?v=20261113-promotions"></script>
+<script src="/navigation-shell.js?v=20261206-groups"></script>
 <script src="/admin-team-home.js?v=20261109-cascade"></script>
 <script src="/daily-orders-analysis.js?v=20261111-multi-month-values"></script>
 <script src="/sales-overview.js?v=20261111-multi-month-values"></script>
-<script src="/shopify-edit-approvals.js?v=20261127-freeship"></script>
+<script src="/shopify-edit-approvals.js?v=20261205-decide"></script>
 <link rel="stylesheet" href="/bosta-pickup.css?v=20261024-add-orders">
 <link rel="stylesheet" href="/customer-service-layout.css">
 <script src="/bosta-pickup.js?v=20261114-join-pickup"></script>
@@ -124289,7 +125071,7 @@ function _spRenderHistoryTab() {
 <script src="/notification-settings.js?v=20261129-device-resync"></script>
 <script src="/roles-permissions.js?v=20261126-shopify-reports"></script>
 <script src="/announcements.js?v=4"></script>
-<script src="/shopify-abandoned.js?v=34"></script>
+<script src="/shopify-abandoned.js?v=36"></script>
 <script src="/paymob.js?v=16"></script>
 <script src="/password-policy.js?v=2"></script>
 <script src="/user-sessions.js?v=10"></script>
@@ -124305,7 +125087,7 @@ function _spRenderHistoryTab() {
 <script src="/bundle-analytics.js?v=2"></script>
 <script src="/promotions.js?v=6"></script>
 <script src="/push-navigation.js"></script>
-<script src="/notification-feed.js?v=20261204-abandoned"></script>
+<script src="/notification-feed.js?v=20261205-abuse"></script>
 <link rel="stylesheet" href="/followup-reminders.css?v=20261027-1">
 <script src="/followup-reminders.js?v=20261109-phase8"></script>
 <script src="/order-audit-financials.js?v=20261020-2"></script>
@@ -124354,7 +125136,7 @@ function _spRenderHistoryTab() {
 <link rel="stylesheet" href="/purchase-scan-receive.css?v=20261129-1">
 <script src="/purchase-scan-receive.js?v=20261129-1"></script>
 <link rel="stylesheet" href="/purchase-form.css?v=20261116-2">
-<script src="/invoice-image-upload.js?v=20261127"></script>
+<script src="/invoice-image-upload.js?v=20261206-title"></script>
 <link rel="stylesheet" href="/expense-payees.css?v=20261126-1">
 <script src="/expense-payees.js?v=20261126-1"></script>
 <link rel="stylesheet" href="/shopify-compact-header.css?v=20261110-inline-tabs">

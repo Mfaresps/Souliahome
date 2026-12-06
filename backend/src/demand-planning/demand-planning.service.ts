@@ -203,6 +203,8 @@ export interface DemandLine {
   sellable: number;
   /** Claimed first by older orders outside the selection (oldest-first queue) */
   reservedOlder: number;
+  /** Which older orders hold `reservedOlder`, oldest first — named on the row */
+  reservedOlderOrders?: Array<{ transactionId: string; ref: string; qty: number; date: string }>;
   /** = reservedOlder (kept for old readers) */
   reserved: number;
   /** sellable − reservedOlder — what the selected orders can actually draw on */
@@ -643,6 +645,8 @@ export class DemandPlanningService {
       lastPurchasePriceBySku: Map<string, number>;
       figures: Map<string, StockFigures>;
       reservedOlderBySku: Map<string, number>;
+      reservedOlderBy?: Map<string, Array<{ id: string; qty: number; createdAt: string }>>;
+      refOf?: Map<string, string>;
     },
   ): DemandLine[] {
     return [...buckets.values()]
@@ -690,6 +694,12 @@ export class DemandPlanningService {
           notSellable: f.notSellable,
           sellable: f.sellable,
           reservedOlder,
+          reservedOlderOrders: (ctx.reservedOlderBy?.get(b.sku) || []).map((r) => ({
+            transactionId: r.id,
+            ref: ctx.refOf?.get(r.id) || r.id.slice(-6),
+            qty: r.qty,
+            date: r.createdAt,
+          })),
           reserved: reservedOlder,
           freeToUse,
           shortage,
@@ -900,8 +910,10 @@ export class DemandPlanningService {
       }
     });
 
-    (competing as Array<{ _id: unknown; items?: Array<{ code?: string; qty?: number; productId?: string }>; shopifyCreatedAt?: string; createdAt?: Date }>)
+    const competingRefs = new Map<string, string>();
+    (competing as Array<{ _id: unknown; ref?: string; items?: Array<{ code?: string; qty?: number; productId?: string }>; shopifyCreatedAt?: string; createdAt?: Date }>)
       .forEach((order) => {
+        competingRefs.set(String(order._id), cleanRef(order.ref) || String(order._id).slice(-6));
         const need = new Map<string, number>();
         let unlinked = false;
         (order.items || []).forEach((item) => {
@@ -930,6 +942,8 @@ export class DemandPlanningService {
       lastPurchasePriceBySku,
       figures,
       reservedOlderBySku: allocation.reservedOlder,
+      reservedOlderBy: allocation.reservedOlderBy,
+      refOf: competingRefs,
     });
 
     const analysis = this.summarize(

@@ -20,7 +20,7 @@ const FIXTURE = JSON.parse(
 
 const priced = (over: Partial<BostaPricing> = {}): BostaPricing => ({
   priceAfterVat: 114, priceBeforeVat: 100, shippingFee: 95, sizeEffectCost: 5, insurance: 5, vatRate: 0.14,
-  sizeName: 'Large', cod: 510, deliveredAt: '2026-09-30T10:26:48.754Z', isDelivered: true, priceChanges: [], feesSource: 'log', ...over,
+  sizeName: 'Large', cod: 510, deliveredAt: '2026-09-30T10:26:48.754Z', isDelivered: true, priceChanges: [], feesSource: 'log', onlinePaid: 0, onlineMethod: '', ...over,
 });
 
 const input = (over: any = {}) => ({
@@ -151,5 +151,36 @@ describe('decideSettlement — the decision table', () => {
   it('rounds float noise to piastres before comparing', () => {
     const d = decideSettlement(input({ remaining: 2440, billedShip: 145, pricing: priced({ priceAfterVat: 156.63600000000002, cod: 2440 }) }));
     expect(d).toMatchObject({ fees: 156.64, variance: 11.64, net: 2283.36 });
+  });
+});
+
+describe('Dec 6, 2026 — reviews a Bosta reading settles by itself', () => {
+  it('#3174: an over-limit fee already deducted from the wallet settles (loss booked)', () => {
+    const d = decideSettlement(input({ remaining: 1967, billedShip: 120, pricing: priced({ priceAfterVat: 213.18, cod: 1967, feesSource: 'wallet' }) }));
+    expect(d).toMatchObject({ outcome: 'settle', varianceKind: 'over-large', shipLossAdd: 93.18, net: 1753.82 });
+  });
+
+  it('#3320: the same fee read only from the log still waits (Bosta may still change it)', () => {
+    const d = decideSettlement(input({ remaining: 0, billedShip: 120, pricing: priced({ priceAfterVat: 213.18, cod: 0, feesSource: 'log' }) }));
+    expect(d).toMatchObject({ outcome: 'review', reason: 'variance-over-limit' });
+  });
+
+  it('#3314: paid online through Bosta (COD 0, Flash SUCCEEDED) counts as collected', () => {
+    const raw = { ...FIXTURE, cod: 0, paymentInfo: { amount: 2022, capturedStatus: 'SUCCEEDED', method: 'flash' },
+      wallet: { cashCycle: { bosta_fees: '99.18', cod: '0.00' } } };
+    const p = parseBostaSettlementPricing(raw)!;
+    expect(p).toMatchObject({ cod: 2022, onlinePaid: 2022, onlineMethod: 'flash', priceAfterVat: 99.18, feesSource: 'wallet' });
+    expect(decideSettlement(input({ remaining: 2022, pricing: p }))).toMatchObject({ outcome: 'settle', net: 1922.82 });
+  });
+
+  it('a payment that did not succeed is not money', () => {
+    const p = parseBostaPricing({ ...FIXTURE, cod: 0, paymentInfo: { amount: 510, capturedStatus: 'FAILED', method: 'VISA' } })!;
+    expect(p).toMatchObject({ cod: 0, onlinePaid: 0 });
+    expect(decideSettlement(input({ pricing: p }))).toMatchObject({ outcome: 'review', reason: 'cod-mismatch' });
+  });
+
+  it('#3017: paid online 910 against 860 owed is still a real disagreement', () => {
+    const p = parseBostaPricing({ ...FIXTURE, cod: 0, paymentInfo: { amount: 910, capturedStatus: 'SUCCEEDED', method: 'flash' } })!;
+    expect(decideSettlement(input({ remaining: 860, pricing: p }))).toMatchObject({ outcome: 'review', reason: 'cod-mismatch' });
   });
 });

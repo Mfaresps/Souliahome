@@ -283,7 +283,8 @@ export class ShopifyController {
     }),
   )
   async uploadDepositReceipt(@Param('id') id: string, @UploadedFile() file: any, @Request() req: any) {
-    return this.depositReceipts.uploadDraft(id, file, actorOf(req));
+    // Multipart field (no DTO): «إرسال للمراجعة رغم التطابق» keeps a matched image as a draft.
+    return this.depositReceipts.uploadDraft(id, file, actorOf(req), { duplicateReview: req.body?.duplicateReview === '1' });
   }
 
   /**

@@ -12,7 +12,6 @@ body.dark-mode{--abn-brand:#3c9a66}
    flat tiles, 12px label, 28px figure. Four tiles here instead of five. */
 #abn-kpis .spk-grid.abn-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 #abn-kpis .spk-grid.abn-kpi-grid > .spk-tile{grid-column:auto}
-#abn-kpis .spk-tile{cursor:default}
 #abn-kpis .spk-actions{margin-inline-start:auto;display:flex;align-items:center;gap:6px}
 
 /* Notices */
@@ -366,14 +365,10 @@ body.dark-mode :is(#sp-peek,#abn-fu-menu) .abn-hint.is-close{color:#fca5a5}
    ground uses the deeper #DB2777 / #BE185D so it stays readable (white on #EC4899 is only 3.5:1). */
 :root{--abn-pink:#EC4899;--abn-pink-strong:#DB2777;--abn-pink-ink:#BE185D;--abn-pink-soft:#FCE7F3}
 body.dark-mode{--abn-pink:#F472B6;--abn-pink-strong:#DB2777;--abn-pink-ink:#FBCFE8;--abn-pink-soft:rgba(236,72,153,.2)}
-#page-shopify-orders #abn-kpis .spk-tile .spk-val{color:var(--abn-pink)}
-#page-shopify-orders #abn-kpis .spk-tile.is-zero .spk-val{color:var(--text)}
-#page-shopify-orders #abn-kpis .spk-head .spk-icon-btn.is-set{color:var(--abn-pink-strong);border-color:color-mix(in srgb,var(--abn-pink) 45%,var(--border));background:var(--abn-pink-soft)}
+/* The summary cards are the orders tab's cards — its colours, not the page's pink (owner, Dec 4, 2026). */
 .abn-recent{background:var(--abn-pink-soft);color:var(--abn-pink-ink)}
 body.dark-mode .abn-recent{background:var(--abn-pink-soft);color:var(--abn-pink-ink)}
 /* The carts report (SouliaAbandoned.openReport): the orders report's window, in the page's pink. */
-#page-shopify-orders #abn-kpis .abn-report-btn{color:var(--abn-pink-strong);border-color:color-mix(in srgb,var(--abn-pink) 40%,var(--border))}
-#page-shopify-orders #abn-kpis .abn-report-btn:hover:not(:disabled){background:var(--abn-pink-soft)}
 .abn-rep-period{color:var(--abn-pink-strong);font-weight:600}
 body.dark-mode .abn-rep-period{color:var(--abn-pink)}
 .abn-rep-actions .btn-primary{background:var(--abn-pink-strong);border-color:var(--abn-pink-strong);color:#fff}

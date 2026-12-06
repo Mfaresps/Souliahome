@@ -57,7 +57,8 @@ fs.mkdirSync(output, { recursive: true });
             if (url.endsWith('/delivery')) row.workflow.replacementDeliveredAt = new Date().toISOString();
             if (url.endsWith('/settle')) { row.workflow.carrierSettlement = { cost: body.actualCost }; row.workflow.stage = 'closed'; }
             row.workflow.history.push({ action: url.split('/').at(-1), by: 'Operator', at: new Date().toISOString() });
-            return structuredClone(row);
+            // The controller answers a write with describe(): marked `described`, so the page reuses it.
+            return { ...structuredClone(row), described: true };
           }
           return structuredClone(row);
         };
@@ -78,7 +79,7 @@ fs.mkdirSync(output, { recursive: true });
       await page.screenshot({ path: path.join(output, `saving-${lang}.png`) });
       await page.evaluate(() => { holdSave = false; finishSave(); });
       await page.waitForSelector('[data-as-action=delivery]:not([disabled])');
-      assert.equal(await page.evaluate(() => releases.length), 3, 'all slow list refreshes are still unresolved');
+      assert.equal(await page.evaluate(() => releases.length), 2, 'returns + transactions refreshes are still unresolved; stock is not re-read off its page');
       assert.equal(await getCount(), initialGets, 'saved response avoids another case GET');
       assert.equal(await page.evaluate(() => calls.filter(call => call.url.endsWith('/receive')).length), 1, 'double submit cannot repeat receipt');
       await page.$eval('[data-as-action=delivery]', button => button.click());
@@ -90,7 +91,8 @@ fs.mkdirSync(output, { recursive: true });
       assert.equal(await getCount(), initialGets);
       // A second committed step while refresh is pending queues one fresh pass.
       await page.evaluate(() => { holdRefresh = false; releases.splice(0).forEach(resolve => resolve()); });
-      await page.waitForFunction(() => calls.filter(call => call.url === '/transactions/inventory').length === 2);
+      await page.waitForFunction(() => calls.filter(call => call.url === '/returns').length === 2);
+      assert.equal(await page.evaluate(() => calls.filter(call => call.url === '/transactions/inventory').length), 0, 'stock is refreshed by inventory:changed, not after every step');
       await page.$eval('[data-as-action=settle]', button => button.click());
       const inventoryReads = await page.evaluate(() => calls.filter(call => call.url === '/transactions/inventory').length);
       await page.evaluate(() => {

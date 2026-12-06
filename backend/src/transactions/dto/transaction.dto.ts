@@ -504,6 +504,19 @@ export class CloseFailedDeliveryDto {
   @IsOptional()
   readonly refundAmount?: number;
 
+  /**
+   * Other costs the customer is charged on a failure they caused — packaging and the like (Dec 6, 2026).
+   * Deducted from the refund together with the carrier fee; ignored for a courier fault.
+   */
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  readonly otherCharges?: number;
+
+  @IsString()
+  @IsOptional()
+  readonly otherChargesNote?: string;
+
   @IsString()
   @IsOptional()
   readonly note?: string;
@@ -511,15 +524,28 @@ export class CloseFailedDeliveryDto {
 
 /** Sending the order out again on a fresh waybill — same transaction, same ref. */
 export class ReshipTransactionDto {
+  /**
+   * Who caused the failure (Dec 6, 2026). 'courier' → Soulia carries the failed waybill, the customer
+   * pays nothing more. 'customer' → `customerCharge` is added to the invoice as «رسوم إعادة التوصيل».
+   */
+  @IsIn(['courier', 'customer'])
+  readonly fault: string;
+
+  /** What Bosta charged for the failed waybill (pre-filled from Bosta, editable). A cost, never a vault entry. */
   @IsNumber()
   @Min(0)
   @IsOptional()
-  readonly addShipCost?: number;
+  readonly carrierFee?: number;
 
-  /** true (default) bills the retry to the customer; false makes it a company cost. */
-  @IsBoolean()
+  @IsIn(['bosta', 'manual'])
   @IsOptional()
-  readonly chargeCustomer?: boolean;
+  readonly carrierFeeSource?: string;
+
+  /** Redelivery fee the customer pays — customer fault only (ignored for a courier fault). */
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  readonly customerCharge?: number;
 
   @IsString()
   @IsOptional()

@@ -1,0 +1,329 @@
+/* «خدمة ما بعد البيع» page (Dec 6, 2026) — after-sales-page.js. Colour carries state only: amber = a decision
+   or a settlement is waiting, green = done, grey = stopped; everything else is neutral ink. */
+/* Colours are the system's own (index.html :root / body.dark-mode, the Movements status colours) — no palette of
+   this page's own. */
+#page-after-sales{--asp-line:var(--border);--asp-ink:var(--text);--asp-muted:var(--muted);--asp-soft:var(--surface2);--asp-card:var(--surface);--asp-wait:#c2410c;--asp-wait-bg:#fff7ed;--asp-wait-line:#fdba74;--asp-ok:#15803d;--asp-off:var(--muted)}
+body.dark-mode #page-after-sales{--asp-wait:#fb923c;--asp-wait-bg:#431407;--asp-wait-line:#9a3412;--asp-ok:#4ade80}
+.asp{max-width:1240px;margin:0 auto}
+.asp-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.asp-muted{color:var(--asp-muted);font-size:12px}
+
+/* Head + tabs */
+.asp-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.asp-head .page-title{margin:0}.asp-head .page-subtitle{margin:4px 0 0}
+.asp-head-actions{display:flex;align-items:center;gap:8px}
+.asp-icon-btn{width:36px;height:36px;min-height:36px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.asp-new{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:8px 16px;font-weight:600;white-space:nowrap}
+.asp-tabs{display:flex;gap:4px;margin:18px 0 20px;border-bottom:1px solid var(--asp-line);overflow-x:auto;scrollbar-width:none}
+.asp-tab{position:relative;border:0;background:none;color:var(--asp-muted);font:inherit;font-size:14px;font-weight:500;padding:10px 14px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.asp-tab:hover{color:var(--asp-ink)}
+.asp-tab.is-on{color:var(--asp-ink);font-weight:600}
+.asp-tab.is-on::after{content:'';position:absolute;inset-inline:10px;bottom:-1px;height:2px;border-radius:2px;background:var(--primary,#287c53)}
+body.dark-mode .asp-tab.is-on::after{background:var(--accent,#4ade80)}
+.asp-tab:focus-visible{outline:2px solid var(--primary,#287c53);outline-offset:-2px;border-radius:6px}
+.asp-tab-n{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--asp-wait-bg);color:var(--asp-wait);border:1px solid var(--asp-wait-line);font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+
+/* Section heads */
+.asp-sec-head{margin-bottom:12px}
+.asp-sec-head h3{display:flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:600;color:var(--asp-ink)}
+.asp-sec-head p{margin:4px 0 0;color:var(--asp-muted);font-size:12.5px;line-height:1.7}
+.asp-count{min-width:22px;height:22px;padding:0 7px;border-radius:11px;background:var(--asp-wait-bg);color:var(--asp-wait);font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+
+/* Pending decisions — the one block that stands out */
+.asp-pending{margin-bottom:28px}
+.asp-pending-list{border:1px solid var(--asp-line);border-radius:12px;background:var(--asp-card);overflow:hidden}
+.asp-prow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:16px;align-items:center;padding:14px 16px;border-top:1px solid var(--asp-line);border-inline-start:3px solid var(--asp-wait-line);cursor:pointer;transition:background .15s}
+.asp-prow:first-child{border-top:0}
+.asp-prow:hover{background:var(--asp-soft)}
+.asp-prow:focus-visible{outline:2px solid var(--primary,#287c53);outline-offset:-2px}
+.asp-prow-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.asp-prow-line strong{font-size:14px;font-weight:600}
+.asp-prow-meta{margin-top:4px;color:var(--asp-muted);font-size:12px;line-height:1.7}
+.asp-flag{color:var(--asp-wait);font-weight:600}
+.asp-prow-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.asp-prow-acts .btn{min-height:34px;white-space:nowrap}
+
+/* Kind + stage */
+.asp-kind{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:6px;background:var(--asp-soft);color:var(--asp-ink);white-space:nowrap}
+.asp-kind svg{color:var(--asp-muted)}
+.asp-stage{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--asp-ink);white-space:nowrap}
+.asp-stage i{width:7px;height:7px;border-radius:50%;background:var(--asp-ink);opacity:.45;flex:0 0 7px}
+.asp-stage[data-tone="wait"]{color:var(--asp-wait);font-weight:600}.asp-stage[data-tone="wait"] i{background:var(--asp-wait);opacity:1}
+.asp-stage[data-tone="ok"] i{background:var(--asp-ok);opacity:1}
+.asp-stage[data-tone="off"]{color:var(--asp-muted)}.asp-stage[data-tone="off"] i{background:var(--asp-off);opacity:1}
+
+/* Toolbar */
+.asp-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.asp-seg{display:inline-flex;padding:3px;border-radius:10px;background:var(--asp-soft);gap:2px;overflow-x:auto;max-width:100%;scrollbar-width:none}
+.asp-seg-btn{border:0;background:none;font:inherit;font-size:13px;color:var(--asp-muted);padding:6px 12px;border-radius:8px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.asp-seg-btn span{font-size:11.5px;font-variant-numeric:tabular-nums;opacity:.8}
+.asp-seg-btn.is-on{background:var(--asp-card);color:var(--asp-ink);font-weight:600;box-shadow:0 1px 2px #0000001a}
+.asp-seg-btn:focus-visible{outline:2px solid var(--primary,#287c53);outline-offset:-2px}
+.asp-search{position:relative;display:flex;align-items:center;flex:1;min-width:220px;max-width:420px;margin-inline-start:auto}
+.asp-search svg{position:absolute;inset-inline-start:11px;color:var(--asp-muted);pointer-events:none}
+.asp-search input{width:100%;height:38px;padding-inline:34px 12px;font:inherit;font-size:13px;box-sizing:border-box}
+
+/* Case table */
+.asp-table-wrap{border:1px solid var(--asp-line);border-radius:12px;background:var(--asp-card);overflow-x:auto}
+.asp-table{width:100%;border-collapse:collapse;font-size:13px}
+.asp-table th{text-align:start;font-size:12px;font-weight:500;color:var(--asp-muted);padding:10px 12px;border-bottom:1px solid var(--asp-line);background:var(--asp-soft);white-space:nowrap}
+.asp-table td{padding:11px 12px;border-top:1px solid var(--asp-line);vertical-align:middle}
+.asp-table tbody tr:first-child td{border-top:0}
+.asp-table tbody tr{cursor:pointer;transition:background .15s}
+.asp-table tbody tr:hover{background:var(--asp-soft)}
+.asp-table tbody tr:focus-visible{outline:2px solid var(--primary,#287c53);outline-offset:-2px}
+.asp-num{text-align:end!important}
+.asp-cell-req{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.asp-ref{font-size:12.5px;color:var(--asp-muted);font-variant-numeric:tabular-nums}
+.asp-cell-cust strong{display:block;font-weight:600;font-size:13.5px}
+.asp-cell-cust small{color:var(--asp-muted);font-size:12px}
+.asp-ship{display:flex;flex-direction:column;align-items:flex-start;gap:4px;font-size:12px;color:var(--asp-muted);font-variant-numeric:tabular-nums}
+.asp-money{display:inline-flex;flex-direction:column;align-items:flex-end;gap:1px;line-height:1.35}
+.asp-money small{color:var(--asp-muted);font-size:11px}
+.asp-money bdi{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.asp-date{color:var(--asp-muted);white-space:nowrap;font-size:12.5px}
+.asp-go{width:1%;text-align:end;color:var(--asp-muted);padding-inline:4px 12px!important}
+.asp-table tbody tr:hover .asp-go{color:var(--asp-ink)}
+.asp-more{display:flex;justify-content:center;margin-top:12px}
+
+/* States */
+.asp-empty{text-align:center;padding:40px 20px;border:1px dashed var(--asp-line);border-radius:12px;background:var(--asp-card)}
+.asp-empty strong{display:block;font-size:14px;color:var(--asp-ink)}
+.asp-empty p{margin:6px auto 14px;color:var(--asp-muted);font-size:13px;max-width:460px;line-height:1.8}
+.asp-empty .btn{display:inline-flex;align-items:center;gap:6px}
+.asp-empty.is-error strong{color:#dc2626}
+.asp-alert{padding:10px 14px;border-radius:10px;background:#fee2e2;color:#dc2626;font-size:13px;margin-bottom:14px}
+body.dark-mode .asp-alert{background:#450a0a;color:#f87171}
+.asp-skel{display:grid;gap:8px}
+.asp-skel div{height:52px;border-radius:10px;background:linear-gradient(90deg,var(--asp-soft) 25%,var(--asp-line) 50%,var(--asp-soft) 75%);background-size:200% 100%;animation:aspShimmer 1.2s linear infinite}
+@keyframes aspShimmer{to{background-position:-200% 0}}
+
+/* New request — step 1 */
+.asp-pick{max-width:900px;margin:0 auto}
+.asp-pick-head,.as-surface>.as-head{display:flex;align-items:center;justify-content:flex-start;gap:14px;padding:0 0 14px;border-bottom:1px solid var(--asp-line);margin-bottom:18px;background:none}
+.asp-pick-head h2{margin:0;font-size:18px;font-weight:600}
+.asp-pick-head p{margin:3px 0 0;color:var(--asp-muted);font-size:12.5px}
+.as-page-back{display:inline-flex!important;align-items:center;gap:4px;width:auto!important;height:36px!important;min-width:0!important;padding:0 12px 0 10px!important;border-radius:9px!important;border:1px solid var(--asp-line)!important;background:var(--asp-card)!important;color:var(--asp-ink)!important;font:inherit!important;font-size:13px!important;cursor:pointer;flex:0 0 auto}
+.as-page-back:hover{background:var(--asp-soft)!important}
+.asp-steps{list-style:none;display:flex;gap:18px;margin:0 0 16px;padding:0;font-size:12.5px;color:var(--asp-muted)}
+.asp-steps li{display:flex;align-items:center;gap:7px}
+.asp-steps span{width:22px;height:22px;border-radius:50%;border:1px solid var(--asp-line);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600}
+.asp-steps li.is-on{color:var(--asp-ink);font-weight:600}
+.asp-steps li.is-on span{background:var(--primary,#287c53);border-color:var(--primary,#287c53);color:#fff}
+body.dark-mode .asp-steps li.is-on span{background:var(--accent,#4ade80);border-color:var(--accent,#4ade80);color:#0c1710}
+.asp-search-lg{max-width:none;margin:0}
+.asp-search-lg input{height:46px;font-size:15px}
+.asp-pick-note{margin:8px 2px 18px;color:var(--asp-muted);font-size:12px;line-height:1.8}
+.asp-pick-cap{font-size:12px;color:var(--asp-muted);margin:0 2px 8px}
+[data-asp-pick-results].is-stale{opacity:.55;transition:opacity .15s}
+.asp-pick-list{border:1px solid var(--asp-line);border-radius:12px;background:var(--asp-card);overflow:hidden}
+.asp-inv{display:flex;align-items:center;gap:16px;padding:14px 16px;border-top:1px solid var(--asp-line)}
+.asp-inv:first-child{border-top:0}
+.asp-inv-main{flex:1;min-width:0}
+.asp-inv-line{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.asp-inv-line .asp-ref{font-size:13.5px;font-weight:600;color:var(--asp-ink)}
+.asp-inv-line strong{font-size:14px;font-weight:600}
+.asp-inv-items{margin-top:4px;font-size:12.5px;color:var(--asp-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asp-inv-meta{display:flex;align-items:center;gap:14px;margin-top:6px;flex-wrap:wrap}
+.asp-inv-acts{display:flex;gap:6px;flex:0 0 auto}
+.asp-inv-acts .btn{display:inline-flex;align-items:center;gap:6px;min-height:36px}
+.asp-inv.is-off .asp-inv-line,.asp-inv.is-off .asp-inv-items{opacity:.6}
+.asp-why{max-width:200px;text-align:end;line-height:1.6}
+.asp-open-case{border:0;background:none;padding:0;font:inherit;font-size:12px;color:var(--asp-wait);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+
+/* The surface: the after-sales flows drawn in the page instead of their window */
+.as-dialog.as-surface{width:auto;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none;background:transparent;padding:0;overflow:visible;position:static}
+.as-surface[hidden]{display:none!important}
+.as-surface>.as-head>div:first-of-type{flex:1;min-width:0}
+.as-surface>.as-head h2{font-size:18px;font-weight:600;display:flex;align-items:center;gap:8px}
+.as-surface .as-body{max-height:none;overflow:visible;padding:0}
+.as-surface.is-tab>.as-head{display:none}
+.as-surface .as-complaint-nav{margin-inline-start:auto}
+/* The request form: the page scrolls, the footer stays in reach at the bottom of the window. */
+.as-surface.as-create-dialog{display:block}
+.as-surface.as-create-dialog .as-body,.as-surface.as-create-dialog [data-as-create]{overflow:visible;display:block}
+.as-surface .as-create-content{padding:0;overflow:visible}
+.as-surface.as-create-dialog .as-foot{position:sticky;bottom:0;z-index:5;margin-top:16px;padding:12px 16px;border:1px solid var(--asp-line);border-radius:12px;background:var(--asp-card);box-shadow:0 -6px 18px #0f172a12}
+.as-surface .as-grid{gap:18px}
+.as-surface.is-tab [data-as-report-results]{margin-top:6px}
+.as-surface.is-tab form.as-two{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--asp-line);border-radius:12px;background:var(--asp-card)}
+.as-surface.is-tab form.as-two>.btn{width:auto;flex:0 0 auto;min-height:38px;padding:7px 16px}
+.as-surface.is-tab form.as-two>.btn-primary{margin-inline-start:auto}
+.as-surface.is-tab form.as-two>.as-field{margin:0;flex:0 1 180px}
+.as-surface.as-success-dialog .as-body{max-width:620px;margin:0 auto}
+/* Mobile: no sideways scroll and the page scrolls (the shell hides overflow-x on phones). */
+#main:has(#page-after-sales.active),#page-after-sales{overflow-x:clip}
+
+@media (max-width:900px){
+  .asp-prow{grid-template-columns:minmax(0,1fr) auto}
+  .asp-prow-acts{grid-column:1/-1;justify-content:flex-start}
+  .asp-table thead{display:none}
+  .asp-table,.asp-table tbody,.asp-table tr,.asp-table td{display:block;width:auto}
+  .asp-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 14px;border-top:1px solid var(--asp-line)}
+  .asp-table tbody tr:first-child{border-top:0}
+  .asp-table td{padding:0;border:0}
+  .asp-table td:nth-child(1){grid-column:1}.asp-table td:nth-child(5){grid-column:2;grid-row:1/3;align-self:center}
+  .asp-table td:nth-child(2){grid-column:1}
+  .asp-table td:nth-child(3),.asp-table td:nth-child(4){grid-column:1/-1}
+  .asp-table td:nth-child(6){grid-column:1/-1;font-size:12px}
+  .asp-table td.asp-go{display:none}
+  .asp-table td.is-empty{display:none}
+}
+@media (max-width:640px){
+  .asp-head{gap:12px}.asp-head-actions{width:100%}.asp-new{flex:1;justify-content:center}
+  .asp-tabs{margin:14px -12px 16px;padding:0 12px}
+  .asp-search{min-width:0;max-width:none;flex-basis:100%;margin:0}
+  .asp-inv{flex-direction:column;align-items:stretch;gap:10px}
+  .asp-inv-acts .btn{flex:1;justify-content:center}
+  .asp-why{max-width:none;text-align:start}
+  .asp-inv-items{white-space:normal}
+  .asp-pick-head,.as-surface>.as-head{flex-wrap:wrap}
+}
+@media (prefers-reduced-motion:reduce){.asp-skel div{animation:none}.asp-prow,.asp-table tbody tr{transition:none}}
+
+/* ── System components (owner, Dec 6, 2026: «use the system's colours»). ──
+   Tables = the .ent-table-card shell + the global th/td rules (index.html: th on --surface2 in --muted, rows divided
+   by --border, hover --primary-pale). Fields = the global field (--surface, --border, --radius, focus --accent). */
+#page-after-sales :is(.asp-table-wrap,.asp-pending-list,.asp-pick-list,.as-report-table-wrap){background:var(--bg);border:1px solid var(--border);border-radius:12px;box-shadow:0 1px 2px rgba(15,31,22,.04)}
+body.dark-mode #page-after-sales :is(.asp-table-wrap,.asp-pending-list,.asp-pick-list,.as-report-table-wrap){box-shadow:0 1px 2px rgba(0,0,0,.25)}
+#page-after-sales :is(.asp-table,.as-report-table) th{background:var(--surface2);color:var(--muted);font-weight:var(--fw-th);font-size:.8rem;border-bottom:1px solid var(--border)}
+#page-after-sales :is(.asp-table,.as-report-table) td{border-color:var(--border)}
+#page-after-sales :is(.asp-table tbody tr,.as-report-table tbody tr,.asp-prow):hover{background:var(--primary-pale)}
+#page-after-sales .as-kpi{background:var(--bg);border-color:var(--border)}
+#page-after-sales :is(.as-field input,.as-field select,.as-field textarea,.as-input,.asp-search input){background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);color:var(--text)}
+#page-after-sales :is(.as-field input,.as-field select,.as-field textarea,.as-input,.asp-search input):focus{border-color:var(--accent);box-shadow:var(--ring-focus,none);outline:none}
+#page-after-sales .as-surface.is-tab form.as-two{background:var(--bg);border-color:var(--border)}
+#page-after-sales .as-surface.is-tab .as-foot{background:transparent;border-top:1px solid var(--border);padding:14px 0 0}
+
+/* Pending request buttons (owner, Dec 6, 2026): approve / reject with icons, open and edit as icons only.
+   Reject uses the system's «ملغي» red. */
+.asp-prow-acts{align-items:center}
+.asp-act{display:inline-flex;align-items:center;gap:6px}
+.asp-act svg{flex:0 0 auto}
+.asp-act-reject{color:#dc2626;border-color:#fca5a5}
+.asp-act-reject:hover,.asp-act-reject:focus-visible{background:#fee2e2;border-color:#dc2626;color:#b91c1c}
+body.dark-mode .asp-act-reject{color:#f87171;border-color:#7f1d1d}
+body.dark-mode .asp-act-reject:hover,body.dark-mode .asp-act-reject:focus-visible{background:#450a0a;border-color:#f87171;color:#fca5a5}
+.asp-icon-btn{display:inline-grid;place-items:center;width:34px;min-width:34px;height:34px;padding:0}
+.asp-icon-btn svg{display:block}
+.asp-pick-prompt>svg{width:22px;height:22px;color:var(--asp-muted);margin:0 auto 8px;display:block}
+/* The case files' stage = the shared stage chip (after-sales.css): its colour wins over the older dot rules. */
+.asp-stage.as-stage-chip,.asp-stage.as-stage-chip[data-tone]{gap:6px;font-size:12px;font-weight:600;color:var(--st)}
+.asp-stage.as-stage-chip[data-stage=cancelled]{font-weight:500}
+.asp-table .as-stage-chip{white-space:normal;align-items:flex-start;text-align:start;max-width:220px}
+.asp-table .as-stage-chip svg{margin-top:2px}
+/* A case opened from a complaint, on the page: one header line — «الطلبات», the title, and «رجوع لملف الشكوى» at
+   the end with the complaint number — no white strips; the form footer sits on the page, not in a white band. */
+#asp-surface[data-as-from-complaint]>.as-head{flex-wrap:nowrap;align-items:center;background:none;padding:0 0 14px}
+#asp-surface .as-complaint-nav{flex:0 1 auto;flex-basis:auto;margin-inline-start:auto;padding:0;border:0;gap:10px;flex-direction:row-reverse;justify-content:flex-start}
+#asp-surface .as-complaint-nav .btn{min-height:36px;padding:0 12px;font-size:13px;border-radius:9px}
+#asp-surface .as-complaint-nav>span{font-size:12px;text-align:end;white-space:nowrap}
+#asp-surface .as-complaint-nav small{display:block}
+#asp-surface:not(.as-create-dialog) .as-foot{position:static;background:none;padding:14px 0 0;margin-top:18px;border-top:1px solid var(--asp-line)}
+#asp-surface [data-as-receive]>.as-receive-quick{margin-bottom:12px}
+@media (max-width:760px){
+  #asp-surface[data-as-from-complaint]>.as-head{flex-wrap:wrap}
+  #asp-surface .as-complaint-nav{flex-basis:100%;margin-inline-start:0}
+}
+
+/* Opened from an invoice (owner, Dec 6, 2026): that invoice, then «ما نوع الطلب؟» — two large choices. */
+.asp-for{display:grid;gap:14px;animation:aspForIn .26s cubic-bezier(.2,.7,.2,1)}
+.asp-for-inv .asp-inv-acts{align-self:center}
+.asp-other-inv{font-size:12.5px}
+.asp-for-q{margin:6px 0 0;font-size:15px;font-weight:600;color:var(--text)}
+.asp-kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.asp-type{display:flex;align-items:center;gap:14px;width:100%;min-height:0;margin:0;padding:18px;border:1px solid var(--border);border-radius:12px;background:var(--surface,var(--bg));color:var(--text);font:inherit;text-align:start;cursor:pointer;transition:border-color .18s ease,background-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.asp-type:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--border));background:color-mix(in srgb,var(--accent) 4%,var(--bg));box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 10%,transparent)}
+.asp-type:active{transform:translateY(1px)}
+.asp-type:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.asp-type-ico{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;background:color-mix(in srgb,var(--accent) 10%,var(--bg));color:var(--accent)}
+.asp-type-ico svg{width:22px;height:22px}
+.asp-type-text{display:grid;gap:4px;min-width:0}
+.asp-type-text strong{font-size:15px;font-weight:600}
+.asp-type-text small{font-size:12.5px;line-height:1.6;color:var(--muted)}
+@keyframes aspForIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(max-width:640px){.asp-kinds{grid-template-columns:1fr}.asp-type{padding:14px}}
+@media(prefers-reduced-motion:reduce){.asp-for{animation:none}.asp-type{transition:none}}
+.asp-for-inv{border:1px solid var(--border);border-radius:12px;background:var(--surface,var(--bg))}
+.asp-pick .asp-search[hidden],.asp-pick .asp-pick-note[hidden]{display:none!important}
+
+/* ── Layout round 2 (owner, Dec 6, 2026): a real page header, white cards on the grey page, one search/filter box like
+   Movements and Shopify orders, the table and its pages inside the same card. ── */
+/* compact-pages.css hides every page title (the shell path names the page); this page keeps its own header. */
+#main #page-after-sales .asp-head .page-title{display:block!important;font-size:20px;font-weight:700;line-height:1.4;color:var(--asp-ink)}
+#main #page-after-sales .asp-head .page-subtitle{display:block!important;font-size:13px;color:var(--asp-muted)}
+#page-after-sales .asp-head{align-items:center;padding-block:4px 2px}
+#page-after-sales .asp-tabs{margin:14px 0 18px}
+/* Cards: white on the page, a hairline and a soft shadow — the contrast the list was missing. */
+#page-after-sales :is(.asp-pending,.asp-board){background:var(--asp-card);border:1px solid var(--asp-line);border-radius:14px;box-shadow:0 1px 2px rgba(15,23,42,.04),0 4px 14px rgba(15,23,42,.04)}
+body.dark-mode #page-after-sales :is(.asp-pending,.asp-board){box-shadow:none}
+#page-after-sales .asp-pending{margin-bottom:20px;overflow:hidden}
+#page-after-sales .asp-pending .asp-sec-head{margin:0;padding:14px 16px 12px;border-bottom:1px solid var(--asp-line)}
+#page-after-sales .asp-pending .asp-sec-head h3{font-size:15px}
+#page-after-sales .asp-pending-list{border:0;border-radius:0;background:transparent}
+#page-after-sales .asp-pending .asp-prow:first-child{border-top:0}
+#page-after-sales .asp-count.is-quiet{background:var(--asp-soft);color:var(--asp-muted);border-color:var(--asp-line)}
+#page-after-sales .asp-board{overflow:visible}
+#page-after-sales .asp-board-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px 0}
+#page-after-sales .asp-board-head h3{display:flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:600;color:var(--asp-ink)}
+/* The search / filter box: one bordered field — [filter ▾ | search … | results]. */
+#page-after-sales .asp-field{position:relative;z-index:5;display:flex;align-items:center;gap:0;margin:12px 16px;min-height:42px;border:1px solid var(--asp-line);border-radius:10px;background:var(--asp-card);transition:border-color .15s,box-shadow .15s}
+#page-after-sales .asp-field:focus-within{border-color:var(--accent,#2d7a4f);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#2d7a4f) 14%,transparent)}
+#page-after-sales .asp-vsel{position:relative;flex:0 0 auto}
+#page-after-sales .asp-vsel-btn{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 12px;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--asp-ink);cursor:pointer;border-radius:9px;white-space:nowrap}
+#page-after-sales .asp-vsel-btn:hover{background:var(--asp-soft)}
+#page-after-sales .asp-vsel-btn:focus-visible{outline:2px solid var(--accent,#2d7a4f);outline-offset:-2px}
+#page-after-sales .asp-vsel-btn>svg:first-child{color:var(--asp-muted)}
+#page-after-sales .asp-vsel-n{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--asp-soft);color:var(--asp-muted);font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+#page-after-sales .asp-vsel-btn[aria-expanded="true"] .asp-vsel-chev{transform:rotate(180deg)}
+#page-after-sales .asp-vsel-chev{transition:transform .15s;color:var(--asp-muted)}
+#page-after-sales .asp-vpop{position:absolute;top:calc(100% + 6px);inset-inline-start:0;min-width:240px;padding:6px;border:1px solid var(--asp-line);border-radius:12px;background:var(--asp-card);box-shadow:0 12px 32px rgba(15,23,42,.16);z-index:30}
+#page-after-sales .asp-vpop[hidden]{display:none}
+body.dark-mode #page-after-sales .asp-vpop{background:var(--surface2);box-shadow:0 12px 32px rgba(0,0,0,.5)}
+#page-after-sales .asp-vpop-h{padding:8px 10px 4px;font-size:11px;font-weight:600;color:var(--asp-muted)}
+#page-after-sales .asp-vpop-h+.asp-vopt{margin-top:0}
+#page-after-sales .asp-vpop .asp-vpop-h:not(:first-child){margin-top:4px;border-top:1px solid var(--asp-line);padding-top:10px}
+#page-after-sales .asp-vopt{display:grid;grid-template-columns:minmax(0,1fr) auto 16px;align-items:center;gap:10px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:none;font:inherit;font-size:13px;color:var(--asp-ink);text-align:start;cursor:pointer}
+#page-after-sales .asp-vopt>span{display:inline-flex;align-items:center;gap:7px}
+#page-after-sales .asp-vopt>b{font-size:11.5px;font-weight:600;color:var(--asp-muted);font-variant-numeric:tabular-nums}
+#page-after-sales .asp-vopt:hover,#page-after-sales .asp-vopt:focus-visible{background:var(--asp-soft);outline:none}
+#page-after-sales .asp-vopt.is-on{font-weight:600;color:var(--accent,#2d7a4f)}
+#page-after-sales .asp-vopt.is-on>b{color:inherit}
+#page-after-sales .asp-field-sep{width:1px;align-self:stretch;margin:8px 0;background:var(--asp-line)}
+#page-after-sales .asp-field-q{position:relative;display:flex;align-items:center;flex:1 1 auto;min-width:0;margin:0}
+#page-after-sales .asp-field-q svg{position:absolute;inset-inline-start:12px;color:var(--asp-muted);pointer-events:none}
+#page-after-sales .asp-field-q input{width:100%;height:40px;min-height:0;padding-inline:36px 10px;border:0!important;background:transparent!important;box-shadow:none!important;outline:none!important;font:inherit;font-size:13px;color:var(--asp-ink)}
+#page-after-sales .asp-field-count{flex:0 0 auto;padding-inline:12px;font-size:12px;color:var(--asp-muted);white-space:nowrap}
+#page-after-sales .asp-field-count b{color:var(--asp-ink);font-variant-numeric:tabular-nums}
+/* The table lives in the card: no second frame; the header row is tinted. */
+#page-after-sales .asp-board .asp-table-wrap{border:0;border-top:1px solid var(--asp-line);border-radius:0;background:transparent}
+#page-after-sales .asp-board .asp-table th{background:var(--asp-soft);font-weight:600;color:var(--asp-muted)}
+#page-after-sales .asp-board .asp-empty{margin:0 16px 16px}
+#page-after-sales .asp-pager{margin:0;padding:10px 16px 12px;border-top:1px solid var(--asp-line);justify-content:flex-end}
+#page-after-sales .asp-pager:empty{display:none}
+@media(max-width:760px){
+  #page-after-sales .asp-field{flex-wrap:wrap;margin:10px 12px}
+  #page-after-sales .asp-vsel{flex:1 1 100%;border-bottom:1px solid var(--asp-line)}
+  #page-after-sales .asp-vsel-btn{width:100%;justify-content:flex-start}
+  #page-after-sales .asp-vsel-btn .asp-vsel-chev{margin-inline-start:auto}
+  #page-after-sales .asp-field-sep{display:none}
+  #page-after-sales .asp-vpop{inset-inline:0;min-width:0}
+  #main #page-after-sales .asp-head .page-title{font-size:17px}
+}
+
+/* ── Unsubmitted drafts (owner, Dec 6, 2026) — the system's quiet card rows; no colour of its own ─────────────── */
+.asp-drafts{margin-bottom:28px}
+.asp-drafts .asp-sec-head h3>svg{color:var(--muted)}
+.asp-draft-list{border:1px solid var(--border);border-radius:12px;background:var(--bg);box-shadow:0 1px 2px rgba(15,31,22,.04);overflow:hidden}
+.asp-drow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 16px;border-top:1px dashed var(--border)}
+.asp-drow:first-child{border-top:0}
+.asp-drow.is-other .asp-prow-line strong{font-weight:500}
+.asp-drow .asp-prow-acts .btn{min-height:34px}
+.asp-draft-del:hover{color:var(--red,#dc2626);border-color:currentColor}
+/* An invoice in step 1 that has the employee's draft: one line under it, resume in one click. */
+.asp-inv{flex-wrap:wrap}
+.asp-draft-note{flex:1 1 100%;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border:1px dashed var(--border);border-radius:10px;background:var(--surface2,#f6f8f7);color:var(--text);font-size:12.5px}
+.asp-draft-note>svg{color:var(--muted);flex-shrink:0}
+.asp-draft-note>span{flex:1 1 220px;min-width:0;line-height:1.6}
+.asp-draft-note .btn{min-height:32px;white-space:nowrap}
+@media (max-width:760px){.asp-drow{grid-template-columns:minmax(0,1fr)}.asp-drow .asp-prow-acts{justify-content:flex-start}}

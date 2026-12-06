@@ -92,9 +92,10 @@ const output = path.join(root, 'artifacts/after-sales'); fs.mkdirSync(output, { 
     assert.equal(await page.$eval('[data-as-replacement-qty]',e=>e.value),'2');
     await page.click('[data-as-minus]');
     assert.match(await page.$eval('[data-as-exchange-summary]',e=>e.textContent),/One piece for one piece/);
-    await page.type('[name=feeBasis]','Allowed policy reason');
+    await page.evaluate(() => (f => { const o = f.elements.feeBasisChoice; o.value = '__other'; o.dispatchEvent(new Event('change', { bubbles: true })); f.elements.feeBasisOther.value = 'Allowed policy reason'; f.elements.feeBasisOther.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('form[data-as-create]')));
     await page.screenshot({path:path.join(output,'replacement-picker-mobile.png')});
     await page.click('[data-as-create] button[type=submit]');
+    await page.waitForSelector('[data-as-success-act=case]');await page.click('[data-as-success-act=case]');
     await page.waitForFunction(()=>document.querySelector('[data-as-action="receive"]'));
     await page.evaluate(async()=>{testCase.workflow.shipment={status:'created',deliveryId:'waybill',trackingNumber:'9528380106'};await AfterSales.open(testCase._id);});
     assert.equal(await page.$$eval('[data-as-action=receive],[data-as-next=receive]',buttons=>buttons.length),1,'received shipment has one receive action');

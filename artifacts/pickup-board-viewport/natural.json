@@ -2,7 +2,7 @@
   {
     "width": 1920,
     "height": 1080,
-    "boardBottom": 1059,
+    "boardBottom": 253,
     "pageBottom": 1068,
     "gutter": 10,
     "pagePadding": 9,
@@ -11,26 +11,26 @@
     "scrollHeight": 1080,
     "locked": true,
     "pageOverflow": "hidden",
-    "boardViewBottom": 1059,
+    "boardViewBottom": 253,
     "lanes": [
       {
-        "height": 90,
+        "height": 13,
         "scrollHeight": 90,
         "overflow": "auto"
       },
       {
-        "height": 203,
-        "scrollHeight": 203,
+        "height": 13,
+        "scrollHeight": 217,
         "overflow": "auto"
       },
       {
-        "height": 110,
+        "height": 13,
         "scrollHeight": 110,
         "overflow": "auto"
       },
       {
-        "height": 709,
-        "scrollHeight": 4590,
+        "height": 13,
+        "scrollHeight": 1751,
         "overflow": "auto"
       }
     ]
@@ -55,8 +55,8 @@
         "overflow": "auto"
       },
       {
-        "height": 203,
-        "scrollHeight": 203,
+        "height": 217,
+        "scrollHeight": 217,
         "overflow": "auto"
       },
       {
@@ -65,8 +65,8 @@
         "overflow": "auto"
       },
       {
-        "height": 771,
-        "scrollHeight": 4590,
+        "height": 853,
+        "scrollHeight": 3445,
         "overflow": "auto"
       }
     ]
@@ -91,8 +91,8 @@
         "overflow": "auto"
       },
       {
-        "height": 203,
-        "scrollHeight": 203,
+        "height": 217,
+        "scrollHeight": 217,
         "overflow": "auto"
       },
       {
@@ -102,7 +102,7 @@
       },
       {
         "height": 529,
-        "scrollHeight": 4590,
+        "scrollHeight": 3445,
         "overflow": "auto"
       }
     ]
@@ -127,8 +127,8 @@
         "overflow": "auto"
       },
       {
-        "height": 203,
-        "scrollHeight": 203,
+        "height": 217,
+        "scrollHeight": 217,
         "overflow": "auto"
       },
       {
@@ -138,7 +138,7 @@
       },
       {
         "height": 229,
-        "scrollHeight": 4590,
+        "scrollHeight": 5088,
         "overflow": "auto"
       }
     ]
@@ -146,7 +146,7 @@
   {
     "width": 1024,
     "height": 768,
-    "boardBottom": 1479.5,
+    "boardBottom": 1576.234375,
     "pageBottom": 756,
     "gutter": 10,
     "pagePadding": 9,
@@ -163,8 +163,8 @@
         "overflow": "visible"
       },
       {
-        "height": 203,
-        "scrollHeight": 203,
+        "height": 217,
+        "scrollHeight": 217,
         "overflow": "visible"
       },
       {
@@ -173,8 +173,8 @@
         "overflow": "visible"
       },
       {
-        "height": 771,
-        "scrollHeight": 4590,
+        "height": 853,
+        "scrollHeight": 5088,
         "overflow": "auto"
       }
     ]
@@ -182,7 +182,7 @@
   {
     "width": 768,
     "height": 1024,
-    "boardBottom": 1511.875,
+    "boardBottom": 1612.078125,
     "pageBottom": 918,
     "gutter": 104,
     "pagePadding": 9,
@@ -199,8 +199,8 @@
         "overflow": "visible"
       },
       {
-        "height": 205,
-        "scrollHeight": 205,
+        "height": 220,
+        "scrollHeight": 220,
         "overflow": "visible"
       },
       {
@@ -209,8 +209,8 @@
         "overflow": "visible"
       },
       {
-        "height": 777,
-        "scrollHeight": 4630,
+        "height": 862,
+        "scrollHeight": 5139,
         "overflow": "auto"
       }
     ]
@@ -218,7 +218,7 @@
   {
     "width": 390,
     "height": 844,
-    "boardBottom": 2266.71875,
+    "boardBottom": 2366.921875,
     "pageBottom": 738,
     "gutter": 104,
     "pagePadding": 9,
@@ -235,8 +235,8 @@
         "overflow": "visible"
       },
       {
-        "height": 205,
-        "scrollHeight": 205,
+        "height": 220,
+        "scrollHeight": 220,
         "overflow": "visible"
       },
       {
@@ -245,8 +245,8 @@
         "overflow": "visible"
       },
       {
-        "height": 777,
-        "scrollHeight": 4630,
+        "height": 862,
+        "scrollHeight": 5139,
         "overflow": "auto"
       }
     ]
@@ -254,7 +254,7 @@
   {
     "width": 375,
     "height": 667,
-    "boardBottom": 2266.71875,
+    "boardBottom": 2366.921875,
     "pageBottom": 561,
     "gutter": 104,
     "pagePadding": 9,
@@ -271,8 +271,8 @@
         "overflow": "visible"
       },
       {
-        "height": 205,
-        "scrollHeight": 205,
+        "height": 220,
+        "scrollHeight": 220,
         "overflow": "visible"
       },
       {
@@ -281,8 +281,8 @@
         "overflow": "visible"
       },
       {
-        "height": 777,
-        "scrollHeight": 4630,
+        "height": 862,
+        "scrollHeight": 5139,
         "overflow": "auto"
       }
     ]
@@ -290,7 +290,7 @@
   {
     "width": 844,
     "height": 390,
-    "boardBottom": 1536,
+    "boardBottom": 1632.734375,
     "pageBottom": 378,
     "gutter": 10,
     "pagePadding": 9,
@@ -307,8 +307,8 @@
         "overflow": "visible"
       },
       {
-        "height": 203,
-        "scrollHeight": 203,
+        "height": 217,
+        "scrollHeight": 217,
         "overflow": "visible"
       },
       {
@@ -317,8 +317,8 @@
         "overflow": "visible"
       },
       {
-        "height": 771,
-        "scrollHeight": 4590,
+        "height": 853,
+        "scrollHeight": 5088,
         "overflow": "auto"
       }
     ]

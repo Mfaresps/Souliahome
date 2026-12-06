@@ -106,7 +106,7 @@ export function advanceView(collectDue: number, replacement: any) {
   const paid = advancePaid(replacement);
   return { due: money(collectDue), paid, left: advanceRemaining(collectDue, replacement), pending: pendingDepositRequests(replacement),
     requests: ((replacement.depositRequests || []) as any[]).filter(r => ['معلق', 'قيد التسجيل', 'مرفوض'].includes(String(r?.status || '')))
-      .map(r => ({ id: r.id, amount: Number(r.amount || 0), method: r.method || '', status: r.status, submittedBy: r.submittedBy || '', submittedAt: r.submittedAt || '', noImage: !!r.noImage, rejectReason: r.rejectReason || '' })),
+      .map(r => ({ id: r.id, amount: Number(r.amount || 0), method: r.method || '', status: r.status, submittedBy: r.submittedBy || '', submittedById: r.submittedById || '', submittedAt: r.submittedAt || '', noImage: !!r.noImage, rejectReason: r.rejectReason || '' })),
     deposits: ((replacement.deposits || []) as any[]).filter(d => d?.source === 'deposit-receipt' && !d.reversed)
       .map(d => ({ id: d.id, amount: Number(d.amount || 0), method: d.method || '', date: d.date || '', by: d.by || '', vaultTxNo: d.vaultTxNo || '' })) };
 }

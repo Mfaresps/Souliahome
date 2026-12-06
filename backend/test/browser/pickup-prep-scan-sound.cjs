@@ -61,6 +61,21 @@ const ok = (c, m) => { assert.ok(c, m); passed++; };
       let r = await result();
       ok(/is-success/.test(r.cls), 'correct piece → success result');
       ok(JSON.stringify(await page.evaluate(() => _sounds)) === '["ok"]', 'correct piece → one soft tick');
+      {
+        const prod = await page.$eval('#pw-work [data-pw-scan-result]', el => {
+          const b = el.querySelector('.pw-result-product'), mark = el.querySelector('.pw-result-mark');
+          return { name: b?.textContent, size: b ? parseFloat(getComputedStyle(b).fontSize) : 0, weight: b ? getComputedStyle(b).fontWeight : '',
+            fresh: el.classList.contains('is-fresh'), anim: getComputedStyle(mark).animationName, text: el.innerText };
+        });
+        ok(prod.name === 'Basket A', 'accepted scan names the product: ' + prod.name);
+        ok(prod.size >= 16 && Number(prod.weight) >= 700, 'product name is large and bold: ' + prod.size + '/' + prod.weight);
+        ok(!/المورد|Supplier/.test(prod.text), 'no supplier name in the result');
+        ok(prod.fresh && prod.anim === 'pw-scan-ok-pop', 'fresh scan plays the pop: ' + prod.anim);
+        if (lang === 'ar') await page.$eval('#pw-work .pw-scan-station', el => el.scrollIntoView({ block: 'center' }));
+        if (lang === 'ar') await (await page.$('#pw-work .pw-scan-station')).screenshot({ path: path.join(__dirname, '../../../artifacts/prep-scan-product-ar.png'), captureBeyondViewport: false });
+        await page.evaluate(() => { _pwPickState(_pwSelId).feedback.at -= 2000; _pwRenderWork(); });
+        ok(!(await page.$('#pw-work [data-pw-scan-result].is-fresh')), 'a later re-render does not replay the pop');
+      }
       ok(!!(await page.$('#pw-work .pw-manual-toggle')), 'manual barcode entry offered while pieces remain (1/2)');
 
       await scan(GOOD);

@@ -41,6 +41,19 @@ describe('allocateOrders — oldest first, all or nothing', () => {
     expect(r.reservedOlder.get('A')).toBe(2);
   });
 
+  it('names the older orders that hold the stock — only those that took it (#3346 case)', () => {
+    // 1 unit; #3266 (oldest) takes it, #3342/#3344 come before #3346 but are short and take nothing.
+    const r = allocateOrders([
+      o('3346', 4, { A: 1 }),
+      o('3266', 1, { A: 1 }, { selected: false }),
+      o('3342', 2, { A: 1 }, { selected: false }),
+      o('3344', 3, { A: 1 }, { selected: false }),
+    ], stock({ A: 1 }));
+    expect(r.orders.get('3346')!.state).toBe('short');
+    expect(r.reservedOlder.get('A')).toBe(1);
+    expect(r.reservedOlderBy.get('A')).toEqual([{ id: '3266', qty: 1, createdAt: '2026-11-01T10:00:00.000Z' }]);
+  });
+
   it('a newer order outside the selection is never counted against the selection', () => {
     const r = allocateOrders([o('mine', 1, { A: 2 }), o('newer', 3, { A: 1 }, { selected: false })], stock({ A: 3 }));
     expect(r.orders.get('mine')!.state).toBe('ready');

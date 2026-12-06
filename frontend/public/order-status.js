@@ -16,8 +16,11 @@
     DELIVERY_FAILED: ['فشل التسليم', 'Delivery Failed', 'issue'],
     // ⚠ «مرتجع» alone read like a customer return. This is the courier bringing an undelivered parcel back.
     RETURNED: ['رجعت من شركة الشحن', 'Returned by courier', 'issue'],
-    after_sales_exchange_done: ['اكتمل الاستبدال', 'Exchange completed', 'delivered'],
-    after_sales_return_done: ['وصل مرتجع العميل', 'Customer return collected', 'delivered'],
+    // A normal end for an after-sales shipment (owner, Dec 6, 2026): its own tone with a check, never the failure red.
+    after_sales_exchange_done: ['اكتمل الاستبدال', 'Exchange completed', 'swap'],
+    after_sales_return_done: ['وصل مرتجع العميل', 'Customer return collected', 'swap'],
+    // Bosta brought the parcel back, but nobody has recorded it in the warehouse yet — never «completed» (owner, Dec 6, 2026).
+    after_sales_awaiting_receipt: ['بانتظار استلام المرتجع في المخزن', 'Awaiting warehouse receipt', 'waiting'],
     CANCELLED: ['ملغي', 'Cancelled', 'cancelled'],
     customer_cancelled: ['العميل ألغى الطلب', 'Cancelled by customer', 'cancelled'],
     rejected: ['مرفوض', 'Rejected', 'issue'],
@@ -38,6 +41,9 @@
     FAILED_ATTEMPT: ['attempt', 'تعذّر تسليم الشحنة في المحاولة الأخيرة.', 'The latest delivery attempt was unsuccessful.'],
     DELIVERY_FAILED: ['failed', 'تم تسجيل فشل التسليم لدى شركة الشحن.', 'The shipping company reported delivery failure.'],
     RETURNED: ['returned', 'أعادت شركة الشحن الطرد لأنه لم يُسلَّم للعميل.', 'The shipping company brought the parcel back undelivered.'],
+    after_sales_exchange_done: ['delivered', 'سلّمت شركة الشحن البديل وأعادت القطعة القديمة إلى المخزن.', 'The courier delivered the replacement and brought the old piece back.'],
+    after_sales_return_done: ['delivered', 'استلمت شركة الشحن مرتجع العميل وأعادته إلى المخزن.', 'The courier collected the customer return and brought it back.'],
+    after_sales_awaiting_receipt: ['returned', 'أعادت شركة الشحن الشحنة؛ سجّل استلام القطع وحالتها في المخزن لإكمال الطلب.', 'The courier brought the parcel back; record the pieces and their condition in the warehouse to complete the request.'],
     CANCELLED: ['cancelled', 'تم إلغاء الطلب أو الشحنة.', 'The order or shipment has been cancelled.'],
     customer_cancelled: ['cancelled', 'ألغى العميل الطلب.', 'The customer cancelled the order.'],
     rejected: ['cancelled', 'تم رفض الطلب.', 'The order was rejected.'],
@@ -72,8 +78,11 @@
     }
     // An exchange / customer-return shipment: Bosta closes an exchange as RETURNED because the courier
     // brings the old item back — that is the exchange finishing, not a failed delivery.
+    // ⚠ «Completed» only once the pieces were recorded in the warehouse (`received`: the case's receivedAt). `received`
+    //   unknown (a snapshot written before Dec 6, 2026) keeps the old reading.
     if (o.afterSales?.caseId && key === 'RETURNED') {
-      key = o.afterSales.kind === 'exchange' ? 'after_sales_exchange_done' : 'after_sales_return_done';
+      const received = o.afterSales.received ?? o.afterSales.shipments?.[o.afterSales.caseId]?.received;
+      key = received === false ? 'after_sales_awaiting_receipt' : o.afterSales.kind === 'exchange' ? 'after_sales_exchange_done' : 'after_sales_return_done';
     }
     let label = text(key, lang), tone = states[key]?.[2] || 'shipping', previewKey = key;
     const attempts = Array.isArray(o.shipmentAttempts) ? o.shipmentAttempts.length : Number(o.shipmentAttempts) || 0;

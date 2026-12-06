@@ -100,6 +100,14 @@ export class CarrierPayout {
   @Prop({ default: 0 })
   returnFeesBooked: number;
 
+  /** Fees of failed waybills that were reshipped (shipmentAttempts[].carrierFee) — Dec 6, 2026. */
+  @Prop({ default: 0 })
+  failedLegFeesBooked: number;
+
+  /** Compensation Bosta paid inside this transfer (carrierCompensations, channel wallet). */
+  @Prop({ default: 0 })
+  compensationBooked: number;
+
   /** Vault delta booked for the unexplained difference: −difference when booked, 0 when left open. */
   @Prop({ default: 0 })
   adjustment: number;

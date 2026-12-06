@@ -41,6 +41,7 @@ const output = path.join(root, 'artifacts/after-sales'); fs.mkdirSync(output, { 
       };
     });
     await page.evaluate(async()=>{currentLang='en';testCase.workflow.stage='approved';delete testCase.workflow.shipment;testCase.rollback={available:true,step:'approval',token:'reviewed-state'};await AfterSales.open(testCase._id);});
+    await page.click('[data-as-more] summary');
     await page.click('[data-as-action="rollback"]');
     assert.match(await page.$eval('[data-as-rollback-form]',form=>form.textContent),/stock balance restored/);
     await page.click('[data-as-rollback-form] button[type="submit"]');

@@ -37,7 +37,7 @@
   const statusStyle = v => (typeof FU_STATUS_STYLES !== 'undefined' && FU_STATUS_STYLES[v]) || { bg: 'var(--bg-alt)', color: 'var(--text)', dot: '#9ca3af' };
 
   const S = {
-    view: null, q: '', page: 1, limit: 30, period: 'today', pFrom: '', pTo: '', periodRead: false, data: null, loading: false, error: '', reqId: 0, sel: new Set(), exporting: false,
+    view: null, kpi: '', q: '', page: 1, limit: 30, period: 'today', pFrom: '', pTo: '', periodRead: false, data: null, loading: false, error: '', reqId: 0, sel: new Set(), exporting: false,
     counts: null, status: null, token: '',
     detail: null, detailId: '', busy: false, pick: '', ddOpen: false,
   };
@@ -215,7 +215,7 @@
               <div class="abn-vpop" id="abn-vpop" role="listbox" hidden></div>
               <span class="abn-field-sep" aria-hidden="true"></span>
               ${ICON.search}
-              <input type="search" id="abn-q" dir="auto" placeholder="${A(T('بحث برقم السلة أو العميل أو الهاتف', 'Search by checkout no., customer or phone'))}" aria-label="${A(T('بحث في السلات المتروكة', 'Search abandoned checkouts'))}" value="${A(S.q)}" autocomplete="off">
+              <input type="search" id="abn-q" dir="auto" placeholder="${A(T('بحث برقم السلة أو رقم Shopify أو العميل أو الهاتف', 'Search by checkout no., Shopify no., customer or phone'))}" aria-label="${A(T('بحث في السلات المتروكة', 'Search abandoned checkouts'))}" value="${A(S.q)}" autocomplete="off">
               <button type="button" class="abn-field-ic" data-abn-export="view" title="${A(T('تصدير Excel', 'Export to Excel'))}" aria-label="${A(T('تصدير Excel', 'Export to Excel'))}">${ICON.download}</button>
             </div>
           </div>
@@ -604,7 +604,9 @@
     S.exporting = true;
     try {
       if (typeof souliaRequireExcel === 'function' ? !(await souliaRequireExcel()) : !window.XLSX) return;
-      const qs = new URLSearchParams(ids.length ? { ids: ids.join(',') } : { view: S.view || 'open', ...(S.q ? { q: S.q } : {}) });
+      const pr = periodRange();
+      const qs = new URLSearchParams(ids.length ? { ids: ids.join(',') } : { view: S.view || 'open', ...(S.q ? { q: S.q } : {}),
+        ...(S.kpi ? { kpi: KPI_SERVER[S.kpi], kpiFrom: pr.from.toISOString(), kpiTo: pr.to.toISOString() } : {}) });
       const data = await api(`${API}/export?${qs.toString()}`);
       const rows = data?.rows || [];
       if (!rows.length) { toastMsg(T('لا توجد سلات للتصدير.', 'Nothing to export.'), true); return; }
@@ -686,16 +688,45 @@
     } catch (_) {}
   }
 
+  // ── Summary cards = the orders tab's cards (owner, Dec 4, 2026): buttons that filter the list to what they
+  // count in the strip's period (server `kpi`, ⚠ same rule as `summary()`), hidden / shown from the page header's
+  // ⋯ menu («إخفاء الملخص») — remembered per user, apart from the orders tab's choice.
+  const KPI_KEY = 'soulia_abn_kpi_hidden';
+  const KPI_SERVER = { listed: 'listed', open: 'open', recovered: 'recovered', rate: 'recovered' };
+  const prefKey = () => (typeof _colsPrefKey === 'function' ? _colsPrefKey(KPI_KEY) : KPI_KEY);
+  function kpiHidden() {
+    const phone = () => { try { return matchMedia('(max-width:768px)').matches; } catch (_) { return false; } };
+    try { const v = localStorage.getItem(prefKey()); return v === null ? phone() : v === '1'; } catch (_) { return phone(); }
+  }
+  function toggleKpis() {
+    const hide = !kpiHidden();
+    try { localStorage.setItem(prefKey(), hide ? '1' : '0'); } catch (_) {}
+    paintKpis();
+    return hide;
+  }
+  function setKpi(key) {
+    if (!KPI_SERVER[key] || !S.data?.summary?.period) return;
+    S.kpi = S.kpi === key ? '' : key;
+    // Like the orders tab (a card switches to «all»): the card's own rule replaces the view's.
+    if (S.kpi) S.view = 'all';
+    S.page = 1; S.sel.clear();
+    paintKpis(); paintViews(); load();
+  }
+
   function paintKpis() {
     const el = document.getElementById('abn-kpis');
     if (!el) return;
+    if (kpiHidden()) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
     const p = S.data?.summary?.period;
     const loading = !p;
-    const tile = (cls, label, value, sub) => `<div class="spk-tile ${cls}${loading ? ' is-loading' : ''}${!loading && /^0%?$/.test(String(value)) ? ' is-zero' : ''}">
-        <div class="spk-tile-top"><span class="spk-lbl">${label}</span></div>
+    const ico = k => (typeof _spkIco === 'function' ? `<span class="spk-ic">${_spkIco(k)}</span>` : '');
+    const tile = (key, cls, icon, label, value, sub, inner = '') => `<button type="button" class="spk-tile ${cls}${loading ? ' is-loading' : ''}${!loading && /^0%?$/.test(String(value)) ? ' is-zero' : ''}${S.kpi === key ? ' is-active' : ''}"
+        data-abn-kpi="${key}" aria-pressed="${S.kpi === key}" ${loading ? 'disabled' : ''}>
+        <div class="spk-tile-top"><span class="spk-lbl">${label}</span>${ico(icon)}</div>
         <div class="spk-val"><bdi>${loading ? '<span class="ss-skeleton spk-loading-value" aria-hidden="true"></span>' : value}</bdi></div>
-        <div class="spk-sub">${loading ? '<span class="ss-skeleton spk-loading-sub" aria-hidden="true"></span>' : sub}</div>
-      </div>`;
+        <div class="spk-sub">${loading ? '<span class="ss-skeleton spk-loading-sub" aria-hidden="true"></span>' : sub}</div>${loading ? '' : inner}
+      </button>`;
     const worth = v => T(`بقيمة <bdi>${num(v)}</bdi> جنيه`, `worth <bdi>${num(v)}</bdi> EGP`);
     el.innerHTML = `<div class="spk-head">
         <span class="spk-range">${periodLabel()}</span>
@@ -705,10 +736,12 @@
             ${svg('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="M21 15l-5-5L5 21"/>', 14)}<span>${E(T('تقرير', 'Report'))}</span></button>` : ''}</div>
       </div>
       <div class="spk-grid abn-kpi-grid">
-      ${tile('is-received', T('السلات المتروكة', 'Abandoned checkouts'), p ? num(p.listed) : '', p ? worth(p.value) : '')}
-      ${tile('is-followup', T('قيد المتابعة', 'In follow-up'), p ? num(p.open) : '', p ? worth(p.openValue) : '')}
-      ${tile('is-confirmed', T('المُستعادة', 'Recovered'), p ? num(p.recovered) : '', p ? worth(p.recoveredValue) : '')}
-      ${tile('is-rate', T('نسبة الاستعادة', 'Recovery rate'), p ? `${p.rate}%` : '', p ? T(`من <bdi>${num(p.listed)}</bdi> سلة`, `of <bdi>${num(p.listed)}</bdi> checkouts`) : '')}
+      ${tile('listed', 'is-received', 'received', T('السلات المتروكة', 'Abandoned checkouts'), p ? num(p.listed) : '', p ? worth(p.value) : '')}
+      ${tile('open', 'is-followup', 'followup', T('قيد المتابعة', 'In follow-up'), p ? num(p.open) : '', p ? worth(p.openValue) : '')}
+      ${tile('recovered', 'is-confirmed', 'confirmed', T('المُستعادة', 'Recovered'), p ? num(p.recovered) : '', p ? worth(p.recoveredValue) : '')}
+      ${tile('rate', 'is-rate', 'rate', T('نسبة الاستعادة', 'Recovery rate'), p ? `${p.rate}%` : '', p ? T(`من <bdi>${num(p.listed)}</bdi> سلة`, `of <bdi>${num(p.listed)}</bdi> checkouts`) : '',
+        /* A share of one total — the orders tab's single-hue meter. */
+        `<div class="spk-meter" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, Number(p?.rate) || 0))}%"></i></div>`)}
     </div>`;
   }
 
@@ -965,6 +998,7 @@
       const pr = periodRange();
       const qs = new URLSearchParams({ view: S.view, page: String(S.page), limit: String(S.limit), kpiFrom: pr.from.toISOString(), kpiTo: pr.to.toISOString() });
       if (S.q) qs.set('q', S.q);
+      if (S.kpi) qs.set('kpi', KPI_SERVER[S.kpi]);
       const data = await api(`${API}?${qs.toString()}`);
       if (id !== S.reqId) return;
       S.data = data; S.counts = data.counts; countsAt = Date.now();
@@ -1501,11 +1535,13 @@
     if (!t.closest('#abn-ipop, [data-abn-items]')) closeItems();
     const ib = t.closest('[data-abn-items]');
     if (ib) { e.stopPropagation(); openItems(ib); return; }
+    const kt = t.closest('[data-abn-kpi]');
+    if (kt) { setKpi(kt.getAttribute('data-abn-kpi')); return; }
     const pb = t.closest('[data-abn-period]');
     if (pb) { openPeriod(pb); return; }
     if (t.closest('#abn-vsel')) { toggleViews(); return; }
     const v = t.closest('[data-abn-view]');
-    if (v) { S.view = v.getAttribute('data-abn-view'); S.page = 1; S.sel.clear(); toggleViews(false); paintViews(); load(); return; }
+    if (v) { S.view = v.getAttribute('data-abn-view'); S.kpi = ''; paintKpis(); S.page = 1; S.sel.clear(); toggleViews(false); paintViews(); load(); return; }
     const ex = t.closest('[data-abn-export]');
     if (ex) { exportXlsx(ex.getAttribute('data-abn-export')); return; }
     if (t.closest('[data-abn-assign-sel]')) { openAssign([...S.sel]); return; }
@@ -1596,7 +1632,7 @@
     if (token !== S.token) {
       const switched = !!S.token;
       S.token = token;
-      if (switched) { S.counts = null; S.data = null; S.view = null; S.detail = null; countsAt = 0; S.period = 'today'; S.pFrom = S.pTo = ''; S.periodRead = false; paintBadge(); if (isShown()) enter(); }
+      if (switched) { S.counts = null; S.data = null; S.view = null; S.kpi = ''; S.detail = null; countsAt = 0; S.period = 'today'; S.pFrom = S.pTo = ''; S.periodRead = false; paintBadge(); if (isShown()) enter(); }
     }
     if (!loggedIn() || !can()) return;
     bindSocket();
@@ -1755,5 +1791,5 @@
   }
 
   window.SouliaAbandoned = { can, enter, open: openFromNotice, openDetail, refreshCounts, relabel, openFollowUpStatus,
-    openReport, reportDownload, reportShare, reportCopy };
+    kpiHidden, toggleKpis, exportView: () => exportXlsx('view'), kpi: () => S.kpi, view: () => S.view, openReport, reportDownload, reportShare, reportCopy };
 })();

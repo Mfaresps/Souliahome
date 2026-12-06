@@ -10,7 +10,7 @@ import { SettingsService } from '../settings/settings.service';
 import { VaultService } from '../vault/vault.service';
 import { ExpensesService } from '../expenses/expenses.service';
 import { PresenceGateway } from '../auth/presence.gateway';
-import { parseBostaPricing, parseBostaSettlementPricing, decideSettlement, r2, BostaPricing, SettleDecision } from '../shared/bosta-pricing.util';
+import { parseBostaPricing, parseBostaSettlementPricing, decideSettlement, r2, BostaPricing, SettleDecision, bostaOnlinePayment } from '../shared/bosta-pricing.util';
 import { CarrierBatchPayoutService } from './carrier-batch-payout.service';
 import { bostaCashoutDueAt } from '../shared/bosta-cashout.util';
 import { dateOnly, inDateWindow, dateWindowQuery } from '../shared/date-window.util';
@@ -35,7 +35,12 @@ const LOCK_STALE_MS = 10 * 60 * 1000;
 const MAX_BATCH = 100;
 const DUE_PER_RUN = 25;
 
-export type SettleTrigger = 'auto' | 'manual-select' | 'approve';
+/** 'recheck' = the hourly re-read of a review row whose reason a later Bosta reading can clear. */
+export type SettleTrigger = 'auto' | 'manual-select' | 'approve' | 'recheck';
+/** Review reasons a fresh Bosta read can clear by itself (wallet deduction, online payment seen). */
+const RECHECK_REASONS = ['variance-over-limit', 'cod-mismatch'];
+const RECHECK_EVERY_MS = 60 * 60 * 1000;
+const RECHECK_PER_RUN = 10;
 
 export interface SettleOneResult {
   txId: string;
@@ -142,6 +147,8 @@ export class CarrierAutoSettleService {
       deliveredAt: p?.deliveredAt || tx.deliveredAt || '',
       readAt: new Date().toISOString(),
       carrierCod: p ? p.cod : null,
+      carrierOnlinePaid: p ? p.onlinePaid : 0,
+      carrierOnlineMethod: p ? p.onlineMethod : '',
       remaining: r2(tx.remaining || 0),
       billedShip: r2(tx.shipCost || 0),
       fees: p ? {
@@ -186,7 +193,9 @@ export class CarrierAutoSettleService {
       if (!SETTLE_VAULTS.includes(vaultMethod)) return res('failed', 'bad-vault');
 
       // A review/dispute is decided by an approver, never re-run by the cron or a selection.
-      if (ctx.trigger !== 'approve' && ['review', 'disputed'].includes(cs?.status)) return res('skipped', 'in-review');
+      if (ctx.trigger === 'recheck') {
+        if (cs?.status !== 'review' || !RECHECK_REASONS.includes(cs?.reason)) return res('skipped', 'not-rechecked');
+      } else if (ctx.trigger !== 'approve' && ['review', 'disputed'].includes(cs?.status)) return res('skipped', 'in-review');
       if (ctx.trigger === 'approve' && !['review', 'disputed'].includes(cs?.status)) return res('skipped', 'not-in-review');
 
       const why = CarrierAutoSettleService.ineligibleReason(tx);
@@ -201,6 +210,11 @@ export class CarrierAutoSettleService {
       try {
         raw = await this.bostaService.fetchDelivery(tx.bostaOrderId);
       } catch (err: any) {
+        if (ctx.trigger === 'recheck') {
+          // A review row stays a review row; the next hour tries again.
+          await this.txModel.updateOne({ _id: txId }, { $set: { 'carrierSettlement.recheckAt': new Date().toISOString() } }).exec();
+          return res('failed', 'fetch-failed', { error: String(err?.message || err) });
+        }
         // A transient outage must not release carrier-held funds to manual collection.
         await this.writeStatement(txId, { ...(cs || {}), trigger: ctx.trigger,
           status: cs?.phase === 'wallet' ? 'pending' : 'skipped',
@@ -227,6 +241,11 @@ export class CarrierAutoSettleService {
       if (pricing?.isDelivered) base.phase = 'wallet';
       const nums = { net: decision.net, fees: decision.fees, variance: decision.variance };
 
+      if (ctx.trigger === 'recheck' && decision.outcome !== 'settle') {
+        // Still held (or no longer readable): keep the review exactly as it was — no repeat notice.
+        await this.txModel.updateOne({ _id: txId }, { $set: { 'carrierSettlement.recheckAt': new Date().toISOString() } }).exec();
+        return res(decision.outcome === 'review' ? 'review' : 'skipped', decision.reason || 'unchanged', nums);
+      }
       if (decision.outcome === 'skip') {
         await this.writeStatement(txId, { ...base,
           status: cs?.phase === 'wallet' ? 'pending' : 'skipped', reason: decision.reason,
@@ -295,6 +314,16 @@ export class CarrierAutoSettleService {
         .select('_id').limit(DUE_PER_RUN).lean().exec();
       for (const d of due) {
         await this.settleOne(String(d._id), { trigger: 'auto', by: 'system:auto' });
+      }
+      // Reviews a later Bosta reading can clear: a log price Bosta has now deducted from the wallet,
+      // or a COD that turns out to have been paid online through Bosta. Hourly per order.
+      const recheckBefore = new Date(Date.now() - RECHECK_EVERY_MS).toISOString();
+      const recheck = await this.txModel
+        .find({ 'carrierSettlement.status': 'review', 'carrierSettlement.reason': { $in: RECHECK_REASONS },
+          $or: [{ 'carrierSettlement.recheckAt': { $exists: false } }, { 'carrierSettlement.recheckAt': { $lte: recheckBefore } }] })
+        .select('_id').limit(RECHECK_PER_RUN).lean().exec();
+      for (const d of recheck) {
+        await this.settleOne(String(d._id), { trigger: 'recheck', by: 'system:recheck' });
       }
       await this.batchPayout.runDue();
     } catch (err: any) {
@@ -535,7 +564,7 @@ export class CarrierAutoSettleService {
     const settings: any = await this.settingsService.getSettings();
     const since = settings.autoSettleSince || '';
 
-    const [settledTx, failedTx, payouts, afterSalesCases] = await Promise.all([
+    const [settledTx, failedTx, payouts, afterSalesCases, failedLegTx] = await Promise.all([
       this.txModel.find({ type: 'مبيعات', $or: [
         { 'carrierSettlement.status': 'settled' },
         { 'carrierSettlement.status': { $in: ['pending', 'review', 'disputed'] }, 'carrierSettlement.phase': 'wallet', 'carrierSettlement.walletDepositedAt': { $exists: true, $nin: ['', null] } },
@@ -550,6 +579,10 @@ export class CarrierAutoSettleService {
       // booked there), but Bosta still nets their COD and fee out of its transfer — so they belong here.
       this.txModel.db.collection('returnrequests').find({ 'workflow.carrierSettlement.at': { $exists: true } },
         { projection: { client: 1, originalRef: 1, workflow: 1 } }).toArray(),
+      this.txModel.find({ type: 'مبيعات', $or: [
+        { 'shipmentAttempts.fault': { $in: ['courier', 'customer'] } },
+        { 'carrierCompensations.channel': 'wallet' },
+      ] }).select('ref client shipmentAttempts carrierCompensations').lean().exec(),
     ]);
 
     type Line = { date: string; at: string; kind: string; ref: string; txId?: string; party?: string; in: number; out: number; payoutId?: string; note?: string; batch?: boolean; bostaRef?: string; fee?: number; state?: string; correctedAt?: string; correctedFromAmount?: number };
@@ -567,6 +600,20 @@ export class CarrierAutoSettleService {
     for (const t of failedTx as any[]) {
       const at = String(t.failedDelivery.closedAt || '');
       lines.push({ date: dateOnly(at), at, kind: 'return-fee', ref: t.ref, txId: String(t._id), party: t.client, in: 0, out: r2(t.failedDelivery.returnShipCost) });
+    }
+    // Dec 6, 2026: a failed waybill that was reshipped (Bosta deducted its fee) and a compensation Bosta
+    // added to what it holds for us. Only records written by the new rules carry `fault` / `channel`.
+    for (const t of failedLegTx as any[]) {
+      for (const a of t.shipmentAttempts || []) {
+        if (!a?.fault || !(Number(a.carrierFee) > 0) || !a.bostaOrderId) continue;
+        const at = String(a.endedAt || '');
+        lines.push({ date: dateOnly(at), at, kind: 'failed-leg-fee', ref: t.ref, txId: String(t._id), party: t.client, in: 0, out: r2(a.carrierFee), note: a.bostaTrackingNumber || '' });
+      }
+      for (const c of t.carrierCompensations || []) {
+        if (c?.channel !== 'wallet' || !['approved', 'received'].includes(c.status) || !(Number(c.approvedAmount) > 0)) continue;
+        const at = String(c.approvedAt || '');
+        lines.push({ date: dateOnly(at), at, kind: 'compensation', ref: t.ref, txId: String(t._id), party: t.client, in: r2(c.approvedAmount), out: 0, note: c.bostaRef || '' });
+      }
     }
     for (const c of afterSalesCases as any[]) {
       const w = c.workflow || {}, cs = w.carrierSettlement || {};
@@ -755,9 +802,13 @@ export class CarrierAutoSettleService {
     const n = (v: any) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : r2(Number(v)));
     const cc = d.wallet?.cashCycle || null;
     const pricing = parseBostaPricing(d);
+    const online = bostaOnlinePayment(d);
     const data = {
       available: true,
       fetchedAt: new Date().toISOString(),
+      // Paid online through Bosta at delivery: not in cashCycle.cod, yet collected by Bosta.
+      onlinePaid: online.amount,
+      onlineMethod: online.method,
       trackingNumber: d.trackingNumber || tx.bostaTrackingNumber || '',
       state: { code: d.state?.code ?? null, value: d.state?.value || d.maskedState || '', deliveryTime: d.state?.deliveryTime || '' },
       specs: {

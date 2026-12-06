@@ -22,7 +22,7 @@ export class ManualDepositReceipt {
   @Prop({ type: Object, required: true })
   receipt: DepositReceipt;
 
-  @Prop({ default: 'draft', enum: ['draft', 'submitted', 'claiming', 'consumed', 'withdrawn'] })
+  @Prop({ default: 'draft', enum: ['draft', 'submitted', 'claiming', 'consumed', 'withdrawn', 'held'] })
   state: string;
 
   @Prop({ required: true })

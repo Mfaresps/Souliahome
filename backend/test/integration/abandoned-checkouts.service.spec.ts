@@ -131,6 +131,66 @@ describe('Abandoned checkouts — arrival', () => {
   });
 });
 
+describe('Abandoned checkouts — summary cards open their own rows', () => {
+  it('a card (kpi) lists exactly the checkouts it counts in the period; an unknown kpi changes nothing', async () => {
+    const day = new Date(); day.setHours(0, 0, 0, 0);
+    const from = new Date(day), to = new Date(day.getTime() + 86_400_000);
+    // Shopify's own date carries an offset — the same text form the real payload stores.
+    const at = (ms: number) => new Date(ms).toISOString().replace('Z', '+00:00');
+    const row = (n: number, state: string, when: number, extra: any = {}) => ({
+      _id: `ac_k${n}`, cartNo: 500 + n, state, listedAt: new Date(when).toISOString(), shopifyCreatedAt: at(when),
+      money: { total: 100 * n }, client: `C${n}`, items: [], ...extra,
+    });
+    const inP = day.getTime() + 3_600_000, before = day.getTime() - 3_600_000;
+    await connection.collection('shopifyabandonedcheckouts').insertMany([
+      row(1, 'open', inP), row(2, 'open', inP, { assignedTo: staffId }), row(3, 'converting', inP),
+      row(4, 'recovered', inP), row(5, 'converted', inP), row(6, 'closed', inP),
+      row(7, 'open', before), row(8, 'recovered', before),
+      // Never listed (no way to reach the customer) — counted nowhere.
+      { _id: 'ac_k9', state: 'open', shopifyCreatedAt: at(inP), money: { total: 900 }, items: [] },
+    ] as any[]);
+    const q = { kpiFrom: from.toISOString(), kpiTo: to.toISOString() };
+    const p = (await service.summary({ from: q.kpiFrom, to: q.kpiTo }) as any).period;
+    expect(p).toMatchObject({ listed: 6, open: 3, recovered: 2 });
+    const total = async (extra: any) => (await service.list(staff, { ...q, ...extra }) as any).total;
+    expect(await total({ view: 'all', kpi: 'listed' })).toBe(p.listed);
+    expect(await total({ view: 'all', kpi: 'open' })).toBe(p.open);
+    expect(await total({ view: 'all', kpi: 'recovered' })).toBe(p.recovered);
+    // The card's rule replaces the view's — even «mine» (only one of them is assigned to Reem).
+    expect(await total({ view: 'mine', kpi: 'open' })).toBe(p.open);
+    // Unknown / prototype keys and a missing period leave the view as it was.
+    expect(await total({ view: 'all', kpi: 'constructor' })).toBe(8);
+    expect(await total({ view: 'all', kpi: 'open', kpiFrom: '' })).toBe(8);
+    // The export follows the same rule.
+    expect((await service.exportRows(staff, { view: 'all', kpi: 'recovered', ...q }) as any).total).toBe(p.recovered);
+  });
+});
+
+describe('Abandoned checkouts — search by Shopify\'s long number', () => {
+  it('finds «#47397253251373», its tail «373» / «#373», Arabic digits, and still the short C number', async () => {
+    const base = { state: 'open', listedAt: new Date().toISOString(), shopifyCreatedAt: new Date().toISOString(), money: { total: 4020 }, items: [] };
+    await connection.collection('shopifyabandonedcheckouts').insertMany([
+      { _id: 'ac_47397253251373', cartNo: 174, name: '47397253251373', shopifyCheckoutId: '47397253251373', client: 'Mohammed Fares', phoneKey: '1008835575', ...base },
+      { _id: 'ac_46901373337901', cartNo: 54, name: '46901373337901', shopifyCheckoutId: '46901373337901', client: 'Other', phoneKey: '1112223334', ...base },
+      { _id: 'ac_47000000000001', cartNo: 373, name: '47000000000001', shopifyCheckoutId: '47000000000001', client: 'Third', phoneKey: '1229998887', ...base },
+    ] as any[]);
+    const refs = async (q: string) => ((await service.list(staff, { view: 'all', q }) as any).rows as any[]).map(r => String(r.id || r._id)).sort();
+    const C174 = 'ac_47397253251373';
+    expect(await refs('#47397253251373')).toEqual([C174]);
+    expect(await refs('# 47397253251373')).toEqual([C174]);
+    expect(await refs('47397253251373')).toEqual([C174]);
+    expect(await refs('٤٧٣٩٧٢٥٣٢٥١٣٧٣')).toEqual([C174]);
+    expect(await refs('251373')).toEqual([C174]);
+    // «373»: the tail of C174's number, inside C54's number, and the short number C373 — all three.
+    expect(await refs('373')).toEqual(['ac_46901373337901', C174, 'ac_47000000000001'].sort());
+    expect(await refs('#373')).toEqual(['ac_46901373337901', C174, 'ac_47000000000001'].sort());
+    // The short number keeps working, and a name search is unchanged.
+    expect(await refs('C174')).toEqual([C174]);
+    expect(await refs('#C174')).toEqual([C174]);
+    expect(await refs('Fares')).toEqual([C174]);
+  });
+});
+
 describe('Abandoned checkouts — the one-time full read', () => {
   it('imports every page Shopify lists; old ones wait unassigned, the one who acts first takes them', async () => {
     const old = new Date(Date.now() - 20 * 86_400_000).toISOString();

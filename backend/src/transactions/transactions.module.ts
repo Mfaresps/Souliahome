@@ -19,6 +19,8 @@ import { OrderCreditService } from './order-credit.service';
 import { CarrierAutoSettleService } from './carrier-auto-settle.service';
 import { CarrierBatchPayoutService } from './carrier-batch-payout.service';
 import { CarrierAutoSettleController } from './carrier-auto-settle.controller';
+import { CarrierCompensationService } from './carrier-compensation.service';
+import { CarrierCompensationController } from './carrier-compensation.controller';
 import { CarrierPayout, CarrierPayoutSchema } from './schemas/carrier-payout.schema';
 import { BostaModule } from '../bosta/bosta.module';
 import {
@@ -77,7 +79,7 @@ import { FollowUpsModule } from '../followups/followups.module';
     // neither this module nor anything that does.
     BostaModule,
   ],
-  controllers: [TransactionsController, CarrierAutoSettleController],
+  controllers: [TransactionsController, CarrierAutoSettleController, CarrierCompensationController],
   providers: [
     TransactionsService,
     ReferenceDetailService,
@@ -87,6 +89,7 @@ import { FollowUpsModule } from '../followups/followups.module';
     OrderCreditService,
     CarrierAutoSettleService,
     CarrierBatchPayoutService,
+    CarrierCompensationService,
   ],
   exports: [TransactionsService, OrderCreditService, CarrierStatementService, CarrierSettlementService, CarrierAutoSettleService, ReportsExportService],
 })

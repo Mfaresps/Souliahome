@@ -35,8 +35,16 @@ export interface BostaPricing {
   insurance: number | null;
   vatRate: number | null;
   sizeName: string;
-  /** Cash Bosta says it collected from the customer. */
+  /** Everything Bosta collected from the customer: cash COD + an online payment made through Bosta. */
   cod: number;
+  /**
+   * Paid online through Bosta's own payment link at delivery (Flash, ValU, card…). Bosta then sets
+   * the delivery's `cod` to 0 and keeps it out of `wallet.cashCycle.cod`, yet it collected the money
+   * and pays it with the ordinary transfer (owner, Dec 6, 2026). Measured: 25 of 30 «cod-mismatch»
+   * reviews were exactly this (#3314: COD 2022 → 0 by the CONSIGNEE, Flash 2022 SUCCEEDED).
+   */
+  onlinePaid: number;
+  onlineMethod: string;
   deliveredAt: string;
   isDelivered: boolean;
   priceChanges: BostaPriceChange[];
@@ -50,6 +58,16 @@ const num = (v: unknown): number | null => {
   const n = Number(v);
   return v === null || v === undefined || v === '' || !Number.isFinite(n) ? null : n;
 };
+
+/** A captured online payment on the delivery; anything not SUCCEEDED counts as nothing. */
+export function bostaOnlinePayment(d: any): { amount: number; method: string } {
+  const p = d?.paymentInfo;
+  const amount = num(p?.amount);
+  if (!p || amount === null || amount <= 0 || String(p.capturedStatus || '').toUpperCase() !== 'SUCCEEDED') {
+    return { amount: 0, method: '' };
+  }
+  return { amount: r2(amount), method: String(p.method || p.paymentType || p.provider || '') };
+}
 
 /** `raw` may be the REST body (`{data:{…}}`) or the flat delivery object a webhook carries. */
 export function parseBostaPricing(raw: any): BostaPricing | null {
@@ -91,6 +109,7 @@ export function parseBostaPricing(raw: any): BostaPricing | null {
     ? d.timeline.find((t: any) => t && (t.code === 45 || String(t.value).toLowerCase() === 'delivered') && t.date)
     : null;
   const stateCode = typeof d.state === 'object' ? d.state?.code : d.state;
+  const online = bostaOnlinePayment(d);
 
   return {
     priceAfterVat: r2(Number(final.priceAfterVat)),
@@ -100,7 +119,9 @@ export function parseBostaPricing(raw: any): BostaPricing | null {
     insurance: num(final.insuranceFee?.amount),
     vatRate: num(final.vat),
     sizeName: String(final.size?.name || ''),
-    cod: r2(Number(d.cod) || 0),
+    cod: r2((Number(d.cod) || 0) + online.amount),
+    onlinePaid: online.amount,
+    onlineMethod: online.method,
     deliveredAt: String(d.state?.deliveryTime || deliveredEv?.date || ''),
     isDelivered: Number(stateCode) === 45 || String(d.state?.value || '').toLowerCase() === 'delivered',
     priceChanges: changes,
@@ -119,14 +140,19 @@ export function parseBostaSettlementPricing(raw: any): BostaPricing | null {
   const cod = num(cc?.cod);
   if (fees === null || fees < 0) return parsed;
   const state = typeof d.state === 'object' ? d.state?.code : d.state;
+  // ⚠ cashCycle.cod is cash only — an online payment through Bosta is added on top, once.
+  const online = bostaOnlinePayment(d);
+  const cashCod = cod ?? num(d.cod) ?? 0;
   const fallback: BostaPricing = {
     priceAfterVat: r2(fees), priceBeforeVat: null, shippingFee: num(cc.shipping_fees),
     sizeEffectCost: null, insurance: num(cc.insurance_fees), vatRate: null, sizeName: String(cc.size || ''),
-    cod: r2(cod ?? d.cod ?? 0), deliveredAt: String(d.state?.deliveryTime || ''),
+    cod: r2(cashCod + online.amount), onlinePaid: online.amount, onlineMethod: online.method,
+    deliveredAt: String(d.state?.deliveryTime || ''),
     isDelivered: Number(state) === 45 || String(d.state?.value || '').toLowerCase() === 'delivered',
     priceChanges: [], feesSource: 'wallet',
   };
-  return { ...(parsed || fallback), priceAfterVat: r2(fees), cod: r2(cod ?? parsed?.cod ?? d.cod ?? 0), feesSource: 'wallet' };
+  return { ...(parsed || fallback), priceAfterVat: r2(fees), cod: r2(cashCod + online.amount),
+    onlinePaid: online.amount, onlineMethod: online.method, feesSource: 'wallet' };
 }
 
 export type SettleOutcome = 'settle' | 'review' | 'skip';
@@ -208,6 +234,11 @@ export function decideSettlement(input: SettleInput): SettleDecision {
   if (Math.abs(r2(p.cod) - remaining) > COD_TOLERANCE) return { ...full, outcome: 'review', reason: 'cod-mismatch' };
   if (input.hasOpenConflict) return { ...full, outcome: 'review', reason: 'open-conflict' };
   if (input.hasPriorCollection) return { ...full, outcome: 'review', reason: 'prior-payment' };
-  if (varianceKind === 'over-large' && !input.allowOverLimit) return { ...full, outcome: 'review', reason: 'variance-over-limit' };
+  // A fee Bosta has already DEDUCTED from the wallet is a fact, not an estimate: there is nothing left
+  // for a reviewer to decide, so it settles and the gap is booked as a shipping loss (owner, Dec 6,
+  // 2026 — 31 such reviews, every one equal to the wallet deduction). A log price can still change.
+  if (varianceKind === 'over-large' && !input.allowOverLimit && p.feesSource !== 'wallet') {
+    return { ...full, outcome: 'review', reason: 'variance-over-limit' };
+  }
   return full;
 }

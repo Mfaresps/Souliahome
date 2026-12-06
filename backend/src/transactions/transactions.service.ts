@@ -2,6 +2,7 @@ import { setCommentReaction } from '../shared/comment-reactions';
 import { randomUUID } from 'node:crypto';
 import { cachedRead } from '../shared/read-cache.util';
 import { SHIP_ISSUE_ACTIVE_STATES, nextShipIssueState } from '../shared/ship-issue-state.util';
+import { faultOfOutcome, isDeliveredToCustomer, redeliveryCharge, summarizeFailedDeliveries, FAILED_DELIVERY_ACCOUNTING_KEY } from '../shared/failed-delivery-accounting.util';
 import { reconcile, hasLiveShipment, RECON_TOLERANCE, round2 as reconRound } from '../shared/payment-reconciliation.util';
 import { buildMovementsPage, MovementsState } from './movements-page.util';
 import { maskTransactionsForRole } from './purchase-mask.util';
@@ -186,6 +187,8 @@ export interface DashboardData {
   shippingSubsidyOrders?: number;
   actualCarrierCost?: { amount: number; known: number; of: number; returnLegFees: number };
   shippingClassification?: any;
+  /** «خسائر فشل التوصيل» — subtracted from grossProfit (shared/failed-delivery-accounting.util.ts). */
+  failedDeliveries?: any;
   returnCount: number;
   totalReturns: number;
   totalDiscounts: number;
@@ -224,6 +227,16 @@ export class TransactionsService implements ClassificationInit {
   async onModuleInit(): Promise<void> {
     try { await ensureClassificationEffectiveDate(this.transactionModel.db, String(process.env.BUILD_NUMBER || process.env.APP_VERSION || '')); }
     catch (e) { console.warn('[classification] effective date not recorded:', (e as Error).message); }
+    // «خسائر فشل التوصيل» applies from the first start of this build (owner, Dec 6, 2026) — the date
+    // the report states. The rule itself counts only records carrying `fault`, which older ones lack.
+    try {
+      await this.transactionModel.db.collection('classificationchanges').updateOne(
+        { key: FAILED_DELIVERY_ACCOUNTING_KEY },
+        { $setOnInsert: { key: FAILED_DELIVERY_ACCOUNTING_KEY, effectiveAt: new Date().toISOString(),
+          build: String(process.env.BUILD_NUMBER || process.env.APP_VERSION || 'dev') } },
+        { upsert: true },
+      );
+    } catch (e) { console.warn('[failed-delivery] effective date not recorded:', (e as Error).message); }
     // The owner-approved historical correction (257 invoices) — applied once, in the background, only to
     // the approved ids that are still unchanged. Never blocks or fails startup (shipping-discount-correction.ts).
     (async () => {
@@ -1056,6 +1069,8 @@ export class TransactionsService implements ClassificationInit {
     'actualShipCost', 'shipLoss', 'shipSaving', 'depMethod', 'collectMethod',
     // «شحن مجاني» in the list's shipping cell (`_freeShipOf`): the waived amount and Shopify's shipping discount.
     'freeShipping', 'shippingDiscount', 'shippingDiscountSource', 'shippingDiscountCodes',
+    // «رسوم إعادة التوصيل» — shipping inside `total`; without it the list counts it as product sales.
+    'redeliveryFee',
     'payment', 'payStatus', 'cancelled', 'cancelReason', 'cancelRequest', 'tags',
     'items', 'supplier', 'supplierId', 'warehouseCode', 'bostaOrderId',
     'bostaTrackingNumber', 'bostaStatus', 'bostaStatusLabel', 'bostaLastSync',
@@ -1300,7 +1315,7 @@ export class TransactionsService implements ClassificationInit {
     // A deposit paid on the exchange difference («عربون على فرق الاستبدال») is real cash: it goes back from
     // the vault it entered. A request still waiting for a manager must be decided first.
     if (((tx as any).depositRequests || []).some((r: any) => ['معلق', 'قيد التسجيل'].includes(String(r?.status || '')))) {
-      throw new ConflictException('عربون على فرق الاستبدال بانتظار قرار المدير؛ اعتمده أو ارفضه قبل الإلغاء');
+      throw new ConflictException('عربون على فرق الاستبدال بانتظار البتّ فيه؛ اعتمده أو ارفضه قبل الإلغاء');
     }
     const now = new Date().toISOString(), refunds: any[] = [];
     for (const d of ((tx as any).deposits || []) as any[]) {
@@ -2834,6 +2849,23 @@ export class TransactionsService implements ClassificationInit {
     });
   }
 
+  /**
+   * How a cancelled sale's deposit goes back, per vault: each approved transfer receipt to the
+   * segment it came into, whatever they do not explain through `depMethod`. Receipts adding up to
+   * MORE than the deposit (edited down after confirmation) no longer describe it → one refund.
+   */
+  private saleDepositRefundsByMethod(tx: any, deposit: number, vaultMethod: string): Map<string, number> {
+    const receiptLines = (tx.deposits || []).filter((d: any) => d?.source === 'deposit-receipt' && !d.reversed);
+    const byMethod = new Map<string, number>();
+    for (const d of receiptLines) byMethod.set(d.method || vaultMethod, (byMethod.get(d.method || vaultMethod) || 0) + (Number(d.amount) || 0));
+    const receiptSum = Array.from(byMethod.values()).reduce((s, v) => s + v, 0);
+    if (receiptSum > deposit + 0.005) byMethod.clear();
+    const fromReceipts = byMethod.size ? receiptSum : 0;
+    const rest = Math.round((deposit - fromReceipts) * 100) / 100;
+    if (rest > 0.005) byMethod.set(vaultMethod, (byMethod.get(vaultMethod) || 0) + rest);
+    return byMethod;
+  }
+
   private async performCancellation(
     tx: TransactionDocument,
     reason: string,
@@ -2898,6 +2930,19 @@ export class TransactionsService implements ClassificationInit {
         supplierReturnOffsets: (tx as any).supplierReturnOffsets || [],
       }
       : null;
+
+    // ⚠ The cancellation below is saved BEFORE the deposit is refunded. A refund the vault refuses
+    // (segment balance too low) used to leave the order cancelled with nothing refunded. Each refund
+    // is checked against its own segment first, so a refusal leaves the order exactly as it was.
+    if (tx.type !== 'مشتريات' && tx.type !== 'مرتجع مشتريات' && previousDeposit > 0) {
+      const plan = this.saleDepositRefundsByMethod(tx, previousDeposit, tx.depMethod || tx.payment || 'كاش');
+      for (const [method, amount] of plan) {
+        const already = ((tx as any).cancellationDepositRefunds || [])
+          .filter((r: any) => r.method === method).reduce((s: number, r: any) => s + (Number(r.amount) || 0), 0);
+        const due = Math.round((amount - already) * 100) / 100;
+        if (due > 0.005) await this.vaultService.assertSufficientBalance(method, due);
+      }
+    }
 
     tx.cancelled = true;
     tx.cancelReason = reason;
@@ -3051,16 +3096,9 @@ export class TransactionsService implements ClassificationInit {
       //   (an older single deposit) still goes back through `depMethod`, as before.
       //   If the receipts add up to MORE than the deposit (it was edited down after confirmation),
       //   they no longer describe it and the old single refund is used.
-      const receiptLines = (saved.deposits || []).filter((d: any) => d?.source === 'deposit-receipt' && !d.reversed);
-      const byMethod = new Map<string, number>();
-      for (const d of receiptLines) byMethod.set(d.method || vaultMethod, (byMethod.get(d.method || vaultMethod) || 0) + (Number(d.amount) || 0));
-      const receiptSum = Array.from(byMethod.values()).reduce((s, v) => s + v, 0);
-      if (receiptSum > previousDeposit + 0.005) byMethod.clear();
-      const fromReceipts = byMethod.size ? receiptSum : 0;
-      const rest = Math.round((previousDeposit - fromReceipts) * 100) / 100;
+      const byMethod = this.saleDepositRefundsByMethod(saved, previousDeposit, vaultMethod);
       const today = new Date().toISOString().split('T')[0];
       const ref = tx.ref || String(tx._id);
-      if (rest > 0.005) byMethod.set(vaultMethod, (byMethod.get(vaultMethod) || 0) + rest);
       for (const [method, amount] of byMethod) {
         if (amount <= 0) continue;
         const already = deferReceiptCancellation
@@ -3252,9 +3290,11 @@ export class TransactionsService implements ClassificationInit {
    *   posted back as a separate positive entry. Two lines that each explain
    *   themselves beat one netted line that explains nothing.
    *
-   * • **`lost` brings no stock back.** The shipment is not on our shelf. This is
-   *   the one outcome that must not cancel — cancelling would credit us stock we
-   *   do not have — so it records the loss and closes without touching inventory.
+   * • **`lost` cancels too, then writes every piece off as lost (Dec 6, 2026).** It used
+   *   to close without cancelling, which left a sale nobody received in revenue with an
+   *   amount to collect. Cancelling brings the stock back; the write-off takes it out
+   *   again with the reason, so stock is unchanged and the goods' cost is the loss
+   *   (`goodsLossCost`). A compensation claim can recover it.
    */
   async failedDeliveryIdentities(id: string) {
     const sale = await this.transactionModel.findById(id).select('type').lean();
@@ -3299,12 +3339,87 @@ export class TransactionsService implements ClassificationInit {
     }
   }
 
+  /** Per product on this sale: the quantity sold and the sale line's cost (frozen when sold). */
+  private async failedDeliveryLines(tx: any): Promise<Map<string, { qty: number; unitCost: number; tracked: number }>> {
+    const db = this.transactionModel.db;
+    const items: any[] = tx.items || [];
+    const ids = items.map((it) => String(it.productId || '')).filter((v) => isValidObjectId(v));
+    const codes = items.map((it) => String(it.code || '')).filter(Boolean);
+    const products: any[] = await db.collection('products').find(
+      { $or: [{ _id: { $in: ids.map((v) => new Types.ObjectId(v)) } }, { code: { $in: codes } }] },
+      { projection: { code: 1, buyPrice: 1, avgCost: 1 } },
+    ).toArray();
+    const byId = new Map(products.map((p) => [String(p._id), p]));
+    const byCode = new Map(products.map((p) => [String(p.code), p]));
+    const out = new Map<string, { qty: number; unitCost: number; tracked: number }>();
+    for (const it of items) {
+      const p = byId.get(String(it.productId || '')) || byCode.get(String(it.code || ''));
+      if (!p) continue;
+      const key = String(p._id);
+      const row = out.get(key) || { qty: 0, unitCost: lineUnitCost(it, currentUnitCost(p) ?? Number(p.buyPrice) ?? 0), tracked: 0 };
+      row.qty += Number(it.qty) || 0;
+      out.set(key, row);
+    }
+    const units: any[] = await db.collection('inventoryunits')
+      .find({ 'assignment.transactionId': String(tx._id) }, { projection: { productId: 1 } }).toArray();
+    for (const u of units) {
+      const row = out.get(String(u.productId));
+      if (row) row.tracked += 1;
+    }
+    return out;
+  }
+
+  /**
+   * Cost of the goods a failed delivery did not bring back: every piece marked lost or damaged, plus —
+   * when the whole parcel was lost — the pieces that carry no identity. Valued at the sale line's
+   * frozen cost, i.e. what the stock was worth when it left.
+   */
+  private async failedDeliveryGoodsLossCost(tx: any, identities: ReturnedIdentity[], parcelLost: boolean): Promise<number> {
+    const lines = await this.failedDeliveryLines(tx);
+    const bad = identities.filter((l) => identityCondition(l) !== 'sound');
+    let cost = 0;
+    if (bad.length) {
+      const units: any[] = await this.transactionModel.db.collection('inventoryunits')
+        .find({ _id: { $in: bad.map((l) => new Types.ObjectId(l.unitId)) } }, { projection: { productId: 1 } }).toArray();
+      for (const u of units) cost += lines.get(String(u.productId))?.unitCost || 0;
+    }
+    if (parcelLost) {
+      for (const row of lines.values()) cost += Math.max(0, row.qty - row.tracked) * row.unitCost;
+    }
+    return Math.round(cost * 100) / 100;
+  }
+
+  /**
+   * «الشحنة ضاعت»: cancelling the sale put every piece back in stock. Pieces with an identity are written
+   * off by writeOffFailedDeliveryPieces; this writes off the rest (stock bought before identities), one
+   * movement per product, keyed so a retry writes nothing twice. Never throws — the order is closed.
+   */
+  private async writeOffUntrackedLostPieces(tx: any, by: string, actorId?: string): Promise<void> {
+    const lines = await this.failedDeliveryLines(tx);
+    for (const [productId, row] of lines) {
+      const qty = Math.max(0, row.qty - row.tracked);
+      if (!qty) continue;
+      try {
+        await this.inventoryMovementsService.adjustStock({
+          productId, warehouseCode: tx.warehouseCode, qtyDelta: -qty,
+          reason: `فشل توصيل طلب #${tx.ref || tx._id} — شحنة فقدتها شركة الشحن ولم ترجع`,
+          by, byUserId: actorId, requestKey: `fdlost:${tx._id}:${productId}`,
+          unidentifiedConfirmed: true, unidentifiedNote: 'قطع بدون هوية في شحنة فقدتها شركة الشحن',
+        });
+      } catch (err) {
+        this.logger.error(`[closeFailedDelivery] LOST_WRITE_OFF_FAILED tx=${tx.ref || tx._id} product=${productId} x${qty}: ${(err as Error).message}`);
+      }
+    }
+  }
+
   async closeFailedDelivery(
     id: string,
     dto: {
       outcome: string;
       returnShipCost?: number;
       refundAmount?: number;
+      otherCharges?: number;
+      otherChargesNote?: string;
       note?: string;
       identities?: ReturnedIdentity[];
     },
@@ -3331,19 +3446,41 @@ export class TransactionsService implements ClassificationInit {
     this.assertNotExchangePendingCollect(tx);
     // A shipment that reached the customer is a customer return, and refunding it
     // has rules this path does not implement (ceiling, approval, condition).
-    if ((tx as any).deliveredAt && outcome !== 'courier-error') {
+    // ⚠ The same rule the returns path uses (isDeliveredToCustomer), so an order is never eligible
+    //   for both paths or for neither. «خطأ شركة الشحن» stays open after delivery: it is how an order
+    //   Bosta marked delivered by mistake gets closed.
+    if (isDeliveredToCustomer(tx) && outcome !== 'courier-error') {
       throw new BadRequestException(
         'هذا الطلب تم تسليمه للعميل — رجوعه بعد التسليم يمشي على مسار مرتجعات العملاء وليس فشل التوصيل',
       );
     }
 
     const goodsBack = outcome !== 'lost';
-    const returnShipCost = Math.max(0, Number(dto.returnShipCost) || 0);
+    const fault = faultOfOutcome(outcome);
+    const returnShipCost = Math.max(0, Math.round((Number(dto.returnShipCost) || 0) * 100) / 100);
+    // «الشحنة ضاعت» (Dec 6, 2026): the sale is cancelled like every other close — it was never
+    // delivered, so it must not stay as revenue with an amount to collect — and every piece is then
+    // written off as lost. Net stock change: zero; the loss is the goods' cost (goodsLossCost).
+    const identities: ReturnedIdentity[] = goodsBack
+      ? (dto.identities || [])
+      : (await this.transactionModel.db.collection('inventoryunits')
+        .find({ 'assignment.transactionId': id }, { projection: { _id: 1 } }).toArray())
+        .map((u: any) => ({ unitId: String(u._id), labelState: '', labelAttached: false, condition: 'lost' }));
+    const goodsLossCost = await this.failedDeliveryGoodsLossCost(tx, identities, !goodsBack);
 
     // Money the company is holding for this order: a prepaid/deposit amount, or
     // a COD that was collected before the shipment came back.
     const heldByUs = Math.max(0, Number(tx.deposit) || 0);
-    const requestedRefund = dto.refundAmount === undefined ? heldByUs : Math.max(0, Number(dto.refundAmount) || 0);
+    // Who caused it decides the refund (owner, Dec 6, 2026):
+    //   customer → the carrier fee and other costs (packaging…) are deducted from what they paid;
+    //   courier  → the customer gets everything back — Soulia carries it and claims compensation.
+    const otherCharges = fault === 'customer' ? Math.max(0, Math.round((Number(dto.otherCharges) || 0) * 100) / 100) : 0;
+    const defaultRefund = fault === 'customer'
+      ? Math.max(0, Math.round((heldByUs - returnShipCost - otherCharges) * 100) / 100)
+      : heldByUs;
+    const requestedRefund = fault === 'courier'
+      ? heldByUs
+      : dto.refundAmount === undefined ? defaultRefund : Math.max(0, Number(dto.refundAmount) || 0);
     if (requestedRefund > heldByUs) {
       throw new BadRequestException(
         `المبلغ المطلوب رده (${requestedRefund}) أكبر من المحصّل فعلاً من العميل (${heldByUs})`,
@@ -3355,8 +3492,8 @@ export class TransactionsService implements ClassificationInit {
     const now = new Date().toISOString();
     let retainedVaultEntryId = '';
 
-    if (goodsBack) {
-      const units = await checkReturnedIdentities(this.transactionModel, id, dto.identities || [], undefined, actorId);
+    {
+      const units = await checkReturnedIdentities(this.transactionModel, id, identities, undefined, actorId);
       if (units.length && !/^[a-f\d]{24}$/i.test(actorId || '')) throw new BadRequestException('Authenticated actor required');
       if (units.length) {
         const actor = await this.transactionModel.db.collection('users').findOne({ _id: new Types.ObjectId(actorId) });
@@ -3374,7 +3511,9 @@ export class TransactionsService implements ClassificationInit {
           const entry = await this.vaultService.addSystemEntry(
             shipRetained,
             (tx as any).depMethod || tx.payment || 'كاش',
-            `شحن غير مسترد — فشل توصيل طلب #${tx.ref || String(tx._id)} (${outcomeLabel})`,
+            otherCharges > 0
+              ? `محتجز من العميل مقابل الشحن والمصاريف — فشل توصيل طلب #${tx.ref || String(tx._id)} (${outcomeLabel})`
+              : `شحن غير مسترد — فشل توصيل طلب #${tx.ref || String(tx._id)} (${outcomeLabel})`,
             now.split('T')[0],
             // ⚠ Must be one of the values the vault log's type filter offers, or
             // the entry becomes invisible to every filter on that page.
@@ -3403,12 +3542,19 @@ export class TransactionsService implements ClassificationInit {
         {
           $set: {
             shipIssueState: 'closed',
-            // ⚠ Recorded on the order, deliberately NOT posted to the vault.
-            shipLoss: (Number(tx.shipLoss) || 0) + returnShipCost,
+            // ⚠ The carrier fee and the goods' cost are costs on the order — never a vault entry
+            //   (Bosta takes its fee out of the transfer). From Dec 6, 2026 they are counted by
+            //   «خسائر فشل التوصيل» (shared/failed-delivery-accounting.util.ts), so shipLoss is no
+            //   longer written here: the sale is cancelled and every sales report skips it anyway.
             failedDelivery: {
               outcome,
               goodsBack,
+              fault,
               returnShipCost,
+              goodsLossCost,
+              // What the customer was charged besides the carrier fee — part of what was kept, not a new cost.
+              otherCharges,
+              otherChargesNote: String(dto.otherChargesNote || '').trim().slice(0, 200),
               refundAmount,
               shipRetained,
               retainedVaultEntryId,
@@ -3422,8 +3568,9 @@ export class TransactionsService implements ClassificationInit {
       )
       .exec();
 
-    const finalTx = goodsBack ? await finishFailedDeliveryIdentities(this.transactionModel, id, 'stock', dto.identities || [], by, actorId, finalize) : await finalize();
-    if (goodsBack) await this.writeOffFailedDeliveryPieces(tx, dto.identities || [], by, actorId);
+    const finalTx = await finishFailedDeliveryIdentities(this.transactionModel, id, 'stock', identities, by, actorId, finalize);
+    await this.writeOffFailedDeliveryPieces(tx, identities, by, actorId);
+    if (!goodsBack) await this.writeOffUntrackedLostPieces(tx, by, actorId);
 
     await this.followUpsService.closeShippingIssueFollowUp(String(id), outcomeLabel, by);
 
@@ -3474,7 +3621,7 @@ export class TransactionsService implements ClassificationInit {
    */
   async reshipFailedDelivery(
     id: string,
-    dto: { addShipCost?: number; chargeCustomer?: boolean; note?: string },
+    dto: { fault?: string; carrierFee?: number; carrierFeeSource?: string; customerCharge?: number; note?: string },
     by: string,
     actorId?: string,
   ): Promise<TransactionDocument> {
@@ -3483,9 +3630,27 @@ export class TransactionsService implements ClassificationInit {
     if (tx.cancelled) throw new BadRequestException('المعاملة ملغاة');
     if ((tx as any).failedDelivery) throw new BadRequestException('تم إنهاء معالجة هذا الطلب بالفعل');
     this.assertNotStillWithCourier(tx);
+    // A reship sends the parcel to the customer again — only for a parcel that never reached them.
+    if (isDeliveredToCustomer(tx)) {
+      throw new BadRequestException('هذا الطلب تم تسليمه للعميل — رجوعه بعد التسليم يمشي على مسار مرتجعات العملاء');
+    }
+    // Already prepared for a new waybill that was not sent yet — a second click must not record a
+    // second failed attempt (and charge the customer twice).
+    if ((tx as any).shipIssueState === 'reshipped' && !(tx as any).bostaOrderId) {
+      throw new ConflictException('الطلب جاهز لإعادة الشحن بالفعل — أرسله إلى شركة الشحن');
+    }
 
-    const addShipCost = Math.max(0, Number(dto.addShipCost) || 0);
-    const chargeCustomer = dto.chargeCustomer !== false; // default: the customer pays for the retry
+    // Who caused the failure decides who pays (shared/failed-delivery-accounting.util.ts):
+    //   courier  → Soulia carries the failed waybill, the customer pays nothing more;
+    //   customer → the redelivery fee the employee typed goes on the invoice as its own line.
+    // ⚠ Never into shipCost: the carrier settlement compares Bosta's fee for the NEW waybill with
+    //   shipCost, and a larger shipCost read as a «saving» equal to the fee (Dec 6, 2026).
+    // ⚠ The failed waybill's fee is a cost on the order, NEVER a vault entry — Bosta already took it
+    //   out of its transfer, so posting it would lose the same pound twice.
+    const fault = dto.fault === 'courier' ? 'courier' : dto.fault === 'customer' ? 'customer' : '';
+    if (!fault) throw new BadRequestException('حدد سبب فشل التوصيل: خطأ شركة الشحن أو من العميل');
+    const carrierFee = Math.max(0, Math.round((Number(dto.carrierFee) || 0) * 100) / 100);
+    const customerCharge = redeliveryCharge(fault, dto.customerCharge);
     const attempts = ((tx as any).shipmentAttempts || []) as any[];
     const now = new Date().toISOString();
 
@@ -3508,24 +3673,20 @@ export class TransactionsService implements ClassificationInit {
       shippedAt: null,
     };
 
-    if (addShipCost > 0) {
-      if (chargeCustomer) {
-        // The retry is billed to the customer: the order grows and so does what
-        // is still owed on it, which is what the courier will collect.
-        set.shipCost = (Number(tx.shipCost) || 0) + addShipCost;
-        set.total = (Number(tx.total) || 0) + addShipCost;
-        set.remaining = (Number(tx.remaining) || 0) + addShipCost;
-        set.payStatus = 'معلق';
-      } else {
-        // The shop eats it — same treatment as the return leg: a cost on the
-        // order, no vault entry.
-        set.shipLoss = (Number(tx.shipLoss) || 0) + addShipCost;
-      }
+    if (customerCharge > 0) {
+      // The order grows and so does what is still owed on it — which is what the courier collects.
+      const r = (n: number) => Math.round(n * 100) / 100;
+      set.redeliveryFee = r((Number((tx as any).redeliveryFee) || 0) + customerCharge);
+      set.total = r((Number(tx.total) || 0) + customerCharge);
+      set.remaining = r((Number(tx.remaining) || 0) + customerCharge);
+      set.payStatus = 'معلق';
     }
 
     const finalize = (session?: any) => this.transactionModel
-      .findByIdAndUpdate(
-        id,
+      .findOneAndUpdate(
+        // Conditional on the waybill still being the one we read, so two reship clicks record one attempt.
+        { _id: id, bostaOrderId: (tx as any).bostaOrderId || { $in: ['', null] }, failedDelivery: null,
+          shipIssueState: (tx as any).shipIssueState || { $in: ['', null] } },
         {
           $set: set,
           $push: {
@@ -3535,16 +3696,25 @@ export class TransactionsService implements ClassificationInit {
               bostaTrackingNumber: (tx as any).bostaTrackingNumber || '',
               finalStatus: (tx as any).bostaStatus || '',
               shipCost: Number(tx.shipCost) || 0,
-              chargedToCustomer: chargeCustomer,
+              chargedToCustomer: customerCharge > 0,
               startedAt: (tx as any).shippedAt || '',
               endedAt: now,
               by,
+              fault,
+              carrierFee,
+              carrierFeeSource: dto.carrierFeeSource === 'bosta' ? 'bosta' : 'manual',
+              customerCharge,
+              ...(dto.note ? { note: String(dto.note).slice(0, 300) } : {}),
             },
           },
         },
         { new: true, ...(session ? { session } : {}) },
       )
-      .exec();
+      .exec()
+      .then((doc) => {
+        if (!doc) throw new ConflictException('تغيّرت حالة الشحنة أثناء الحفظ — أعد فتح الفاتورة وحاول مرة أخرى');
+        return doc;
+      });
 
     const updated = await finishFailedDeliveryIdentities(this.transactionModel, id, 'reship', [], by, actorId, finalize);
 
@@ -3556,7 +3726,7 @@ export class TransactionsService implements ClassificationInit {
 
     this.emit('tx:updated', { _id: String(id) });
     this.logger.log(
-      `Reship prepared — tx=${tx.ref || id} attempt=${attempts.length + 2} addShip=${addShipCost} chargeCustomer=${chargeCustomer} by=${by}`,
+      `Reship prepared — tx=${tx.ref || id} attempt=${attempts.length + 2} fault=${fault} carrierFee=${carrierFee} customerCharge=${customerCharge} by=${by}`,
     );
     return updated as TransactionDocument;
   }
@@ -4989,6 +5159,28 @@ export class TransactionsService implements ClassificationInit {
     return buildSalesOverview(selectedYear, selectedMonth, [...shopifyRows, ...revenueRows], returnRows);
   }
 
+  /**
+   * «خسائر فشل التوصيل» over a period (shared/failed-delivery-accounting.util.ts). Reads cancelled sales
+   * too — a failed delivery closed without a reship IS a cancelled sale, and its costs are exactly what
+   * every sales report skipped. Never throws: a reporting panel must not take the report down.
+   */
+  async failedDeliveryReport(from?: string, to?: string) {
+    try {
+      const [rows, mark] = await Promise.all([
+        this.transactionModel.find({ type: 'مبيعات', archived: { $ne: true }, $or: [
+          { 'failedDelivery.fault': { $in: ['courier', 'customer'] } },
+          { 'shipmentAttempts.fault': { $in: ['courier', 'customer'] } },
+          { 'carrierCompensations.status': { $in: ['approved', 'received'] } },
+        ] }).select('ref client type failedDelivery shipmentAttempts carrierCompensations').lean().exec(),
+        this.transactionModel.db.collection('classificationchanges').findOne({ key: FAILED_DELIVERY_ACCOUNTING_KEY }),
+      ]);
+      return { ...summarizeFailedDeliveries(rows as any[], from, to), effectiveAt: (mark as any)?.effectiveAt || null };
+    } catch (e) {
+      this.logger?.error?.(`[failedDeliveryReport] ${(e as Error).message}`);
+      return null;
+    }
+  }
+
   async getDashboard(expenseTotal = 0): Promise<DashboardData> {
     const [inventory, transactions, products, approvedReturns, supplierReturnsTotal, supplierPayables, recentTransactions] = await Promise.all([
       this.getInventory(),
@@ -5069,7 +5261,9 @@ export class TransactionsService implements ClassificationInit {
       returnedProfit = 0;
     }
 
-    grossProfit = Math.max(0, grossProfit - returnedProfit - totalShipLoss + totalShipSaving);
+    // Failed deliveries (carrier fees, lost goods, minus redelivery fees, kept shipping, compensation).
+    const failedDeliveries = await this.failedDeliveryReport();
+    grossProfit = Math.max(0, grossProfit - returnedProfit - totalShipLoss + totalShipSaving - (failedDeliveries?.totals.net || 0));
     const netProfit = grossProfit - expenseTotal;
     const salesMap: Record<string, number> = {};
     salesTx.forEach((tx) => {
@@ -5111,6 +5305,7 @@ export class TransactionsService implements ClassificationInit {
       shippingSubsidyOrders: shipSplit.shippingSubsidyOrders,
       actualCarrierCost: shipSplit.actualCarrierCost,
       shippingClassification: await shippingClassificationStatus(this.transactionModel.db, salesTx),
+      failedDeliveries,
       returnCount: approvedReturns.length,
       totalReturns,
       totalDiscounts,
@@ -5260,7 +5455,10 @@ export class TransactionsService implements ClassificationInit {
       returnedProfit = 0;
     }
 
-    grossProfit = Math.max(0, grossProfit - returnedProfit - totalShipLoss + totalShipSaving);
+    // Failed deliveries in the period — carrier fees of failed waybills, goods that did not come back,
+    // minus redelivery fees, shipping kept from a deposit and Bosta compensation (Dec 6, 2026).
+    const failedDeliveries = await this.failedDeliveryReport(from, to);
+    grossProfit = Math.max(0, grossProfit - returnedProfit - totalShipLoss + totalShipSaving - (failedDeliveries?.totals.net || 0));
     console.log(`[getReports] Final grossProfit: ${grossProfit}`);
     const netProfit = grossProfit - expenseTotal;
 
@@ -5335,6 +5533,7 @@ export class TransactionsService implements ClassificationInit {
       shippingSubsidyOrders: shipSplit.shippingSubsidyOrders,
       actualCarrierCost: shipSplit.actualCarrierCost,
       shippingClassification: await shippingClassificationStatus(this.transactionModel.db, salesTx),
+      failedDeliveries,
       returnCount: approvedReturns.length,
       totalReturns,
       transactionCount: transactions.length,

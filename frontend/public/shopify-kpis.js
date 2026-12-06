@@ -38,9 +38,35 @@ function _spkClampPeriod() {
   _spkFilter = '';
 }
 function _spkSyncAccess(days) {
-  const toggle = document.getElementById('sp-kpi-toggle');
-  if (toggle) toggle.hidden = !days;
   _spSyncTabReport(days);
+}
+/* ── The header ⋯ menu follows the tab (owner, Dec 4, 2026) ──
+   Each option names the tabs it belongs to (`data-sp-tabs` in index.html); the others are hidden with a class
+   (never `hidden`, which other code sets for permissions). «إخفاء / إظهار الملخص» acts on THIS tab's cards —
+   the orders strip, or the abandoned-checkouts strip (its own remembered choice). No option left → no ⋯. */
+function _spMenuTab() {
+  return typeof _spSubnavTab !== 'undefined' && _spSubnavTab ? _spSubnavTab : 'orders';
+}
+function _spSyncTabMenu(days) {
+  const menu = document.getElementById('sp-tools-menu');
+  if (!menu) return;
+  const tab = _spMenuTab();
+  menu.querySelectorAll('[data-sp-tabs]').forEach(el => el.classList.toggle('sp-tab-off', !el.dataset.spTabs.split(',').includes(tab)));
+  const toggle = document.getElementById('sp-kpi-toggle');
+  if (toggle) {
+    if (tab === 'abandoned') {
+      const abn = window.SouliaAbandoned;
+      toggle.hidden = !(abn?.can?.() && abn.kpiHidden);
+      if (!toggle.hidden) _spkSyncToggle(abn.kpiHidden(), true);
+    } else {
+      if (days === undefined) days = _spkDays();
+      toggle.hidden = !days;
+      if (days) _spkSyncToggle(_spkHidden(), true);
+    }
+  }
+  const any = [...menu.querySelectorAll('.sp-tools-panel > button')].some(b => !b.hidden && !b.classList.contains('sp-tab-off'));
+  menu.classList.toggle('sp-tab-off', !any);
+  if (!any) menu.open = false;
 }
 /* ── One «تقرير» in the page header, one report per tab (owner, Dec 4, 2026) ──
    «السلات المتروكة» has its own report (SouliaAbandoned.openReport — pink, same view / download /
@@ -61,6 +87,7 @@ function _spSyncTabReport(days) {
     label.setAttribute('data-i18n', key);
     if (typeof t === 'function') label.textContent = t(key);
   }
+  _spSyncTabMenu(days);
 }
 function _spOpenTabReport() {
   if (_spReportTab() === 'abandoned') return window.SouliaAbandoned.openReport();
@@ -106,6 +133,12 @@ function _spkHidden() {
   } catch (_) { return matchMedia('(max-width:768px)').matches; }
 }
 function _spkToggle() {
+  // On «السلات المتروكة» the option hides / shows that tab's cards (shopify-abandoned.js keeps the choice).
+  if (_spMenuTab() === 'abandoned' && window.SouliaAbandoned?.toggleKpis) {
+    window.SouliaAbandoned.toggleKpis();
+    _spSyncTabMenu();
+    return;
+  }
   const hide = !_spkHidden();
   try {
     if (hide) localStorage.setItem(_colsPrefKey(SPK_HIDDEN_KEY), '1');
@@ -113,9 +146,12 @@ function _spkToggle() {
   } catch (_) {}
   _spkRender();
 }
-function _spkSyncToggle(hidden) {
+function _spkSyncToggle(hidden, forTab) {
   const b = document.getElementById('sp-kpi-toggle');
   if (!b) return;
+  // The orders strip repaints on its own refreshes, also while another tab is open — it must not relabel the
+  // option there (the abandoned tab's label comes from its own strip via _spSyncTabMenu).
+  if (!forTab && _spMenuTab() === 'abandoned') return;
   const label = _spkT(hidden ? 'show' : 'hide');
   b.title = label;
   const text = document.getElementById('sp-kpi-toggle-label');

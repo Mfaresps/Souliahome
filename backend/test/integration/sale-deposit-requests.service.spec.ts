@@ -198,3 +198,46 @@ describe('another deposit on a confirmed sale', () => {
     expect(await msg(receipts.submitSaleNoImage(String(ret._id), { amount: 10, method: 'كاش' }, ADMIN, { role: 'admin' }))).toMatch(/ملف الاسترجاع/);
   });
 });
+
+describe('a deposit sent WITH an exchange request (owner, Dec 6, 2026)', () => {
+  it('is held (no expiry, no money), freed back on a failed save, then booked once when the request is approved', async () => {
+    const { receipts, vault } = setup();
+    const rid = await uploadedReceipt(100);
+    const held = await receipts.holdReceiptForCase(rid, STAFF.id, 'orig-1');
+    expect(held).toMatchObject({ id: rid, kind: 'image', amount: 100, method: 'فودافون كاش' });
+    expect(await manualModel.findOne({ receiptId: rid }).lean()).toMatchObject({ state: 'held', transactionId: 'case:orig-1' });
+    // Another employee cannot hold it; holding again (a retried save) is fine.
+    expect(await msg(receipts.holdReceiptForCase(rid, 'someone-else', 'orig-1'))).toMatch(/ارفع إيصال العربون/);
+    await receipts.holdReceiptForCase(rid, STAFF.id, 'orig-1');
+    // The request could not be saved: back to the employee.
+    await receipts.unholdCaseReceipt(rid);
+    expect((await manualModel.findOne({ receiptId: rid }).lean() as any).state).toBe('submitted');
+    await receipts.holdReceiptForCase(rid, STAFF.id, 'orig-1');
+    expect(vault.entries).toHaveLength(0);
+    // Approval: the replacement exists now — the deposit joins it and is approved in one step.
+    const replacement = await newSale({ total: 650, itemsTotal: 600, shipCost: 50, deposit: 500, remaining: 150, deposits: [], depositReceipts: [],
+      shopifyOrderId: undefined, payment: 'تسوية استبدال', afterSales: { caseId: 'case-2', caseRef: 'AS-2026-000002', role: 'replacement', creditApplied: 500 } });
+    const res = await receipts.bookCaseDeposit(String(replacement._id), held, STAFF, ADMIN);
+    expect(res).toMatchObject({ success: true, remaining: 50 });
+    expect(await txModel.findById(replacement._id).lean()).toMatchObject({ deposit: 600, remaining: 50 });
+    expect(vault.entries).toEqual([expect.objectContaining({ amount: 100, source: 'ديبوزت مبيعات' })]);
+    expect(((await txModel.findById(replacement._id).lean()) as any).depositRequests[0]).toMatchObject({ id: rid, status: 'معتمد', submittedById: STAFF.id });
+    expect(await msg(receipts.bookCaseDeposit(String(replacement._id), held, STAFF, ADMIN))).not.toBe('ok');
+    expect(vault.entries).toHaveLength(1);
+  });
+  it('no image: authorised when the request is saved, booked at approval; a rejected receipt is released', async () => {
+    const { receipts, vault } = setup();
+    expect(await msg(receipts.authoriseCaseNoImage('orig-2', { amount: 50, method: 'كاش' }, STAFF, { role: 'staff', perms: [] }))).toMatch(/صلاحية/);
+    const out = await receipts.authoriseCaseNoImage('orig-2', { amount: 50, method: 'كاش', reason: 'Cash at the shop' }, STAFF, { role: 'staff', perms: ['shopify-deposit-no-image-otp'] });
+    expect(out.advance).toMatchObject({ kind: 'noimage', amount: 50, auth: 'otp-skipped' });
+    const replacement = await newSale({ total: 650, itemsTotal: 600, shipCost: 50, deposit: 500, remaining: 150, deposits: [], depositReceipts: [],
+      shopifyOrderId: undefined, afterSales: { caseId: 'case-3', role: 'replacement', creditApplied: 500 } });
+    await receipts.bookCaseDeposit(String(replacement._id), out.advance, STAFF, ADMIN);
+    expect(await txModel.findById(replacement._id).lean()).toMatchObject({ deposit: 550, remaining: 100 });
+    expect(vault.entries).toEqual([expect.objectContaining({ amount: 50 })]);
+    const rid = await uploadedReceipt(20);
+    await receipts.holdReceiptForCase(rid, STAFF.id, 'orig-2');
+    await receipts.releaseCaseReceipt(rid, 'rejected');
+    expect(await manualModel.findOne({ receiptId: rid }).lean()).toMatchObject({ state: 'withdrawn', receipt: expect.objectContaining({ status: 'مرفوض' }) });
+  });
+});

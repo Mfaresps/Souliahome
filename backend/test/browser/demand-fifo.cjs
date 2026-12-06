@@ -20,7 +20,12 @@ const plan = (id, d, pos, state, items) => ({ transactionId: id, ref: id.slice(1
 const lineA = { sku: 'A-1', name: 'Basket A', imageUrl: '', supplier: '', required: 4, available: 7, onHand: 7, reservedConfirmed: 2,
   notSellable: 1, sellable: 4, reservedOlder: 2, reserved: 2, freeToUse: 2, shortage: 2, safetyStock: 0, suggestedPurchase: 2,
   status: 'shortage', statusAr: '', buyPrice: 0, sellPrice: 0, lastPurchasePrice: 0, ordersCount: 3,
-  affectedOrders: [] };
+  affectedOrders: [],
+  // The two older orders that took the 2 held units: one before o1 (day 3), one between o1 and o2 (day 4).
+  reservedOlderOrders: [
+    { transactionId: 'aaaaaaaaaaaaaaaaaaaaaaaa', ref: '3266', qty: 1, date: day(1) },
+    { transactionId: 'bbbbbbbbbbbbbbbbbbbbbbbb', ref: '3300', qty: 1, date: '2026-11-03T12:00:00.000Z' },
+  ] };
 const base = { skippedOrders: [], totalSkus: 1, totalRequiredQty: 4, totalShortageQty: 2, totalSuggestedPurchaseQty: 2, shortageSkus: 1,
   lowSkus: 0, availableSkus: 0, estimatedPurchaseCost: 0, unknownSkus: [], unmappedItems: [], unlinkedOrders: [], generatedAt: '', ordersCount: 3, queueSize: 6 };
 const FIRST = { ...base, lines: [lineA], orderPlan: [
@@ -92,6 +97,19 @@ const ACT = { ...base, lines: [lineA], orderPlan: [
     check(s.pos.join() === 'الدور 3,الدور 4', 'each order states its turn in the queue');
     check(s.avail, '«available / missing» uses what was free at the order\'s turn');
     check(/بالأقدم أولًا/.test(s.notice) && /6 أوردر معلّق/.test(s.notice), 'notice explains oldest-first over 6 pending orders');
+
+    const held = await page.evaluate(() => ({
+      row: qs('#dp-tbody .dpx-cov .dpx-older')?.textContent.replace(/\s+/g, ' ').trim() || '',
+      perOrder: qsa('#dp-ord-tbody-missing tr').map(tr => tr.querySelector('.dpx-older')?.textContent.replace(/\s+/g, ' ').trim() || ''),
+      buttons: qsa('#dp-tbody .dpx-cov .dpx-older-ref').length,
+    }));
+    check(held.row === 'المتوفر في المخزن محجوز لطلبات أقدم: #3266، #3300', 'the product row names the older orders holding the stock');
+    check(held.buttons === 2, 'each held order number is a link');
+    check(held.perOrder[0] === 'المتوفر في المخزن محجوز لطلب أقدم: #3266', 'an order sees only the orders older than itself (#3300 is newer than #1)');
+    check(held.perOrder[1] === 'المتوفر في المخزن محجوز لطلبات أقدم: #3266، #3300', 'a later order sees both');
+    const opened = await page.evaluate(() => { const seen = []; const orig = window.openSpOrderPeek; window.openSpOrderPeek = id => seen.push(id);
+      qs('#dp-tbody .dpx-older-ref').click(); window.openSpOrderPeek = orig; return seen.join(); });
+    check(opened === 'aaaaaaaaaaaaaaaaaaaaaaaa', 'clicking the number opens that order');
 
     await page.evaluate(() => _dpToggleRow('A-1'));
     const chain = await page.evaluate(() => [...qsa('#dp-tbody .dpx-eq .c')].map(e => e.textContent.replace(/\s+/g, ' ').trim()));

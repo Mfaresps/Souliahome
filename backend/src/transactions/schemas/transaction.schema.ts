@@ -958,7 +958,35 @@ export class Transaction {
     note?: string;
     closedAt: string;
     closedBy: string;
+    /**
+     * Written from Dec 6, 2026 (shared/failed-delivery-accounting.util.ts): 'courier' | 'customer'.
+     * Only closes carrying it are counted in «خسائر فشل التوصيل» — older ones keep their figures.
+     */
+    fault?: string;
+    /** Cost (frozen sale-line cost) of the pieces written off as lost or damaged. */
+    goodsLossCost?: number;
+    /** Customer fault only: other costs deducted from the refund (packaging…) — part of shipRetained. */
+    otherCharges?: number;
+    otherChargesNote?: string;
+    carrierPayoutId?: string;
   } | null;
+
+  /**
+   * What the customer pays for a NEW delivery after a failure they caused — its own invoice line
+   * («رسوم إعادة التوصيل»), inside `total` and `remaining`, NEVER inside `shipCost`: the carrier
+   * settlement compares Bosta's fee with `shipCost`, and folding this in produced a fake saving.
+   */
+  @Prop({ type: Number, default: 0 })
+  redeliveryFee: number;
+
+  /**
+   * Compensation claims against the carrier for a delivery it failed or a parcel it lost
+   * (carrier-compensation.service.ts). Each: { _id, reason, claimedAmount, status claimed|approved|
+   * received|rejected, approvedAmount, channel wallet|direct, vaultMethod, vaultEntryId,
+   * carrierPayoutId, bostaRef, note, createdAt, by, approvedAt, receivedAt, rejectedAt, history[] }.
+   */
+  @Prop({ type: [Object], default: [] })
+  carrierCompensations: any[];
 
   /**
    * One entry per waybill this order has travelled on. Needed because
@@ -972,11 +1000,17 @@ export class Transaction {
     bostaOrderId: string;
     bostaTrackingNumber: string;
     finalStatus: string;   // status this attempt ended on, e.g. 'RETURNED'
-    shipCost: number;      // what this attempt cost
+    shipCost: number;      // the invoice tariff at the time (not what the carrier charged)
     chargedToCustomer: boolean;
     startedAt: string;
     endedAt: string;
     by: string;
+    /** From Dec 6, 2026: who caused the failure, what Bosta charged for this waybill, what the customer pays for the new one. */
+    fault?: string;
+    carrierFee?: number;
+    carrierFeeSource?: string;
+    customerCharge?: number;
+    carrierPayoutId?: string;
   }>;
 }
 

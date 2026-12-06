@@ -1,6 +1,7 @@
 /* In-place page placeholders and local action feedback. */
 (() => {
-  const excluded = '.lfp-btn-login, .oam-button, .spdep-shipping-switch, .pw-tickhead';
+  // Buttons that draw their own busy state (#spdep-decide: spinner + words, then a check — Dec 4, 2026).
+  const excluded = '.lfp-btn-login, .oam-button, .spdep-shipping-switch, .pw-tickhead, #spdep-decide, .soulia-decide, #soulia-modal-confirm';
   const routes = new Set(['shopify-orders', 'followups', 'complaints', 'clients', 'suppliers', 'reports', 'transaction', 'products']);
   let pending = null;
   const bar = (width = '70%', height = 14, extra = '') => `<span class="ss-skeleton ss-field-placeholder ${extra}" style="width:${width};height:${height}px" aria-hidden="true"></span>`;

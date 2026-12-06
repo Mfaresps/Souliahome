@@ -71,6 +71,26 @@ function cleanRef(ref: unknown): string {
   return String(ref || '').replace(/^#+/, '');
 }
 
+const DUPLICATE_REVIEW_REASONS = ['wrong-order', 'shared-transfer', 'other'] as const;
+type DuplicateReviewReason = typeof DUPLICATE_REVIEW_REASONS[number];
+
+/** «إرسال للمراجعة رغم التطابق» — the reason the uploader gave, or null when the submit asks for no review. */
+export function duplicateReviewInput(body: any): { reason: DuplicateReviewReason; note: string; transferTotal: number | null } | null {
+  const reason = String(body?.duplicateReviewReason || '');
+  if (!reason) return null;
+  if (!(DUPLICATE_REVIEW_REASONS as readonly string[]).includes(reason)) throw new BadRequestException('سبب إرسال الإيصال للمراجعة غير معروف');
+  const note = String(body?.duplicateReviewNote || '').replace(/[\u0000-\u001f‪-‮⁦-⁩]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (reason === 'other' && note.length < 5) throw new BadRequestException('اكتب سبب إرسال الإيصال للمراجعة');
+  const raw = body?.duplicateReviewTransferTotal;
+  let transferTotal: number | null = null;
+  if (raw !== undefined && raw !== null && raw !== '') {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) throw new BadRequestException('إجمالي مبلغ التحويل غير صالح');
+    transferTotal = Math.round(n * 100) / 100;
+  }
+  return { reason: reason as DuplicateReviewReason, note, transferTotal };
+}
+
 /**
  * Deposit receipts — the photo-verified replacement for reading the deposit out of Shopify notes.
  *
@@ -264,6 +284,58 @@ export class DepositReceiptsService {
     });
   }
 
+  /**
+   * Every other receipt still holding money from the same image or transfer reference (pending or
+   * approved): Shopify orders, manual-sale receipts, and confirmed sales' deposit requests / receipts.
+   * Pending ones count too, so two review receipts approved at the same moment still see each other.
+   */
+  private async liveUsesOf(r: DepositReceipt): Promise<Array<{ id: string; ref: string; amount: number }>> {
+    const sha = r.imageSha256;
+    const reference = String(r.transferReference ?? r.ocr?.reference ?? '');
+    const same = (x: any) => !!x && x.id !== r.id && ((sha && x.imageSha256 === sha) || (!!reference && (x.transferReference ?? x.ocr?.reference) === reference));
+    const selectors: any[] = [{ imageSha256: sha }];
+    if (reference) selectors.push({ transferReference: reference }, { 'ocr.reference': reference });
+    const elem = { status: { $in: LIVE_STATUSES }, $or: selectors };
+    const uses = new Map<string, { id: string; ref: string; amount: number }>();
+    const add = (x: any, ref: any) => { if (same(x) && LIVE_STATUSES.includes(x.status) && !uses.has(x.id)) uses.set(x.id, { id: x.id, ref: cleanRef(ref), amount: Number(x.amount) || 0 }); };
+    const orders: any[] = await this.orderModel.find({ depositReceipts: { $elemMatch: elem } }).select('ref depositReceipts').lean().exec();
+    for (const o of orders) for (const x of o.depositReceipts || []) add(x, o.ref);
+    const txs: any[] = await this.txModel.find({ cancelled: { $ne: true }, $or: [{ depositReceipts: { $elemMatch: { $or: selectors } } }, { depositRequests: { $elemMatch: elem } }] })
+      .select('ref depositReceipts depositRequests').lean().exec();
+    for (const t of txs) {
+      for (const x of t.depositReceipts || []) add({ ...x, status: x.status || 'معتمد' }, t.ref);
+      for (const x of t.depositRequests || []) add(x, t.ref);
+    }
+    if (this.manualReceiptModel) {
+      const manual: any[] = await this.manualReceiptModel.find({ state: { $in: ['submitted', 'claiming', 'consumed'] },
+        $or: selectors.map((s) => Object.fromEntries(Object.entries(s).map(([k, v]) => ['receipt.' + k, v]))) }).select('ref receipt').lean().exec();
+      for (const d of manual) add({ ...d.receipt, status: LIVE_STATUSES.includes(d.receipt?.status) ? d.receipt.status : 'معتمد' }, d.ref);
+    }
+    return [...uses.values()];
+  }
+
+  /**
+   * Approval of a receipt sent «للمراجعة رغم التطابق». The money must never be counted twice:
+   *   - recorded by mistake elsewhere (or any other reason): approved only once no other receipt still holds it
+   *     (the one on the wrong order was withdrawn, rejected or refunded);
+   *   - one transfer covering several orders: every deposit taken from it adds up to no more than the transfer.
+   */
+  private async assertDuplicateReviewApprovable(r: DepositReceipt): Promise<void> {
+    const review = r.duplicateReview!;
+    const uses = await this.liveUsesOf(r);
+    const refs = [...new Set(uses.map((u) => '#' + u.ref))].join('، ');
+    if (review.reason !== 'shared-transfer') {
+      if (uses.length) throw new BadRequestException({ code: 'DEPOSIT_DUPLICATE_STILL_LIVE', refs: uses.map((u) => u.ref),
+        message: `الإيصال ما زال مسجّلًا على ${refs} — اسحبه أو ارفضه هناك أولًا، ثم اعتمد هذا العربون` });
+      return;
+    }
+    const total = Number(review.transferTotal);
+    if (!(total > 0)) throw new BadRequestException('لا يوجد إجمالي لمبلغ التحويل — ارفض الإيصال واطلب إعادة إرساله');
+    const sum = round2(uses.reduce((s, u) => s + u.amount, 0) + (Number(r.amount) || 0));
+    if (sum > total + DEPOSIT_TOLERANCE) throw new BadRequestException({ code: 'DEPOSIT_TRANSFER_OVERUSED', refs: uses.map((u) => u.ref),
+      message: `مجموع العرابين من هذا التحويل (${sum} ج${refs ? ' مع ' + refs : ''}) أكبر من مبلغ التحويل (${total} ج)` });
+  }
+
   /** Mongo's unique _id prevents cross-order and cross-process image/transfer reuse. */
   private identities() {
     return this.orderModel.db.collection<{ _id: string; receiptId: string; createdAt: string; claimedAt?: string; phase?: 'claiming' | 'committed' }>('depositreceiptidentities');
@@ -324,10 +396,11 @@ export class DepositReceiptsService {
         throw await this.duplicateReceiptError({receiptId:lock.receiptId});
       }
     }
+    // A receipt its uploader withdrew before review never moved money: it no longer holds the image.
     const order = await this.orderModel.exists({ depositReceipts: { $elemMatch: {
-      imageSha256: sha, status: { $ne: 'مسودة' } } } });
+      imageSha256: sha, status: { $nin: ['مسودة', 'مسحوب'] } } } });
     const manual = this.manualReceiptModel && await this.manualReceiptModel.exists({
-      'receipt.imageSha256': sha, 'receipt.status': { $ne: 'مسودة' },
+      'receipt.imageSha256': sha, 'receipt.status': { $nin: ['مسودة', 'مسحوب'] },
     });
     if (order || manual) throw await this.duplicateReceiptError({sha});
   }
@@ -432,7 +505,7 @@ export class DepositReceiptsService {
   }
 
   /** A receipt already uploaded + confirmed through /transactions/deposit-receipts (upload → submit) joins this sale. */
-  async submitSaleReceipt(txId: string, receiptId: string, actor: ReceiptActor) {
+  async submitSaleReceipt(txId: string, receiptId: string, actor: ReceiptActor, opts: { quiet?: boolean } = {}) {
     if (!actor.id) throw new ForbiddenException('تعذّر تحديد الموظف');
     const tx: any = await this.txModel.findById(txId).lean().exec();
     const blocked = this.saleDepositBlock(tx);
@@ -450,14 +523,16 @@ export class DepositReceiptsService {
     const saved = await this.txModel.findOneAndUpdate(this.saleRequestGuard(tx), { $push: { depositRequests: request } }, { new: true }).exec();
     if (!saved) { await this.releaseManualReceipt(receiptId); throw new BadRequestException('تغيّرت مدفوعات الفاتورة الآن — أعد المحاولة'); }
     await this.consumeManualReceipt(receiptId, String(tx._id));
+    if (opts.quiet) return { success: true, pendingApproval: true, request };
     return this.afterSaleRequest(saved, request, actor);
   }
 
   /** «بدون صورة تحويل» on a sale — same permissions and manager OTP as on a Shopify order (the OTP binds to the sale id). */
-  async submitSaleNoImage(txId: string, body: { amount: unknown; method: unknown; reason?: string; otpId?: string }, actor: ReceiptActor, access: { role?: string; perms?: string[] }) {
+  async submitSaleNoImage(txId: string, body: { amount: unknown; method: unknown; reason?: string; otpId?: string }, actor: ReceiptActor, access: { role?: string; perms?: string[] },
+    preauthorised?: { id: string; auth: string; otpId?: string; at?: string }) {
     if (!actor.id) throw new ForbiddenException('تعذّر تحديد الموظف');
     const perms = access.perms || [];
-    const direct = actor.isAdmin || access.role === 'admin' || perms.includes('shopify-deposit-no-image');
+    const direct = !!preauthorised || actor.isAdmin || access.role === 'admin' || perms.includes('shopify-deposit-no-image');
     const viaOtp = !direct && perms.includes('shopify-deposit-no-image-otp');
     if (!direct && !viaOtp) throw new ForbiddenException('لا تملك صلاحية إضافة عربون بدون صورة');
     const { amount, method } = this.validateEntry(body?.amount, body?.method);
@@ -467,10 +542,10 @@ export class DepositReceiptsService {
     if (blocked) throw new BadRequestException(blocked);
     const room = this.saleDepositRoom(tx);
     if (amount > room + DEPOSIT_TOLERANCE) throw new BadRequestException(`المبلغ أكبر من المتبقي على الفاتورة (${Math.max(0, room)} ج)`);
-    const id = `dr_${Date.now().toString(36)}${crypto.randomBytes(4).toString('hex')}`;
-    let auth = actor.isAdmin || access.role === 'admin' ? 'admin' : 'direct';
+    const id = preauthorised?.id || `dr_${Date.now().toString(36)}${crypto.randomBytes(4).toString('hex')}`;
+    let auth = preauthorised?.auth || (actor.isAdmin || access.role === 'admin' ? 'admin' : 'direct');
     let releaseOtp: (() => Promise<void>) | null = null;
-    let otpId = '';
+    let otpId = preauthorised?.otpId || '';
     if (viaOtp) {
       const settings: any = await this.settingsService.getSettings();
       if (settings?.depositNoImageSkipOtp === true) auth = 'otp-skipped';
@@ -481,7 +556,7 @@ export class DepositReceiptsService {
         auth = 'otp';
       }
     }
-    const now = new Date().toISOString();
+    const now = preauthorised?.at || new Date().toISOString();
     const request: any = { id, status: 'معلق', noImage: true, noImageReason: reason, noImageAuth: auth, ...(otpId ? { noImageOtpId: otpId } : {}),
       imageKey: '', imageSha256: `no-image:${id}`, imageBytes: 0, imageDeleted: false, amount, method,
       ocr: { amount: null, method: '', pattern: '', reference: '', dateText: '', confident: false, ran: false, ms: 0 },
@@ -490,7 +565,86 @@ export class DepositReceiptsService {
     try { saved = await this.txModel.findOneAndUpdate(this.saleRequestGuard(tx), { $push: { depositRequests: request } }, { new: true }).exec(); }
     catch (error) { if (releaseOtp) await releaseOtp().catch(() => undefined); throw error; }
     if (!saved) { if (releaseOtp) await releaseOtp().catch(() => undefined); throw new BadRequestException('تغيّرت مدفوعات الفاتورة الآن — أعد المحاولة'); }
+    if (preauthorised) return { success: true, pendingApproval: true, request };
     return this.afterSaleRequest(saved, request, actor);
+  }
+
+  // ── A deposit sent WITH an exchange request (owner, Dec 6, 2026) ─────────────────────────────────────────────
+  //   The replacement sale does not exist until the manager approves the request, so the deposit waits on the
+  //   case: an image receipt is HELD (state `held`, no expiry, no money), a «بدون صورة تحويل» deposit is authorised
+  //   (permission / manager OTP spent) when the request is saved. Approving the request books it through the same
+  //   submit → approveSaleDeposit path as any sale deposit, so the vault moves once and only there.
+
+  /** Holds a confirmed receipt for an exchange request. Idempotent for the same owner (a retried save). */
+  async holdReceiptForCase(receiptId: string, ownerId: string, originalTxId: string) {
+    if (!ownerId) throw new ForbiddenException('تعذّر تحديد الموظف');
+    const now = new Date().toISOString();
+    const held = await this.manualReceiptModel!.findOneAndUpdate(
+      { receiptId, ownerId, $or: [{ state: 'submitted', expiresAt: { $gt: now } }, { state: 'held', transactionId: 'case:' + originalTxId }] },
+      { $set: { state: 'held', transactionId: 'case:' + originalTxId } }, { new: true }).lean().exec();
+    if (!held) throw new BadRequestException('ارفع إيصال العربون وأكّد المبلغ والخزنة أولًا، أو أعد رفعه');
+    const r: any = held.receipt;
+    return { id: receiptId, kind: 'image', amount: Number(r.amount) || 0, method: r.method, imageKey: r.imageKey || '', needsReview: !!r.needsReview,
+      warnings: r.warnings || [], senderName: r.senderName ?? r.ocr?.senderName ?? '', senderBank: r.senderBank ?? r.ocr?.senderBank ?? '',
+      transferReference: r.transferReference ?? r.ocr?.reference ?? '', transferDateText: r.transferDateText ?? r.ocr?.dateText ?? '',
+      submittedBy: r.submittedBy, submittedById: r.submittedById, submittedAt: r.submittedAt || now };
+  }
+
+  /** «بدون صورة تحويل» on an exchange request: the same permissions and manager OTP (bound to `asd:<original id>`). */
+  async authoriseCaseNoImage(originalTxId: string, body: { amount: unknown; method: unknown; reason?: string; otpId?: string }, actor: ReceiptActor, access: { role?: string; perms?: string[] }) {
+    if (!actor.id) throw new ForbiddenException('تعذّر تحديد الموظف');
+    const perms = access.perms || [];
+    const direct = actor.isAdmin || access.role === 'admin' || perms.includes('shopify-deposit-no-image');
+    const viaOtp = !direct && perms.includes('shopify-deposit-no-image-otp');
+    if (!direct && !viaOtp) throw new ForbiddenException('لا تملك صلاحية إضافة عربون بدون صورة');
+    const { amount, method } = this.validateEntry(body?.amount, body?.method);
+    const reason = String(body?.reason || '').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 300);
+    const id = `dr_${Date.now().toString(36)}${crypto.randomBytes(4).toString('hex')}`;
+    let auth = actor.isAdmin || access.role === 'admin' ? 'admin' : 'direct', otpId = '';
+    let release: () => Promise<void> = async () => undefined;
+    if (viaOtp) {
+      const settings: any = await this.settingsService.getSettings();
+      if (settings?.depositNoImageSkipOtp === true) auth = 'otp-skipped';
+      else {
+        if (!this.discountOtp) throw new BadRequestException('نظام كود التحقق غير متاح الآن');
+        otpId = String(body?.otpId || '');
+        release = await this.discountOtp.consumeDepositNoImageOtp(otpId, 'asd:' + originalTxId, amount, method, id);
+        auth = 'otp';
+      }
+    }
+    return { advance: { id, kind: 'noimage', amount, method, reason, auth, ...(otpId ? { otpId } : {}),
+      submittedBy: actor.name || actor.username, submittedById: actor.id, submittedAt: new Date().toISOString() }, release };
+  }
+
+  /** The request could not be saved: the held receipt goes back to the employee (submitted again, a fresh day). */
+  async unholdCaseReceipt(receiptId: string) {
+    await this.manualReceiptModel!.updateOne({ receiptId, state: 'held' },
+      { $set: { state: 'submitted', transactionId: '', expiresAt: new Date(Date.now() + DRAFT_TTL_MS).toISOString() } }).exec();
+  }
+
+  /** The request was rejected / the deposit left it: an image receipt stops being held. `rejected` keeps its
+   *  duplicate lock (a refused receipt may be fake); a removed one is freed so the right request can use it. */
+  async releaseCaseReceipt(receiptId: string, how: 'rejected' | 'removed') {
+    if (!receiptId) return;
+    const status = how === 'rejected' ? 'مرفوض' : 'مسحوب';
+    const doc = await this.manualReceiptModel!.findOneAndUpdate({ receiptId, state: 'held' },
+      { $set: { state: 'withdrawn', 'receipt.status': status, 'receipt.imageDeleted': true } }, { new: true }).lean().exec();
+    if (!doc) return;
+    if (how === 'removed') await this.identities().deleteMany({ receiptId });
+    await this.deleteImage((doc.receipt as any)?.imageKey || '');
+  }
+
+  /** Approval of the exchange: the deposit joins the new replacement sale and is approved in the same step. */
+  async bookCaseDeposit(saleId: string, adv: any, requester: ReceiptActor, admin: ReceiptActor) {
+    if (adv.kind === 'image') {
+      await this.manualReceiptModel!.updateOne({ receiptId: adv.id, state: 'held' },
+        { $set: { state: 'submitted', expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } }).exec();
+      await this.submitSaleReceipt(saleId, adv.id, requester, { quiet: true });
+    } else {
+      await this.submitSaleNoImage(saleId, { amount: adv.amount, method: adv.method, reason: adv.reason }, requester, {},
+        { id: adv.id, auth: adv.auth || 'direct', otpId: adv.otpId, at: adv.submittedAt });
+    }
+    return this.approveSaleDeposit(saleId, adv.id, admin);
   }
 
   /** A manager's own request is approved in the same call; staff requests notify the managers. */
@@ -713,7 +867,7 @@ export class DepositReceiptsService {
   }
 
   /** Stores and reads the image as a private draft until submission. */
-  async uploadDraft(orderId: string, file: UploadedImage | undefined, actor: ReceiptActor) {
+  async uploadDraft(orderId: string, file: UploadedImage | undefined, actor: ReceiptActor, opts: { duplicateReview?: boolean } = {}) {
     if (!actor.id) throw new ForbiddenException('تعذّر تحديد الموظف');
     if (!file?.buffer?.length) throw new BadRequestException('لم يتم رفع صورة');
     const order = await this.loadPendingOrder(orderId);
@@ -726,7 +880,9 @@ export class DepositReceiptsService {
     const imageKey = receiptImageKey(order, month, id);
     const sha = crypto.createHash('sha256').update(stored).digest('hex');
     const rawSha256 = crypto.createHash('sha256').update(file.buffer).digest('hex');
-    await this.assertUploadNotCommitted(sha, rawSha256);
+    // «إرسال للمراجعة رغم التطابق»: the draft may hold a matched image. Nothing is reserved or booked here;
+    // submit still refuses it unless it carries a review reason, and approval checks it again.
+    if (!opts.duplicateReview) await this.assertUploadNotCommitted(sha, rawSha256);
 
     // ⚠ OCR reads the ORIGINAL upload, not the stored copy: measured on the 17 real receipts,
     //   the re-encoded JPEG lost one amount (16/17) that the original yields (17/17). Storage
@@ -791,8 +947,9 @@ export class DepositReceiptsService {
     return { receipt: draft, cap: depositCapFor(saved) };
   }
 
-  async submit(orderId: string, receiptId: string, body: { amount: unknown; method: unknown; acknowledgeImageWarning?: boolean; senderName?: string; senderBank?: string; senderHandle?: string; senderPhone?: string; transferDateText?: string; transferReference?: string; screenshotTime?: string }, actor: ReceiptActor) {
+  async submit(orderId: string, receiptId: string, body: { amount: unknown; method: unknown; acknowledgeImageWarning?: boolean; senderName?: string; senderBank?: string; senderHandle?: string; senderPhone?: string; transferDateText?: string; transferReference?: string; screenshotTime?: string; duplicateReviewReason?: string; duplicateReviewNote?: string; duplicateReviewTransferTotal?: unknown }, actor: ReceiptActor) {
     const { amount, method } = this.validateEntry(body?.amount, body?.method);
+    const reviewInput = duplicateReviewInput(body);
     const order = await this.loadPendingOrder(orderId);
     const r = this.findReceipt(order, receiptId);
     if (r.source === 'paymob') throw new BadRequestException('عربون Paymob يُسجَّل من Paymob نفسها — لا يُعدَّل يدويًا');
@@ -813,7 +970,26 @@ export class DepositReceiptsService {
     const details = receiptSender(body, r);
     const reviewed = { ...r, ...details };
     const warnings = [...contentWarnings, ...await this.findDuplicates(r.imageSha256, details.transferReference, receiptId)];
-    await this.reserveTransfer(reviewed);
+    // «إرسال للمراجعة رغم التطابق»: a matched receipt goes to the manager with its reason instead of being
+    // refused — without the lock (another receipt holds it). Without a reason the refusal stands as before.
+    let duplicateReview: DepositReceipt['duplicateReview'] | undefined;
+    try { await this.reserveTransfer(reviewed); }
+    catch (error) {
+      const res: any = (error as any)?.getResponse?.();
+      if (!reviewInput || !['DEPOSIT_RECEIPT_DUPLICATE', 'DEPOSIT_RECEIPT_VERIFY_REQUIRED'].includes(res?.code)) throw error;
+      const transferTotal = reviewInput.transferTotal ?? (Number(r.ocr?.amount) > 0 ? round2(Number(r.ocr?.amount)) : null);
+      if (reviewInput.reason === 'shared-transfer') {
+        if (!(Number(transferTotal) > 0)) throw new BadRequestException('اكتب إجمالي مبلغ التحويل — يُقارَن به مجموع العرابين المسجّلة منه');
+        if (amount > Number(transferTotal) + DEPOSIT_TOLERANCE) throw new BadRequestException(`المبلغ أكبر من إجمالي التحويل (${transferTotal} ج)`);
+      }
+      duplicateReview = {
+        reason: reviewInput.reason, note: reviewInput.note,
+        transferTotal: reviewInput.reason === 'shared-transfer' ? Number(transferTotal) : null,
+        matchReason: String(res?.matchReason || 'image'),
+        matches: Array.isArray(res?.duplicates) ? res.duplicates.slice(0, 10) : [],
+        by: actor.name || actor.username, byId: actor.id, at: new Date().toISOString(),
+      };
+    }
     let saved: ShopifyOrderDocument | null;
     try { saved = await this.orderModel.findOneAndUpdate(
       { _id: order._id, status: 'pending', cancelled: { $ne: true }, ...DEPOSIT_NO_PENDING_REQUESTS, receiptCancelLock: { $in: ['', null] }, $expr: receiptBudgetExpr(amount, receiptId), depositReceipts: { $elemMatch: { id: receiptId, status: 'مسودة' } } },
@@ -831,7 +1007,8 @@ export class DepositReceiptsService {
           'depositReceipts.$.amount': amount,
           'depositReceipts.$.method': method,
           'depositReceipts.$.warnings': warnings,
-          'depositReceipts.$.needsReview': this.needsReviewFor({ ...r, warnings }, amount, method),
+          'depositReceipts.$.needsReview': duplicateReview ? true : this.needsReviewFor({ ...r, warnings }, amount, method),
+          ...(duplicateReview ? { 'depositReceipts.$.duplicateReview': duplicateReview } : {}),
           'depositReceipts.$.submittedAt': now,
           ...(contentWarnings.length ? {
             'depositReceipts.$.warningAcknowledgedAt': now,
@@ -842,7 +1019,7 @@ export class DepositReceiptsService {
       { new: true },
     ).exec(); } catch (error) { await this.releaseClaimingIdentity(receiptId); throw error; }
     if (!saved) { await this.releaseClaimingIdentity(receiptId); throw new BadRequestException('تعذّر الإرسال — تغيّر الإيصال أو الأوردر، أعد المحاولة'); }
-    await this.commitIdentity(receiptId);
+    if (!duplicateReview) await this.commitIdentity(receiptId);
 
     await this.followUpsService?.closeConfirmationForDeposit(saved, actor.name || actor.username);
 
@@ -1003,6 +1180,9 @@ export class DepositReceiptsService {
     ).exec();
     if (!res.modifiedCount) throw new BadRequestException('تمت مراجعة الإيصال قبل سحبه');
     if (r.status === 'مسودة') await this.releaseDraftIdentity(receiptId);
+    // A pending receipt never moved money: withdrawing it (e.g. uploaded on the wrong order) frees its
+    // image / transfer reference, so the right order can take it the normal way (Dec 5, 2026).
+    else await this.identities().deleteMany({ receiptId });
     await this.deleteImage(r.imageKey);
     if (r.status === 'معلق') {
       this.emit(orderId, receiptId, 'محذوف');
@@ -1090,7 +1270,8 @@ export class DepositReceiptsService {
     let entry: any;
     try {
       this.validateEntry(r.amount, r.method, r.source === 'paymob');
-      await this.reserveTransfer(r);
+      if (r.duplicateReview) await this.assertDuplicateReviewApprovable(r);
+      else await this.reserveTransfer(r);
       entry = await this.vaultService.addSystemEntry(
         r.amount,
         r.method,
@@ -1466,9 +1647,10 @@ export class DepositReceiptsService {
       if (q && !actor.isAdmin && q.submittedById !== actor.id) throw new ForbiddenException('الإيصال خاص بالموظف الذي رفعه');
     }
     const manual = !order && !tx && !saleRequest && this.manualReceiptModel ? await this.manualReceiptModel
-      .findOne({ receiptId, state: { $in: ['draft', 'submitted'] }, expiresAt: { $gt: new Date().toISOString() } })
+      .findOne({ receiptId, $or: [{ state: { $in: ['draft', 'submitted'] }, expiresAt: { $gt: new Date().toISOString() } }, { state: 'held' }] })
       .lean().exec() : null;
-    if (manual && manual.ownerId !== actor.id && !(actor.isAdmin && manual.state === 'submitted')) throw new ForbiddenException('الإيصال خاص بالموظف الذي رفعه');
+    // `held` = sent with an exchange request: the manager reviews it before approving (owner, Dec 6, 2026).
+    if (manual && manual.ownerId !== actor.id && !(actor.isAdmin && ['submitted', 'held'].includes(manual.state))) throw new ForbiddenException('الإيصال خاص بالموظف الذي رفعه');
     const r = order?.depositReceipts?.[0] || tx?.depositReceipts?.[0] || (saleRequest as any)?.depositRequests?.[0] || manual?.receipt;
     if (!r) throw new NotFoundException('إيصال العربون غير موجود');
     if ('status' in r && r.status === 'مسودة' && (!actor.id || r.submittedById !== actor.id)) {

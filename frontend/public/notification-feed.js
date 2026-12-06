@@ -184,7 +184,9 @@
           : !!mention.commentId && String(n.event) === String(mention.commentId) && String(n.recordId || '').split(':').pop() === String(mention.txId))));
       related.forEach(n => consumed.add(n.id));
       // «نظام الأمان» notices: a short title + one line in the UI language, with the shield icon.
-      const sec = typeof _secSysNotice === 'function' ? _secSysNotice(mention) : null;
+      // «نظام حماية النظام» (unusual activity / suspension) reads the same way, with the same shield.
+      const sec = (typeof _secSysNotice === 'function' ? _secSysNotice(mention) : null) ||
+        (typeof _abuseSysNotice === 'function' ? _abuseSysNotice(mention) : null);
       const item = { id: 'mention-' + id, mention, historyIds: related.map(n => n.id),
         title: typeof _isNoImageDepositMention === 'function' && _isNoImageDepositMention(mention) ? t('sysDepositNoImage') :
           (typeof _sysSenderLabel === 'function' ? _sysSenderLabel(mention.fromName) : mention.fromName) || t('notifTabUpdates'),

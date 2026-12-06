@@ -62,7 +62,7 @@ for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
       assert.deepEqual(await page.evaluate(() => ({ url: location.href, entries: entries.length })), before, 'opening Customer Service never navigates');
       assert.equal(await page.evaluate(() => loads.length), 0);
       assert.equal(await page.$eval('#nav-sub-complaints', element => element.classList.contains('is-open')), true);
-      assert.equal(await page.$$eval('#nav-sub-complaints a svg', icons => icons.length), 2);
+      assert.equal(await page.$$eval('#nav-sub-complaints a svg', icons => icons.length), 3, 'follow-ups, complaints and after-sales (Dec 6, 2026)');
       assert(await page.$eval('#nav-sub-complaints', element => element.parentElement === document.querySelector('#sidebar [data-page="complaints"]').parentElement));
       await page.click('[data-cs-sub="followups"]');
       await page.waitForFunction(() => currentPage === 'followups' && location.hash === '#followups');
@@ -112,7 +112,8 @@ for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
       currentUser = { _id: 'limited', role: 'staff', perms: ['reports','reports-shipping'] };
       buildSidebar();
     });
-    assert.equal(await page.$('#nav-sub-complaints'), null);
+    // `reports` opens «خدمة ما بعد البيع» (AFTER_SALES_PAGE_PERMS, Dec 6, 2026): the group holds that page only.
+    assert.deepEqual(await page.$$eval('#nav-sub-complaints [data-cs-sub]', links => links.map(link => link.dataset.csSub)), ['after-sales']);
     assert.deepEqual(await page.$$eval('#nav-sub-reports a', links => links.map(link => link.dataset.repSub)), ['shipping']);
     const deniedBefore = await page.evaluate(() => currentPage);
     await page.evaluate(() => handleCustomerServiceNavClick({ preventDefault() {} }));

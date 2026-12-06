@@ -1,4 +1,6 @@
 import { projectAfterSalesShipment } from '../after-sales/after-sales-shipment';
+import { exchangeHandedOverAt } from '../after-sales/after-sales-bosta.util';
+import { carrierExceptionText, isCarrierExceptionCode, isCarrierWrittenException } from '../after-sales/carrier-exception.util';
 import { bundledTransactionIds } from '../shared/after-sales-bundle.util';
 import { carrierTrackingUpdate, carrierExceptionHistory, newCarrierEvents, postponementNotificationKey } from './bosta-tracking.util';
 import { LEGACY_ATTEMPT_AS_RETURN_FILTER, SHIP_ISSUE_ACTIVE_STATES, SHIP_ISSUE_RETURN_STATES, nextShipIssueState } from '../shared/ship-issue-state.util';
@@ -511,11 +513,12 @@ export class BostaService {
     if (Number.isNaN(stamp.getTime())) return true;
     const previous = row.workflow.shipment;
     if (previous.lastEventAt && new Date(previous.lastEventAt) > stamp) return true;
+    const handedOverAt = exchangeHandedOverAt(d);
     if (previous.carrierCode === code && previous.carrierStatus === status) {
       const syncSession = await this.txModel.db.startSession();
       try {
         await syncSession.withTransaction(async () => {
-          await collection.updateOne({ _id: row._id }, { $set: { 'workflow.shipment.lastSyncAt': new Date().toISOString() } }, { session: syncSession });
+          await collection.updateOne({ _id: row._id }, { $set: { 'workflow.shipment.lastSyncAt': new Date().toISOString(), ...(handedOverAt && !previous.handedOverAt ? { 'workflow.shipment.handedOverAt': handedOverAt } : {}) } }, { session: syncSession });
           const current = await collection.findOne({ _id: row._id }, { session: syncSession });
           await projectAfterSalesShipment(this.txModel.db, current, syncSession);
         });
@@ -531,7 +534,12 @@ export class BostaService {
     if (tracking) { set['workflow.shipment.trackingNumber'] = tracking; set.returnTrackingNumber = tracking; }
     const collectedAt = bostaCollectedAt(d);
     if (collectedAt && !previous.collectedAt) set['workflow.shipment.collectedAt'] = collectedAt;
-    if ([47, 48, 49, 100, 101, 102, 103].includes(code) && !row.workflow.exception) set['workflow.exception'] = `بوسطة: ${d.state?.value || status}`;
+    // An exchange the courier handed over (the old piece then comes back as «Returned to business»).
+    if (handedOverAt && !previous.handedOverAt) set['workflow.shipment.handedOverAt'] = handedOverAt;
+    // A Bosta problem is written in Arabic and follows Bosta: it is cleared once the shipment moves on (a staff note stays).
+    if (isCarrierExceptionCode(code)) {
+      if (!row.workflow.exception || isCarrierWrittenException(row.workflow)) Object.assign(set, { 'workflow.exception': carrierExceptionText(code), 'workflow.exceptionSource': 'carrier', 'workflow.exceptionCode': code });
+    } else if (isCarrierWrittenException(row.workflow)) Object.assign(set, { 'workflow.exception': null, 'workflow.exceptionSource': null, 'workflow.exceptionCode': null });
     const event = { action: 'carrier-status', by: 'Bosta', at: stamp.toISOString(), note: set['workflow.shipment.carrierLabel'],
       eventId: `carrier:${row._id}:${stamp.toISOString()}:${code}:${status}`, caseId: String(row._id), caseRef: row.workflow.ref, kind: row.requestKind,
       originalRef: row.originalRef, replacementRef: row.workflow.replacementRef || '', returnRef: row.returnTxRef || '' };

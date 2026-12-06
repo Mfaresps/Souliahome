@@ -39,6 +39,20 @@ export interface DepositReceipt {
   /** How the no-image entry was authorised: 'admin' | 'direct' | 'otp' | 'otp-skipped'. */
   noImageAuth?: string;
   noImageOtpId?: string;
+  /** «إرسال للمراجعة رغم التطابق» (Dec 5, 2026): the image / transfer reference matched a receipt already
+   *  recorded, and the uploader sent it anyway with a reason. It never takes the image/transfer lock, it is
+   *  never auto-approved, and approval refuses it while the money could be counted twice. */
+  duplicateReview?: {
+    reason: 'wrong-order' | 'shared-transfer' | 'other';
+    note: string;
+    /** Whole transfer amount (shared transfer only): what every deposit taken from it may add up to. */
+    transferTotal: number | null;
+    matchReason: string;
+    matches: Array<{ recordType: string; recordId: string; ref: string }>;
+    by: string;
+    byId: string;
+    at: string;
+  };
   imageBytes: number;
   imageDeleted: boolean;
   amount: number;

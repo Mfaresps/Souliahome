@@ -21,7 +21,9 @@ export const INVOICE_IMAGES_COLLECTION = 'purchaseinvoiceimages';
 export const INVOICE_IMAGE_PREFIX = 'purchase-invoices/';
 export const EXPENSE_IMAGE_PREFIX = 'expenses/';
 export const AVATAR_IMAGE_PREFIX = 'avatars/';
-export type InvoiceImagePurpose = 'purchase' | 'expense' | 'avatar';
+/** Photos of a returned / exchanged piece attached to an after-sales request (owner, Dec 6, 2026). */
+export const AFTER_SALES_IMAGE_PREFIX = 'after-sales/';
+export type InvoiceImagePurpose = 'purchase' | 'expense' | 'avatar' | 'after-sales';
 /** Profile photos are shown at ≤52px: a 256px square ≤ 40 KB is plenty. */
 export const MAX_AVATAR_BYTES = 40 * 1024;
 export const INVOICE_IMAGE_URL_BASE = '/api/invoice-images/';
@@ -32,8 +34,9 @@ const UPLOAD_PERMS: Record<InvoiceImagePurpose, string[]> = {
   purchase: ['purchase-create', 'purchase-edit', 'purchase-edit-price'],
   expense: ['expenses'],
   avatar: [], // any signed-in account (own profile photo; the user window is admin-only anyway)
+  'after-sales': ['transaction'], // whoever may record a return / exchange request
 };
-const PREFIX: Record<InvoiceImagePurpose, string> = { purchase: INVOICE_IMAGE_PREFIX, expense: EXPENSE_IMAGE_PREFIX, avatar: AVATAR_IMAGE_PREFIX };
+const PREFIX: Record<InvoiceImagePurpose, string> = { purchase: INVOICE_IMAGE_PREFIX, expense: EXPENSE_IMAGE_PREFIX, avatar: AVATAR_IMAGE_PREFIX, 'after-sales': AFTER_SALES_IMAGE_PREFIX };
 
 /** Square crop from the centre, 256px (192px if needed), metadata stripped, ≤ MAX_AVATAR_BYTES JPEG. */
 export async function compressAvatar(input: Buffer): Promise<Buffer> {
@@ -75,9 +78,9 @@ export class InvoiceImagesService {
   }
 
   async upload(user: InvoiceImageActor, file: { buffer: Buffer; originalname?: string } | undefined, rawPurpose?: string) {
-    const purpose: InvoiceImagePurpose = rawPurpose === 'expense' ? 'expense' : rawPurpose === 'avatar' ? 'avatar' : 'purchase';
+    const purpose: InvoiceImagePurpose = rawPurpose === 'expense' ? 'expense' : rawPurpose === 'avatar' ? 'avatar' : rawPurpose === 'after-sales' ? 'after-sales' : 'purchase';
     if (!InvoiceImagesService.canUpload(user, purpose)) {
-      throw new ForbiddenException(purpose === 'expense' ? 'ليست لديك صلاحية رفع صور المصاريف' : 'ليست لديك صلاحية رفع صور فواتير المشتريات');
+      throw new ForbiddenException(purpose === 'expense' ? 'ليست لديك صلاحية رفع صور المصاريف' : purpose === 'after-sales' ? 'ليست لديك صلاحية تسجيل طلبات الاسترجاع والاستبدال' : 'ليست لديك صلاحية رفع صور فواتير المشتريات');
     }
     if (!file?.buffer?.length) throw new BadRequestException(purpose === 'avatar' ? 'اختر صورة' : 'اختر صورة الفاتورة');
     if (file.buffer.length > MAX_INVOICE_UPLOAD_BYTES) throw new BadRequestException('حجم الصورة أكبر من 12 ميجابايت');

@@ -77,8 +77,10 @@
       row.classList.remove('inv-up-busy');
       if (input) setUrl(input, url);
       if (preview) {
-        preview.innerHTML = `<div class="inv-up-card is-done"><a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${isExp ? tx('مرفق المصروف', 'Expense attachment') : tx('فاتورة المورد', 'Supplier invoice')}"></a>`
-          + `<div class="inv-up-meta"><b>${isExp ? tx('صورة المرفق', 'Attachment photo') : tx('صورة الفاتورة', 'Invoice photo')}</b><span>${Math.max(1, Math.round((res.bytes || 0) / 1024))} KB${res.storage === 'r2' ? ' · Cloudflare R2' : ''}</span></div>`
+        // opts.title names the photo for another use (an after-sales product photo); otherwise invoice / expense.
+        const title = opts.title || (isExp ? tx('صورة المرفق', 'Attachment photo') : tx('صورة الفاتورة', 'Invoice photo'));
+        preview.innerHTML = `<div class="inv-up-card is-done"><a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${opts.title || (isExp ? tx('مرفق المصروف', 'Expense attachment') : tx('فاتورة المورد', 'Supplier invoice'))}"></a>`
+          + `<div class="inv-up-meta"><b>${title}</b><span>${Math.max(1, Math.round((res.bytes || 0) / 1024))} KB${res.storage === 'r2' ? ' · Cloudflare R2' : ''}</span></div>`
           + (opts.single ? `<button type="button" class="inv-up-clear" title="${tx('إزالة الصورة', 'Remove photo')}" aria-label="${tx('إزالة الصورة', 'Remove photo')}"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>` : '')
           + `</div>`;
         const clear = preview.querySelector('.inv-up-clear');
@@ -90,7 +92,7 @@
         if (input) { input.value = prevValue; if (prevValue) input.setAttribute('value', prevValue); else input.removeAttribute('value'); }
         if (preview) preview.innerHTML = prevPreview;
       } else row.remove();
-      say((isExp ? tx('تعذّر رفع صورة المرفق: ', 'Could not upload the attachment photo: ') : tx('تعذّر رفع صورة الفاتورة: ', 'Could not upload the invoice photo: ')) + (e && e.message ? e.message : ''), true);
+      say((opts.title ? tx('تعذّر رفع الصورة: ', 'Could not upload the photo: ') : isExp ? tx('تعذّر رفع صورة المرفق: ', 'Could not upload the attachment photo: ') : tx('تعذّر رفع صورة الفاتورة: ', 'Could not upload the invoice photo: ')) + (e && e.message ? e.message : ''), true);
     } finally {
       setTimeout(() => URL.revokeObjectURL(local), 4000);
     }

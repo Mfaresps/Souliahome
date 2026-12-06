@@ -133,12 +133,14 @@ const eq = (a, b, message) => { assert.equal(a, b, message); checks++; };
     });
     await page.waitForSelector('[data-as-section="advance"]');
     const adv = await page.$eval('[data-as-section="advance"]', n => n.textContent);
-    ok(/عربون على فرق الاستبدال/.test(adv) && /100/.test(adv) && /50/.test(adv), 'paid and left of the difference');
-    ok(/بانتظار الموافقة/.test(adv), 'waiting request listed');
+    ok(/عربون على فرق الاستبدال/.test(adv) && /100/.test(adv), 'the deposit paid on the difference');
+    // One statement: difference 150 − deposit 100 + added order 650 = 700 left for the customer (= the waybill COD).
+    ok(/700/.test(await page.$eval('.as-statement .as-total', n => n.textContent)), 'left for the customer = 150 − 100 + 650');
+    ok(/بانتظار الموافقة على العربون/.test(adv), 'waiting request listed');
     await page.waitForFunction(() => !document.querySelector('.as-dialog')?.getAnimations({ subtree: true }).some(a => a.playState === 'running'));
     await (await page.$('[data-as-section="financial"]')).screenshot({ path: path.join(output, 'advance-card-ar.png'), captureBeyondViewport: false });
     ok(/700/.test(await page.$eval('[data-as-section="bundle"]', n => n.textContent)), 'waybill COD = 50 left + 650');
-    ok(/عربون على فرق الاستبدال بانتظار موافقة/.test(await page.$eval('.as-next-step', n => n.textContent)), 'next action: decide the deposit');
+    ok(/عربون على فرق الاستبدال بانتظار الموافقة/.test(await page.$eval('.as-next-step', n => n.textContent)), 'next action: decide the deposit');
     await page.waitForFunction(() => !document.querySelector('.as-dialog')?.getAnimations({ subtree: true }).some(a => a.playState === 'running'));
     await page.click('[data-as-adv-approve="w1"]');
     await page.waitForFunction(()=>writes.some(w=>w.url.endsWith('/deposit-requests/w1/approve')));

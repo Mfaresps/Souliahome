@@ -1,12 +1,17 @@
 import {
-  Controller, Get, Post, Delete,
+  Controller, Get, Post, Put, Delete,
   Body, Param, Req, UseGuards,
   HttpException, HttpStatus, ForbiddenException,
 } from '@nestjs/common';
 import { DraftsService } from './drafts.service';
 import { JwtAuthGuard } from '../core/guards/jwt-auth.guard';
 
-type AuthReq = { user: { name?: string; username?: string; role?: string; perms?: string[] } };
+type AuthReq = { user: { userId?: string; name?: string; username?: string; role?: string; perms?: string[] } };
+/** Writing a return / exchange request needs `transaction` (as `AfterSales.create`); the drafts follow it. */
+function assertAfterSalesDrafts(u: AuthReq['user']) {
+  if (u?.role === 'admin' || (u?.perms || []).includes('transaction')) return;
+  throw new ForbiddenException('ليست لديك صلاحية تسجيل طلبات الاسترجاع والاستبدال');
+}
 
 /* Manufacturing spec sheets («نماذج التصنيع») share this endpoint with transaction drafts,
    told apart by the `spec:` id prefix (index.html SPEC_DRAFT_PREFIX). They carry the supplier
@@ -30,6 +35,27 @@ function assertSpecWrite(draftId: unknown, u: AuthReq['user']) {
 @Controller('drafts')
 export class DraftsController {
   constructor(private readonly draftsService: DraftsService) {}
+
+  // ── Return / exchange request drafts (owner, Dec 6, 2026) — declared before ':draftId' routes ─────────────────
+  @Get('after-sales')
+  async afterSalesDrafts(@Req() req: AuthReq) {
+    assertAfterSalesDrafts(req.user);
+    return this.draftsService.listAfterSales(String(req.user?.userId || ''), req.user?.role === 'admin');
+  }
+
+  @Put('after-sales/:invoiceId')
+  async saveAfterSalesDraft(@Param('invoiceId') invoiceId: string, @Body() body: { snap?: Record<string, any> }, @Req() req: AuthReq) {
+    assertAfterSalesDrafts(req.user);
+    const by = req.user?.name || req.user?.username || 'مستخدم';
+    return this.draftsService.saveAfterSales(String(req.user?.userId || ''), by, req.user?.username || '', invoiceId, body?.snap || {});
+  }
+
+  @Delete('after-sales/:draftId')
+  async deleteAfterSalesDraft(@Param('draftId') draftId: string, @Req() req: AuthReq) {
+    assertAfterSalesDrafts(req.user);
+    await this.draftsService.deleteAfterSales(draftId, String(req.user?.userId || ''), req.user?.role === 'admin');
+    return { ok: true };
+  }
 
   @Get()
   async findAll(@Req() req: AuthReq) {

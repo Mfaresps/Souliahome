@@ -8,6 +8,7 @@
 .order-state[data-tone=shipping]{--state-ink:#00566b;--state-fill:#8ce3f5}
 .order-state[data-tone=issue]{--state-ink:#970f00;--state-fill:#ffcecb}
 .order-state[data-tone=cancelled]{--state-ink:#970f00;--state-fill:#ffcecb}
+.order-state[data-tone=swap]{--state-ink:#0b5e57;--state-fill:#cdf3ee}
 /* Progress marks stay upright in both directions: empty → quarter → half →
    three quarters → solid. Exception states use their own symbol. */
 .order-state-dot{position:relative;display:inline-block;flex:0 0 10px;width:10px;height:10px;box-sizing:border-box;border:1.5px solid currentColor;border-radius:50%;background:none}
@@ -16,6 +17,10 @@
 .order-state[data-tone=shipping] .order-state-dot{background:conic-gradient(currentColor 0 75%,transparent 75% 100%)}
 .order-state[data-tone=delivered] .order-state-dot{background:currentColor}
 .order-state[data-tone=issue] .order-state-dot::after{content:'!';position:absolute;inset:0;display:grid;place-items:center;font:700 8px/1 Arial,sans-serif}
+/* After-sales shipment that ended normally (exchange done / return collected): a check, not a progress dot. */
+.order-state[data-tone=swap] .order-state-dot{border:0;border-radius:0}
+.order-state[data-tone=swap] .order-state-dot::after{content:'';position:absolute;left:3px;top:0;width:4px;height:7.5px;border:solid currentColor;border-width:0 1.8px 1.8px 0;transform:rotate(45deg)}
+body.dark-mode .order-state[data-tone=swap]{--state-ink:#99f6e4;--state-fill:#134e4a}
 .order-state[data-tone=cancelled] .order-state-dot::after{content:'';position:absolute;top:50%;left:0;right:0;height:1.5px;background:currentColor;transform:translateY(-50%) rotate(45deg)}
 .order-state-label{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
 .order-state-carrier{flex:0 1 auto;min-width:0;padding-inline-start:5px;border-inline-start:1px solid color-mix(in srgb,currentColor 24%,transparent);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100px}

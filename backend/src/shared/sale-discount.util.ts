@@ -21,6 +21,8 @@
  */
 type SaleTx = {
   itemsTotal?: number; total?: number; shipCost?: number; discount?: number; shippingDiscount?: number;
+  /** «رسوم إعادة التوصيل» (Dec 6, 2026) — shipping the customer paid for a new delivery, inside `total`. */
+  redeliveryFee?: number;
   items?: Array<{ total?: number }>;
 };
 
@@ -42,9 +44,13 @@ export function invoiceShippingDiscount(tx: SaleTx): number {
   return Math.min(sd, ship, stored);
 }
 
-/** الشحن اللي العميل اتحاسب عليه فعلاً (بعد خصم الشحن). */
+/**
+ * الشحن الذي حوسب عليه العميل فعلًا (بعد خصم الشحن) + رسوم إعادة التوصيل إن وُجدت.
+ * ⚠ رسوم إعادة التوصيل شحن لا مبيعات منتجات: بدونها كانت تُحسب ضمن «الإجمالي − الشحن» = مبيعات.
+ *   ⚠ مرآة `_saleShipCharged` في index.html (shipping-discount-mirror.spec.ts).
+ */
 export function invoiceShipCharged(tx: SaleTx): number {
-  return Math.max(0, (Number(tx?.shipCost) || 0) - invoiceShippingDiscount(tx));
+  return Math.max(0, (Number(tx?.shipCost) || 0) - invoiceShippingDiscount(tx)) + Math.max(0, Number(tx?.redeliveryFee) || 0);
 }
 
 /** خصم **المنتجات**: المخزَّن ناقص خصم الشحن، وإلا المستنتج من الإجماليات (صفوف قديمة). لا يزيد عن قيمة الأصناف. */

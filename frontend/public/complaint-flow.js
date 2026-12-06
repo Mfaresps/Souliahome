@@ -987,5 +987,5 @@
     },200);
   }
   window.SouliaMotion={enter:enterMotion,close:closeLayer,cancelClose};
-  window.ComplaintFlow={open,openRow,openFromList,enter,leave,back,resume,execution,form,create,chooseTicket,badge,menu,matches,mount,changed,tableRow,listCard,searchText,owner,pageRows,solutionIcon,categoryIcon};
+  window.ComplaintFlow={open,openRow,openFromList,enter,leave,back,resume,execution,form,create,chooseTicket,badge,menu,matches,mount,changed,tableRow,listCard,searchText,owner,pageRows,solutionIcon,categoryIcon,issueTypes:productIssueTypes,issueHint:productIssueHint};
 })();

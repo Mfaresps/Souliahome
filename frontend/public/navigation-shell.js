@@ -11,7 +11,132 @@ function syncSidebarToggle() {
     button.setAttribute('aria-label', label);
     button.title = label;
   });
+  // Collapsed: the shell's own label / group panel replaces the browser tooltip (no double label).
+  const rail = shellRail();
+  qsa('#sidebar .nav-item').forEach(row => {
+    if (rail) row.removeAttribute('title');
+    else if (row.getAttribute('aria-label')) row.title = row.getAttribute('aria-label');
+  });
+  if (!rail) closeShellFlyout(true);
 }
+
+/* ── Collapsed rail: a floating panel beside the icon (owner, Dec 6, 2026) ──────────────────────
+   Hovering or focusing an icon shows its name; a group (خدمة العملاء, التقارير) shows its pages,
+   so a page is one click away without unfolding the whole sidebar. Click toggles it, Escape closes
+   it and returns focus, ↑/↓ move inside it. Links are the sidebar's own (same handlers). */
+function shellRail() { return window.innerWidth > 768 && document.body.classList.contains('sidebar-collapsed'); }
+let shellFly = null, shellFlyFor = null, shellFlyTimer = 0, shellFlyPinned = false, shellFlyQuiet = false;
+function closeShellFlyout(now) {
+  clearTimeout(shellFlyTimer);
+  const fly = shellFly, owner = shellFlyFor;
+  shellFly = null; shellFlyFor = null; shellFlyPinned = false;
+  owner?.removeAttribute('data-fly-open');
+  if (!fly) return;
+  if (now || matchMedia('(prefers-reduced-motion: reduce)').matches) { fly.remove(); return; }
+  fly.classList.add('is-leaving');
+  setTimeout(() => fly.remove(), 120);
+}
+function placeShellFlyout(fly, row) {
+  const rtl = document.documentElement.dir === 'rtl';
+  const bar = qs('#sidebar').getBoundingClientRect(), r = row.getBoundingClientRect();
+  fly.style.top = Math.max(8, Math.min(r.top + r.height / 2 - (fly.dataset.group ? 22 : fly.offsetHeight / 2), innerHeight - fly.offsetHeight - 8)) + 'px';
+  // clientWidth, not innerWidth: a fixed box's `right` is measured from the viewport without the scrollbar.
+  if (rtl) { fly.style.right = (document.documentElement.clientWidth - bar.left + 8) + 'px'; fly.style.left = 'auto'; }
+  else { fly.style.left = (bar.right + 8) + 'px'; fly.style.right = 'auto'; }
+}
+function openShellFlyout(row, pinned) {
+  if (!shellRail() || !row) return;
+  if (shellFlyFor === row && shellFly) { if (pinned) shellFlyPinned = true; return; }
+  closeShellFlyout(true);
+  const label = row.getAttribute('aria-label') || row.textContent.trim();
+  const sub = row.classList.contains('nav-parent') ? qs('#nav-sub-' + row.dataset.page) : null;
+  const fly = document.createElement('div');
+  fly.className = 'shell-flyout' + (sub ? ' is-group' : ' is-label');
+  fly.dir = document.documentElement.dir || 'rtl';
+  if (sub) {
+    fly.dataset.group = row.dataset.page;
+    fly.setAttribute('role', 'menu'); fly.setAttribute('aria-label', label);
+    const head = document.createElement('div'); head.className = 'shell-flyout-title'; head.textContent = label; fly.append(head);
+    sub.querySelectorAll('.nav-sub-item').forEach(link => {
+      const item = link.cloneNode(true);
+      item.removeAttribute('id'); item.setAttribute('role', 'menuitem'); item.tabIndex = -1;
+      item.classList.add('shell-flyout-item');
+      item.addEventListener('click', () => closeShellFlyout(true));
+      fly.append(item);
+    });
+  } else {
+    fly.setAttribute('role', 'tooltip');
+    fly.textContent = label;
+    const badge = row.querySelector('.nav-badge');
+    if (badge) { const b = document.createElement('span'); b.className = 'shell-flyout-badge'; b.textContent = badge.textContent.trim(); fly.append(b); }
+  }
+  fly.addEventListener('mouseenter', () => clearTimeout(shellFlyTimer));
+  fly.addEventListener('mouseleave', () => { if (!shellFlyPinned) scheduleShellFlyoutClose(); });
+  fly.addEventListener('keydown', event => shellFlyoutKeys(event, row));
+  document.body.append(fly);
+  placeShellFlyout(fly, row);
+  shellFly = fly; shellFlyFor = row; shellFlyPinned = !!pinned;
+  row.setAttribute('data-fly-open', '');
+}
+function scheduleShellFlyoutClose() { clearTimeout(shellFlyTimer); shellFlyTimer = setTimeout(() => closeShellFlyout(), 160); }
+function toggleShellFlyout(row, focusFirst) {
+  if (shellFlyFor === row && shellFly && shellFlyPinned) { closeShellFlyout(); return; }
+  openShellFlyout(row, true);
+  if (focusFirst) shellFly?.querySelector('.shell-flyout-item')?.focus({ preventScroll: true });
+}
+function shellFlyoutKeys(event, row) {
+  const items = [...(shellFly?.querySelectorAll('.shell-flyout-item') || [])];
+  const i = items.indexOf(document.activeElement);
+  // Focus goes back to the icon without reopening the panel it just closed.
+  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeShellFlyout(true); shellFlyQuiet = true; row.focus(); shellFlyQuiet = false; }
+  else if (event.key === 'ArrowDown') { event.preventDefault(); items[(i + 1) % items.length]?.focus(); }
+  else if (event.key === 'ArrowUp') { event.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
+  else if (event.key === 'Tab') closeShellFlyout(true);
+}
+(function bindShellRail() {
+  const bar = qs('#sidebar');
+  if (!bar || bar._shellRailBound) return;
+  bar._shellRailBound = true;
+  const rowOf = target => target?.closest?.('#sidebar .shell-nav-scroll .nav-item, #sidebar .nav-bottom-group .nav-item');
+  bar.addEventListener('mouseover', event => {
+    const row = rowOf(event.target);
+    if (!row || !shellRail()) return;
+    clearTimeout(shellFlyTimer);
+    if (shellFlyFor !== row && !shellFlyPinned) openShellFlyout(row);
+  });
+  bar.addEventListener('mouseout', event => {
+    const row = rowOf(event.target);
+    if (!row || row.contains(event.relatedTarget) || shellFly?.contains(event.relatedTarget) || shellFlyPinned) return;
+    scheduleShellFlyoutClose();
+  });
+  bar.addEventListener('focusin', event => { const row = rowOf(event.target); if (row && shellRail() && !shellFlyPinned && !shellFlyQuiet) openShellFlyout(row); });
+  bar.addEventListener('focusout', event => { if (!shellFlyPinned && !shellFly?.contains(event.relatedTarget) && !bar.contains(event.relatedTarget)) scheduleShellFlyoutClose(); });
+  bar.addEventListener('scroll', () => { if (shellFly) closeShellFlyout(true); }, { capture: true, passive: true });
+  document.addEventListener('pointerdown', event => { if (shellFly && !shellFly.contains(event.target) && !shellFlyFor?.contains(event.target)) closeShellFlyout(); }, true);
+  window.addEventListener('resize', () => closeShellFlyout(true));
+  // Keyboard: ↑/↓ walk the visible rows, Home/End jump, → / ← (by reading direction) open / fold a group.
+  bar.addEventListener('keydown', event => {
+    const here = event.target.closest?.('.nav-item, .nav-sub-item');
+    if (!here || event.altKey || event.ctrlKey || event.metaKey) return;
+    const rows = [...bar.querySelectorAll('.nav-item, .nav-sub.is-open .nav-sub-item')].filter(n => n.offsetParent !== null);
+    const i = rows.indexOf(here);
+    const move = j => { event.preventDefault(); rows[Math.max(0, Math.min(rows.length - 1, j))]?.focus(); };
+    if (event.key === 'ArrowDown') move(i + 1);
+    else if (event.key === 'ArrowUp') move(i - 1);
+    else if (event.key === 'Home') move(0);
+    else if (event.key === 'End') move(rows.length - 1);
+    else if (here.classList.contains('nav-parent') && !shellRail()) {
+      const rtl = document.documentElement.dir === 'rtl';
+      const openKey = rtl ? 'ArrowLeft' : 'ArrowRight', closeKey = rtl ? 'ArrowRight' : 'ArrowLeft';
+      const open = here.getAttribute('aria-expanded') === 'true';
+      if ((event.key === openKey && !open) || (event.key === closeKey && open)) { event.preventDefault(); here.click(); }
+      else if (event.key === openKey && open) { event.preventDefault(); qs('#nav-sub-' + here.dataset.page + ' .nav-sub-item')?.focus(); }
+    } else if (here.classList.contains('nav-sub-item')) {
+      const rtl = document.documentElement.dir === 'rtl';
+      if (event.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) { event.preventDefault(); here.closest('.nav-sub')?.previousElementSibling?.focus(); }
+    }
+  });
+})();
 // Patch navigation in place so live badges do not reload the brand image,
 // restart hover transitions, drop keyboard focus or reset the scroll container.
 function syncShellChildren(parent, incoming) {
@@ -63,7 +188,7 @@ function syncNavigationShell(incomingRows) {
       [shellText('نظرة عامة','OVERVIEW'),['dashboard','transaction']],
       [shellText('المبيعات والطلبات','SALES & ORDERS'),['shopify-orders','movements','pickup-orders']],
       [shellText('الكتالوج','CATALOG'),['inventory','barcodes','products','promotions','categories']],
-      [shellText('خدمة العملاء','CUSTOMER CARE'),['complaints','csp','clients']],
+      [shellText('العملاء','CUSTOMERS'),['complaints','csp','clients']],
       [shellText('المالية والفريق','FINANCE & TEAM'),['approvals','suppliers','expenses','reports','vault','users']]
     ];
     for (const [label, ids] of sections) {

@@ -18,16 +18,22 @@ export function bostaDropOffHint(dropOff: any): { cityId?: string; districtId?: 
  * out days later). That amount is owed by the CARRIER — counting it as the customer's
  * debt asked the customer to pay twice (#3229: 890 collected by Bosta, shown as due).
  * Only a remaining on an order not delivered by a carrier is still the customer's.
+ *
+ * Owner, Dec 6, 2026: an order delivered by hand («تأكيد التسليم يدويًا») was paid at the door too — its remaining
+ * waits to be recorded, it is not a debt (it was added to «المتبقي على العميل»). Only an order not delivered at all
+ * still owes. `collectedAtDelivery` = carrier-held + hand-delivered.
  */
-export function originalInvoiceBalance(tx: any): { customerRemaining: number; carrierHeld: number } {
+export function originalInvoiceBalance(tx: any): { customerRemaining: number; carrierHeld: number; collectedAtDelivery: number } {
   const remaining = Math.max(0, Math.round((Number(tx?.remaining) || 0) * 100) / 100);
-  if (!remaining) return { customerRemaining: 0, carrierHeld: 0 };
+  if (!remaining) return { customerRemaining: 0, carrierHeld: 0, collectedAtDelivery: 0 };
   const source = String(tx?.deliverySource || '').toUpperCase();
   const deliveredByCarrier = source === 'BOSTA'
     || String(tx?.bostaStatus || '').toUpperCase() === 'DELIVERED'
     || Number(tx?.carrierSettlement?.carrierCod) > 0;
   const manual = source === 'MANUAL';
-  return deliveredByCarrier && !manual
-    ? { customerRemaining: 0, carrierHeld: remaining }
-    : { customerRemaining: remaining, carrierHeld: 0 };
+  if (deliveredByCarrier && !manual) return { customerRemaining: 0, carrierHeld: remaining, collectedAtDelivery: remaining };
+  const delivered = manual || !!tx?.deliveredAt || String(tx?.pickupStatus || '') === 'Delivered';
+  return delivered
+    ? { customerRemaining: 0, carrierHeld: 0, collectedAtDelivery: remaining }
+    : { customerRemaining: remaining, carrierHeld: 0, collectedAtDelivery: 0 };
 }

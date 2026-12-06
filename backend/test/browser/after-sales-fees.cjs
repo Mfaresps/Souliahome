@@ -71,7 +71,7 @@ const output = path.join(root, 'artifacts/after-sales-fees'); fs.mkdirSync(outpu
       await page.evaluate(async lang => {currentLang=lang;await AfterSales.create(testInvoice._id);},lang);
       await page.$eval('[data-as-qty]',e=>{e.value='1';e.dispatchEvent(new Event('change',{bubbles:true}));});
       await page.click('.as-unit-details>summary');await page.click('[data-as-unit]');
-      await page.type('[name=feeBasis]','Agreed cost');
+      await page.evaluate(() => (f => { const o = f.elements.feeBasisChoice; o.value = '__other'; o.dispatchEvent(new Event('change', { bubbles: true })); f.elements.feeBasisOther.value = 'Agreed cost'; f.elements.feeBasisOther.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('form[data-as-create]')));
       await expectRefund('450');
       await page.select('[name=fulfillmentChannel]','direct');
       assert.equal(await page.$eval('[name=customerFee]',e=>e.disabled),false);
@@ -89,6 +89,7 @@ const output = path.join(root, 'artifacts/after-sales-fees'); fs.mkdirSync(outpu
       assert.equal(await page.$eval('[name=customerFee]',e=>e.value),'75.25');
       await page.select('[name=kind]','exchange');
       await page.click('[data-as-add]');
+      await page.waitForSelector('[data-as-pick="444444444444444444444444"]');
       await page.$eval('[data-as-pick="444444444444444444444444"]',e=>e.click());
       await page.waitForSelector('[data-as-replacement]');
       await setFee(60.50);
@@ -110,7 +111,17 @@ const output = path.join(root, 'artifacts/after-sales-fees'); fs.mkdirSync(outpu
       await expectRefund('424.75');
       assert.equal(await page.$eval('.as-body',e=>e.scrollWidth<=e.clientWidth+1),true,`fee form overflow ${lang}/${width}`);
       await page.screenshot({path:path.join(output,`manual-fee-${lang}-${width}.png`)});
+      // A fee above the policy's usual one is questioned on the first press (warning, not a limit).
+      assert.equal(await page.$eval('[data-as-fee-warn]',e=>e.hidden),false,'fee above the usual one is flagged');
+      const savedBefore=await page.evaluate(()=>writes.filter(w=>w.url==='/after-sales').length);
+      await page.evaluate(() => document.querySelectorAll('form[data-as-create] [data-as-line]').forEach(row => { if (!(Number(row.querySelector('[data-as-qty]')?.value) > 0)) return; const t = row.querySelector('[data-as-issue-type]'); if (t && !t.value && !t.disabled) { t.value = 'changed_mind'; t.dispatchEvent(new Event('change', { bubbles: true })); } const x = row.querySelector('[data-as-issue-text]'); if (x && !x.readOnly && x.value.trim().length < 3) x.value = 'Broken corner'; }));
       await page.$eval('[data-as-create]',e=>e.requestSubmit());
+      await new Promise(resolve=>setTimeout(resolve,150));
+      assert.equal(await page.evaluate(()=>writes.filter(w=>w.url==='/after-sales').length),savedBefore,'first press asks before saving');
+      await page.evaluate(() => document.querySelectorAll('form[data-as-create] [data-as-line]').forEach(row => { if (!(Number(row.querySelector('[data-as-qty]')?.value) > 0)) return; const t = row.querySelector('[data-as-issue-type]'); if (t && !t.value && !t.disabled) { t.value = 'changed_mind'; t.dispatchEvent(new Event('change', { bubbles: true })); } const x = row.querySelector('[data-as-issue-text]'); if (x && !x.readOnly && x.value.trim().length < 3) x.value = 'Broken corner'; }));
+      await page.$eval('[data-as-create]',e=>e.requestSubmit());
+      await page.waitForSelector('[data-as-success-act=case]');
+      await page.$eval('[data-as-success-act=case]',e=>e.click());
       await page.waitForSelector('[data-as-flow]');
       const saved = await page.evaluate(()=>writes.filter(w=>w.url==='/after-sales').at(-1).body);
       assert.equal(saved.customerFee,75.25);

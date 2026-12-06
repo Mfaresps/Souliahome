@@ -45,6 +45,23 @@ export class DepositReceiptEntryDto {
   @IsBoolean()
   acknowledgeImageWarning?: boolean;
 
+  /** «إرسال للمراجعة رغم التطابق» — only read by the Shopify order submit. */
+  @IsOptional()
+  @IsIn(['wrong-order', 'shared-transfer', 'other'])
+  duplicateReviewReason?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  duplicateReviewNote?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(10_000_000)
+  duplicateReviewTransferTotal?: number;
+
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)

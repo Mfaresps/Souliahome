@@ -8,7 +8,9 @@ export async function projectAfterSalesShipment(db: Connection, row: any, sessio
   const status = shipment.carrierStatus || 'CREATED';
   const snapshot = { caseId: String(row._id), caseRef: w.ref, kind: row.requestKind,
     deliveryId: shipment.deliveryId, trackingNumber: shipment.trackingNumber || '',
-    status, label: shipment.carrierLabel || status, lastSyncAt: shipment.lastSyncAt || null };
+    status, label: shipment.carrierLabel || status, lastSyncAt: shipment.lastSyncAt || null,
+    // The badge says «exchange completed» only once the old piece is recorded in the warehouse (owner, Dec 6, 2026).
+    received: !!w.receivedAt };
   const transactions = db.collection('transactions');
   // A sale bundled into the exchange waybill follows it like the replacement does.
   const bundled = (shipment.bundled || []).map((b: any) => String(b.transactionId));

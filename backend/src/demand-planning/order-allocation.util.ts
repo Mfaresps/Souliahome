@@ -44,6 +44,8 @@ export interface AllocationResult {
   orders: Map<string, OrderAllocation>;
   /** sku key → units claimed by NOT-selected orders that come before a selected order needing it */
   reservedOlder: Map<string, number>;
+  /** sku key → the not-selected orders behind `reservedOlder`, oldest first (id + units) */
+  reservedOlderBy: Map<string, Array<{ id: string; qty: number; createdAt: string }>>;
   /** sku key → units given to selected ready orders */
   allocatedSelected: Map<string, number>;
 }
@@ -71,7 +73,7 @@ export function allocateOrders(orders: QueueOrder[], sellable: Map<string, numbe
     o.need.forEach((_q, k) => lastSelectedPos.set(k, i));
   });
 
-  const result: AllocationResult = { orders: new Map(), reservedOlder: new Map(), allocatedSelected: new Map() };
+  const result: AllocationResult = { orders: new Map(), reservedOlder: new Map(), reservedOlderBy: new Map(), allocatedSelected: new Map() };
   queue.forEach((o, i) => {
     const freeAtTurn = new Map<string, number>();
     o.need.forEach((_q, k) => freeAtTurn.set(k, free.get(k) || 0));
@@ -91,7 +93,12 @@ export function allocateOrders(orders: QueueOrder[], sellable: Map<string, numbe
     o.need.forEach((q, k) => {
       free.set(k, (free.get(k) || 0) - q);
       if (o.selected) result.allocatedSelected.set(k, (result.allocatedSelected.get(k) || 0) + q);
-      else if (i < (lastSelectedPos.get(k) ?? -1)) result.reservedOlder.set(k, (result.reservedOlder.get(k) || 0) + q);
+      else if (i < (lastSelectedPos.get(k) ?? -1)) {
+        result.reservedOlder.set(k, (result.reservedOlder.get(k) || 0) + q);
+        const by = result.reservedOlderBy.get(k) || [];
+        by.push({ id: o.id, qty: q, createdAt: o.createdAt });
+        result.reservedOlderBy.set(k, by);
+      }
     });
     result.orders.set(o.id, { state: 'ready', position: i + 1, freeAtTurn, missing });
   });

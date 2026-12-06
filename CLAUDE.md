@@ -223,6 +223,443 @@ routes `/paymob/*`, registered inside ShopifyModule); frontend `paymob.js/.css` 
   Mongo; revert-checked: dropping the receipt-id guard, the shipping-kept rule or the overpayment limit each fails),
   `test/browser/paymob.cjs` (80, ar/en, dark, 390; #3354 quick view + deposit-log window; header controls neither overlap nor spill; settings card, key save/refuse; wordmark never white-on-white). **Not deployed; not run against a live order end to end.**
 
+## «تسجيل وصول قطعة مرتجعة» — Only When a Piece Is Expected Back (Dec 6, 2026)
+
+The invoice's «استلام مرتجع بدون ملصق» (customer-piece-return.js → `POST /inventory-units/orders/:id/return-pieces`) records
+that ONE identified piece of this order is physically back: you pick it from the order's pieces (no scan — its QR label is
+torn or missing), set its condition (needs review / sound / damaged), confirm custody; the piece becomes «returned»; a sound
+piece returns to sale only when a settlement covers it (approved return, or the order cancelled after a failed delivery),
+else «أكمل التسوية أولًا». It moves no money, no stock balance, no invoice. Refused for a piece in an open after-sales case.
+- ⚠ It used to show on EVERY delivered invoice, beside «طلب استرجاع / استبدال» — read as a second way to return, and a click
+  turned a sold piece into «returned». Now (owner): renamed «تسجيل وصول قطعة مرتجعة» (+ ⓘ and `title`), and the invoice shows it
+  only when `returnExpected(tx)` (invoice-unit-identities.js): the parcel came back (`shipIssueState` open/awaiting, or
+  `bostaStatus` RETURNED) or an approved return of the older system (no `workflow.version 2`) — never while an after-sales
+  case is open on the invoice, never on a replacement / bundled sale — AND a piece can be received (`returnable`).
+- A return nobody expected (a customer walks in with a piece): the invoice ⋮ menu item (`_invMoreMenuHtml` →
+  `InvoiceUnitIdentities.menuReturnOk(tx)`: pieces left with the order, nothing expected, no open case), same dialog through
+  `[data-customer-piece-return]`. Never both. Frontend only — the server rules are unchanged.
+- Test: `test/browser/piece-return-visibility.cjs` (7).
+
+## «خدمة ما بعد البيع» — Returns and Exchanges Have Their Own Page (Dec 6, 2026)
+
+Owner's request: the «متابعة الاسترجاع والاستبدال» window (Movements button) became a page under Customer Service,
+after «الشكاوى». `frontend/public/after-sales-page.js/.css` (`window.AfterSalesPage`, classes `asp-*`), markup
+`#page-after-sales > #asp-root`. Routes `#after-sales` · `/report` · `/policy` · `/new` · `/case/<id>`.
+- **Access** = virtual key `'after-sales'` in `hasPerm` (`AFTER_SALES_PAGE_PERMS` ⚠ ≡ backend `after-sales-access.guard.ts`,
+  handler `list`). The Customer Service sidebar group shows when the user holds `complaints` OR that key; its children
+  are filtered per permission. Admin badge on the child = requests waiting for approval.
+- **Requests tab**: «بانتظار قرارك» (admin, approve/reject in place through the same `decide()` window) / «بانتظار
+  اعتماد المدير» (staff) first; then «ملفات الطلبات» with segments قيد التنفيذ (approved, shipping) · بانتظار التسوية ·
+  مكتملة · ملغاة ومرفوضة · كل الطلبات, search, table (cards on phones), 30 rows + «عرض المزيد». ⚠ Owner: the page uses
+  the SYSTEM's colours only — tokens map to `--border/--surface/--surface2/--text/--muted/--bg`, tables and fields copy
+  `.ent-table-card` + the global th/td/field rules, a waiting decision/settlement uses the Movements «معلق» colours
+  (#c2410c/#fff7ed, dark #fb923c/#431407), errors its «ملغي» red. No palette of the page's own. Report tab (`reports`) and Policy tab (admins) are the existing `report()` / `policy()`.
+- **New request on the page**: step 1 `GET /after-sales/invoices?q=` (new, read only, perm `transaction`; latest 15
+  delivered when empty; number typed exactly first; Arabic digits; phone ≥ 6 digits; phones masked by `maskRowPhones`;
+  `delivered` = `isDeliveredToCustomer`; open requests named) → «استرجاع» / «استبدال» → step 2 = the same `create()`
+  form on the page (sticky submit bar) → success screen → «تم» returns to step 1.
+- ⚠ **One module, two surfaces**: after-sales.js draws into its `<dialog>` (`realDialog`) or into the page host
+  (`#asp-surface`, given `open`/`showModal`/`close` by `AfterSales.page.attach`). `surface` is set by the ENTRY point:
+  every `window.AfterSales.*` export goes through `inWindow` (invoice, approvals, complaints, timelines keep the window);
+  `AfterSales.page.*` sets `'page'`, and internal steps (open case, success, decision «open case») stay where they
+  started. `closeDialog()` on the page = back to where the drill-down started (`onClose`). A case's invoice link opens
+  the invoice window over the page without leaving the case. `onPageEnter` calls `AfterSalesPage.leave()` for any
+  other page. The report form is a compact toolbar on the page; `.as-surface.is-tab` hides the window head.
+- **Case view (same day, owner: «enhance steps, colour, layout»)**: one quiet facts line (`caseFacts`: kind + pieces,
+  Bosta / warehouse handover, opened date — replaced the exchange and direct-channel banners); `flowSteps` is a card with
+  a connected track of numbered circles (done = check on `--accent`, current = ring, connector coloured once the step
+  before is done), caption «الخطوة 2 من 6» with `<bdi>` numbers (the old «3 / 8» read backwards in RTL), no progress
+  bar; ⚠ no label is ever cut (owner, Dec 6, 2026): steps share the width (labels wrap to 3 lines) and, when the card is narrower than ~88px a step, a container query (`asflow`, per `data-steps` count) turns them into a vertical list — the old ≥96px sideways-scrolling track clipped the last labels (check in `after-sales-page.cjs`); `.as-next-step` is an icon + text + buttons row on a light accent
+  tint (no thick edge). ⚠ `--accent`, never `--primary` (grey in dark mode). Old pill rules on line 1 of after-sales.css
+  are overridden by `.as-flow-nav .as-step`. Hooks kept: `.as-steps`, `[data-as-flow]`, `[data-as-step]`, `.as-next-step`.
+- **Edit a request before approval (owner, Dec 6, 2026)**: `POST /after-sales/:id/edit` → `AfterSalesService.edit`
+  (through `mutate`, same operation-key rule): only while `stage==='requested'` and not approved, by a manager or the
+  employee who recorded it (`mayEditRequest`: `workflow.requestedById`, now written by `create`; older rows match
+  `requestedBy` by name) ⚠ ≡ `canEditCase` in after-sales.js. Re-runs `quote(…, excludeCaseId)` — the request is left out
+  of the «already requested» count on its own pieces (revert-checked) — and rewrites items, kind, reason, channel,
+  replacements, fee, note; invoice and request number never change; nothing changed → 400; history «edited» names what
+  changed. The SAME request form opens filled (`create(invoiceId, kind, null, editRow)`; title «تعديل طلب…», «حفظ
+  التعديلات»; hand-picked piece codes re-ticked, server-filled ones not) → after saving the case opens. Entry points:
+  case view «تعديل الطلب» (main action, pencil), pending rows on the page (pencil icon), `AfterSales.edit(id)`.
+- **Pending rows (owner)**: «اعتماد» ✓ (primary), «رفض» ✗ in the system red (`.asp-act-reject`), edit and open as
+  34px icon buttons with `aria-label`/title.
+- **«طلب جديد» step 1 reads invoices only for a search** (owner): nothing is requested until 2+ characters are typed
+  (`PICK_MIN`); before that a prompt. The server's empty-query list (latest 15 delivered) has no caller now.
+- ⚠ `open()`'s «same case already drawn» shortcut never showed the page surface again (back to the list, then the same
+  case) — it now calls `pageSurface.onShow`. A quiet list refresh keeps the search box's focus (`paintList`).
+- **Stage chips (owner, Dec 6, 2026)**: `stageChip(row)` (after-sales.js, exported) = one framed label per stage with its
+  own icon and colour (`.as-stage-chip[data-stage]`, after-sales.css, light + dark): requested amber clock · approved blue
+  check · shipping cyan truck · settlement violet wallet · closed green check · rejected (cancelled before approval,
+  `stageKey`) red ✗ · cancelled grey. Used by the case files table (keeps `data-tone`) and the case view's status badge.
+- **A RETURNED after-sales shipment is not a failure (owner)**: Bosta closes an exchange / a customer-return pickup as
+  RETURNED. `SouliaOrderStatus.resolve` already mapped it (with `afterSales.caseId`) to «اكتمل الاستبدال» / «وصل مرتجع
+  العميل», but every after-sales caller passed no `afterSales`, so it read «رجعت من شركة الشحن» in red. All four callers
+  now pass `{caseId, kind}`, and those two states have their own tone `swap` (teal, a check mark instead of the dot;
+  order-status.css). ⚠ `order-status.cjs` fails «Unconfirmed» on the committed files too.
+  ⚠ **…but only once the pieces were recorded in the warehouse (owner, Dec 6, 2026)**: RETURNED without the case's
+  `receivedAt` reads «بانتظار استلام المرتجع في المخزن» (`after_sales_awaiting_receipt`, tone waiting) — it said «اكتمل
+  الاستبدال» while the case still waited for «استلام المرتجع». Callers pass `afterSales.received` (the page table, the
+  report, the case window); the shipment snapshot on transactions carries `received` (`projectAfterSalesShipment`, refreshed
+  on every case event). A snapshot written before has no `received` → the old reading until the case's next event.
+- **Bosta problems on a case (owner, Dec 6, 2026)**: the sync wrote `workflow.exception = «بوسطة: Exception»` (Bosta's
+  English state) and never cleared it — a red English line after the shipment moved on, and the case could never close
+  (`closeIfComplete` waits for no exception). Now `after-sales/carrier-exception.util.ts`: written in Arabic
+  (`carrierExceptionText`, codes 47 · 48 · 49 · 100–103) with `exceptionSource:'carrier'` + `exceptionCode`, cleared by the
+  next Bosta status that is not a problem; `exceptionStands(w)` (used by `closeIfComplete`) counts a carrier problem only
+  while Bosta's current code is still one (the old English form too); a staff note (`exceptionSource:'staff'`) stands until
+  resolved. ⚠ Mirrored by `carrierExceptionBanner` in after-sales.js. Tests: `test/unit/after-sales-carrier-exception.spec.ts`
+  (3), 3 checks in `after-sales-page.cjs`.
+- **Receipt step on the page (owner, Dec 6, 2026)**: «فتح الطلبات والتجهيز» in «حالة طلب البديل» only until the exchange
+  shipment exists. The receipt form's lists are the app dropdowns (`enhanceReceive` → `_pmEnhanceSelects`; ⚠ a select
+  shown/hidden later goes through `setSelectHidden`, which moves its `.pm-sel` wrapper too — the enhancer skips hidden
+  selects; each button is re-named from the select's `aria-label`, else it takes the attach checkbox's label); 64px
+  product photo, «الكمية N». On the page the header is one line: «الطلبات» (⚠ always back to the requests now — it used to
+  run `backToComplaint`) + title + «رجوع لملف الشكوى» with the complaint number at the end; no white header/footer bands.
+  `AfterSalesPage.go('case', id)` opens a case from anywhere.
+- **Edit fixes (owner, Dec 6, 2026)**: ⚠ the form's live price check (`POST /after-sales/quote`) counted the request being
+  edited as «already requested» on its own pieces — the payload now carries `editCaseId` and the controller passes it to
+  `quote(…, excludeCaseId)` (read only; unit case in `after-sales-invoices.spec.ts`, browser check). Fee panel: own
+  chevron summary with the amount, the amount field with its currency, «استعادة الافتراضي · N ج» names the default
+  (disabled when equal), «سبب انطباق الرسوم» marked «مطلوب» while a fee is set, the policy note as one line. A deposit on
+  the exchange difference waiting for a manager is its own card (`.as-adv-req`: amount, way, who + when, «عرض صورة
+  التحويل» → `_spViewReceipt` for an admin or the employee who uploaded it — `advanceView` now sends `submittedById` —,
+  «اعتماد العربون»); «لم يُدفع عربون» is no longer printed above a waiting deposit. ⚠ The statement sits inside
+  `.as-summary`, whose `div{display:flex}` lays new blocks out in columns — override it.
+- **Each piece states its problem (owner, Dec 6, 2026 — «like complaints»)**: a direct return/exchange request asks, under
+  every chosen line, the issue type (the complaint list from `complaint-item-issues.ts` minus «لم يصل», plus «العميل غيّر
+  رأيه» — `AFTER_SALES_ITEM_ISSUES`, mirrored via `ComplaintFlow.issueTypes`), a description, and up to 4 optional photos
+  (`InvoiceImageUpload.pick` purpose `after-sales`, perm `transaction`, R2 `after-sales/`). Stored per item as
+  `issueType/issueLabel/issueDescription/photos` (`itemIssue`, photos must be our own `/api/invoice-images/<64hex>.jpg`);
+  `requireItemIssues` refuses a missing issue on create/edit unless the request came from a complaint (it carries its
+  own). Shown to the manager in the case and the decision window. ⚠ The hidden photo URL input is `hidden disabled` —
+  a relative URL in a `type=url` field silently blocked the form's submit.
+- **The settlement no longer redraws on every edit (owner, Dec 6, 2026)**: `morphInto(target, html)` (after-sales.js,
+  beside `reduceMotion`) keeps the existing nodes when the new markup has the same shape (numbers aside), copies
+  attributes (never `open`) and counts each changed number to its new value (420 ms, ease-out, same decimals/grouping);
+  a different shape fades in. While a quote is read the old figures stay, dimmed (`.is-calculating`) — with no figures yet
+  (first quote) the card shows line placeholders (`.as-st-skel`), never the stale «choose items» sentence (owner). Also used for the exchange summary and the form title. The quote
+  signature ignores the issue fields. Zero lines «المتبقي على الفاتورة الأصلية» / «مدفوع من فرق الاستبدال» are left out.
+  A questioned fee keeps «الرسوم صحيحة» on the button until the fee changes (`dataset.feeAsk`). Returning to step 1
+  focuses the search with `preventScroll` (on a phone the page stayed 72px down, the back button under the header).
+  Tests: 4 checks in `after-sales-page.cjs` (299: same elements, values in between, no height change, no «calculating»).
+- **From an invoice: the page, never a window (owner, Dec 6, 2026)**: the invoice's «طلب استرجاع / استبدال» calls
+  `AfterSales.fromInvoice(id, ref)` → `AfterSalesPage.go('new', ref)` = `#after-sales/new/<ref>`: step 1 shows that invoice
+  (no search, `S.pickFor`) and asks «ما نوع الطلب؟» (two `.asp-type` choices) → the form on the page; «اختيار فاتورة
+  أخرى» returns to the search; back from the form returns to the choice. Without the page permission or a ref, the old
+  window. ⚠ `.asp-kind` is the list's kind chip — not this. Test: section in `after-sales-page.cjs` (359).
+- **Deposit and discount sent WITH the exchange request (owner, Dec 6, 2026)**: the deposit on the difference is attached
+  while the request is written and the manager approves both; the approval success screen no longer offers «إضافة عربون
+  على الفرق» (a late deposit stays possible from the case).
+  - **Discount** = the sales rules: active codes (`settings.discountCodes`, Cairo-day dates) + an extra amount or % on the
+    replacement. Computed by the SERVER (`AfterSalesService.exchangeDiscount`); `afterSalesQuote(…, discount)` takes it off
+    the replacement before the credit (refuses more than the replacement). Staff above `highValueDiscountLimit` (default
+    200, `otpEnabled`) need «كود المدير» — the same `/discount-otp` code bound to employee + original ref + amount
+    (`assertDiscountApproval`); checked again on edit only when the amount changed. Stored `workflow.discount
+    {amount, codes, manualType, manualValue, manualAmount, otpId}`; the replacement invoice gets `discount`, `manualDiscount*`,
+    `discountCode*`, `highValueDiscountOtpId`, total = replacement − discount + fee; code usage recorded at approval.
+    Frontend: `<details data-as-disc>` in the settlement card (code chips, one entry «20» / «10%» / Arabic digits), the
+    code window opens on submit via `window.souliaDiscountOtp` (core, reuses `#hv-otp-modal`). ⚠ It is `.as-disc-details`,
+    never `.as-fee-details` — the form finds the fee block by that class (the first version opened the discount instead).
+  - **Deposit**: `[data-as-adv-box]` (exchange with a difference) → `window.souliaCaseDeposit` → `openCaseDepositDraft`
+    (route part; the SAME upload / «بدون صورة تحويل» dialogs on a stand-in `asd:<originalId>`, `caseDraft`) hands back the
+    confirmed receipt id or the no-image values; nothing is posted to a sale. The request sends `advance`; the server
+    holds it (`DepositReceiptsService.holdReceiptForCase` → manual receipt state `held`, or `authoriseCaseNoImage` — same
+    perms, OTP bound to `asd:<orig>`) outside the case transaction and undoes the hold if the request fails; amount ≤ the
+    difference (`checkAdvanceAmount`); exchange only. `workflow.advanceRequest {…, status held|approving|approved|
+    rejected|failed}`. Approval books it AFTER the approval commits (`bookCaseDeposit` → the ordinary `approveSaleDeposit`
+    on the replacement, vault «ديبوزت مبيعات»); a booking error leaves the approval standing with `failed` + a notice.
+    The manager may refuse the deposit alone (`approveAdvance:false` + `advanceNote` ≥3 — decision window checkbox, ticked
+    by default) → `releaseCaseReceipt(…,'rejected')`; cancel/reject of the request rejects it too; an edit that removes or
+    replaces it releases the old receipt (`'removed'` also frees its image locks).
+  - Tests: 6 cases in `after-sales.spec.ts` (64; revert-checked: dropping `checkAdvanceAmount` fails 1), 2 in
+    `sale-deposit-requests.service.spec.ts` (12, real hold → book, vault once), `after-sales-page.cjs` (461: codes, Arabic
+    digits, % over 100 refused, OTP for staff only, deposit cap + deduction, payload; decision window card + reject alone),
+    `after-sales-decide.cjs` (194). **Not tried on live.**
+- **Settlement lines name what they hold (owner, Dec 6, 2026)**: «يُخصم: قيمة القطع المرتجعة» (never «رصيد») with each
+  returned piece by name and count in small type (`returnedItemsNote`: up to 3, «قطعتان», then «و N أصناف أخرى») and «بسعرها
+  في الفاتورة #ref بعد خصمها»; the discount line carries the system's discount mark (`discountMark` → `discBadgeHtml`, tag
+  icon, −%, codes). Same in the request form, the case statement and the decision window. ⚠ `morphInto`'s `shapeOf` now
+  compares tags only, so a word that changes with a figure («قطعة واحدة» → «قطعتين») is updated in place, not redrawn.
+- **A background refresh never redraws an unchanged list (Dec 6, 2026)**: `load({quiet})` in after-sales-page.js compares
+  the reply (`S.rowsSig`) and draws nothing when it is the same — the old redraw replaced the search box being typed in
+  and the menu being clicked (keystrokes went to `body`; the «search by invoice number» test failed now and then).
+  `AfterSalesPage.refresh()` = that quiet reload. Test: a refresh mid-typing keeps the same box + focus (revert-checked).
+- **Drafts of unsubmitted requests (owner, Dec 6, 2026)**: a NEW request (never an edit, a complaint's request or a
+  blocked invoice) is saved by itself 1.5 s after any change and at once when the form is left (back, another page,
+  `pagehide` / tab hidden via `fetch(…, {keepalive})`) — `draftKeeper` in after-sales.js, footer line «حُفظت كمسودة ·
+  HH:MM». Server: `PUT /drafts/after-sales/:invoiceId` (id built by the server: `as:<userId>:<invoiceId>`, one per
+  employee per invoice, ≤ 60 KB), `GET /drafts/after-sales` (own; a manager all; drafts untouched 14 days are deleted
+  on read), `DELETE /drafts/after-sales/:draftId` (author or manager); perm `transaction`. ⚠ The Draft schema has
+  `timestamps: true`, which turns `updatedAt` into a Date and broke the numeric 14-day purge — the after-sales writes pass
+  `timestamps: false`. ⚠ `as:` drafts are kept OUT of the transaction drafts drawer (`findAll`) and its «delete all».
+  Restored on «استكمال»: kind, reason, channel, pieces + issues + photos, replacements, fee + basis, discount (WITHOUT its
+  manager code — asked again), a receipt deposit while < 23 h old, a no-image deposit only if it needed no code (else a
+  note says to add it again). Deleted when the request is recorded, or emptied (no piece left). Page: «مسودات لم
+  تُسجَّل» above the pending block (resume / delete, author for a manager), and on step 1 an invoice with the employee's
+  draft shows «مسودة محفوظة» + «استكمال المسودة»; a new request on it asks first and deletes the draft. The list reads
+  drafts after the form's last save (`page.draftSaving()`), and repaints only when they changed (a repaint closed the
+  open filter menu). Tests: `test/integration/after-sales-drafts.spec.ts` (4; revert-checked: without
+  `timestamps:false` the purge fails), `after-sales-page.cjs` (537: autosave, save on leave, list, resume, delete on
+  submit, step-1 note + confirm, no draft for an edit). **Not tried on live.**
+- **Layout round 2 (owner, Dec 6, 2026)**: the page shows its own title + subtitle (⚠ compact-pages.css hides every
+  `.page-title` app-wide; `#main #page-after-sales .asp-head .page-title` brings this one back). Cards are `--surface` on the
+  grey page (`--asp-card` was `--bg`, the page colour — no contrast). The case files are ONE card (`.asp-board`): a search /
+  filter box like Movements and Shopify (`.asp-field`: [stage + type ▾ `[data-asp-vsel]` → menu `.asp-vpop` with
+  `[data-asp-filter]` (5 stages) and `[data-asp-kind]` (all / return / exchange), counts per option | search `[data-asp-q]` |
+  «النتائج: N»]), the table, and the app pagination (`renderPagination('asp-pagination', …, 'AfterSalesPage.setPage', [15,30,50,100],
+  'AfterSalesPage.setPer')`, 30 per page) — «عرض المزيد» is gone. ↑/↓ in the menu, Escape back to its button, a click
+  elsewhere closes it. The pending block's explanation is an ⓘ. ⚠ A repaint during the search's 150 ms wait used to empty the
+  box (a background reload): `paintList` now takes the value from the focused box first.
+- **«ⓘ» instead of long explanations (owner, Dec 6, 2026)**: `infoTip(html, {label, text})` in after-sales.js (exported as
+  `AfterSales.infoTip`) = a `<details class="as-tip">` whose text floats under the icon; one document listener closes it on a
+  click elsewhere and on Escape (⚠ capture phase + preventDefault, so Escape never closes the dialog it sits in). The fee
+  field's lines (not the amount due · `[data-as-fee-help]` · the policy note) sit behind one ⓘ beside «رسوم إضافية على
+  العميل»; the settlement summary's footnotes (`.as-st-foot`: paid before, collected at delivery, outside the policy) are
+  folded by `foldNotes()` into «ⓘ ملاحظات (n)» under the summary (request form only; the case statement keeps its lines).
+- **One «إضافة صنف» at a time**: with nothing chosen only the dashed card shows (it carries `data-as-add`); once a replacement
+  is chosen the header button (`data-as-add-head`) shows and takes `data-as-add`.
+- **«المنتج البديل» = «إضافة صنف» of a new transaction (owner, Dec 6, 2026 — one system)**: header button «إضافة صنف»
+  (`[data-as-add]`), a dashed card when nothing is chosen (`.as-rep-empty`, `[data-as-add-empty]`, the `.tx-empty-state` look),
+  and the list panel drawn with the new-transaction picker's classes (`tx-picker-header/-search-inner/-filters/-item/-thumb/
+  -stock/-add`): search, filters الكل · متوفر فقط · منخفض · غير متوفر (`[data-as-pf]`; low = available ≤ the product's
+  `minStock`, which the catalogue reply now carries), photo, code, stock badge, price, round «+» (✓ once chosen). Chosen rows
+  use the same row + `.tx-picker-stepper` (− off at one piece) + a quiet remove. ⚠ Rendered INSIDE the form, not the global
+  `#tx-picker-overlay` (a page div would sit under the after-sales `<dialog>` top layer). The panel fades in at full height and
+  scrolls clear of the sticky submit bar (`revealPicker`, again when the products arrive). ⚠ design-system.css gives every
+  `.tx-picker-code` `direction:ltr` — on a block that throws it to the far edge in Arabic; here it is `align-self:flex-start`.
+  Hooks kept: `data-as-add/-picker/-picker-results/-pick/-search/-replacement/-replacement-qty/-minus/-plus/-remove`.
+  Tests: 6 checks in `after-sales-page.cjs` (379), 2 in `after-sales-decide.cjs` (194); `complaint-page.cjs` now counts only
+  visible dropdowns and reopens the list before its Escape check (it focused a field that was folding away).
+- **Choosing a returned product, step by step (owner, Dec 6, 2026)**: each invoice line is a tappable row — check circle
+  (`[data-as-line-pick]`, a real checkbox), product, «اضغط لاختيار المنتج». A tap → quantity 1 in a −/+ stepper (max =
+  what is left; `[data-as-qty]` still holds the value) → the issue fields slide open (`slide()`, WAAPI height, off under
+  reduced motion) with the issue select focused → choosing it focuses the description → for an exchange, once every
+  chosen line has issue + description, the replacement search opens by itself with the cursor in it (`maybeOpenPicker`,
+  once per form; not when the user is typing elsewhere) → a pick folds the search away and slides the replacement in.
+  A second tap unselects. «إضافة بديل» now only opens (Escape closes, instantly). Lines from a complaint are fixed
+  (`is-fixed`, no stepper). Fee reason «عدول العميل…» reads «تراجع العميل عن الشراء بعد الاستلام» (old text still
+  matches via `was`). Test: section in `after-sales-page.cjs` (335).
+- ⚠ «رقم السجل غير صالح» on «طلب جديد» = the API on 4000 is an old build: `GET /after-sales/invoices` falls into
+  `GET :id`. Restart it on the current `dist`.
+- Removed: the Movements «متابعة الاسترجاع والاستبدال» button. The Reports / Settings buttons now open the page tab.
+- Tests: `test/browser/after-sales-page.cjs` (256: ar 1440, en dark 1280, ar dark 390, staff; + edit flow, icon buttons, search-only step 1), 1 case in `after-sales.spec.ts` (edit: author / other employee / manager / after approval), `test/unit/after-sales-invoices.spec.ts`
+  (5; revert-checked: dropping the guard entry fails 1). Existing after-sales browser suites pass unchanged
+  (`after-sales-create.cjs` and `after-sales.cjs` stop at their documented pre-existing failures). **Not tried on live.**
+
+## Returns / Exchanges — Faster Request Form, Decisions in One Small Window (Dec 5, 2026)
+
+All 7 phases of the owner-approved simplification plan are in (Dec 5–6, 2026). Not tried on live.
+- **Opening the request form** (`GET /after-sales/invoice/:id`) waited for the WHOLE invoice (median 134 KB with
+  Bosta's raw payload, comments, edit history), a full stock recomputation from every transaction, every product,
+  and the invoice's cases read twice. Now `invoice()` reads the invoice with `invoiceFormProjection`, the products of
+  its own lines only, and nothing else (measured on 200 local invoices: 134 → 1 KB median, 184 → 7 KB max; no stock
+  read). The replacement picker reads `GET /after-sales/invoice/:id/catalog` (`replacementCatalog`: products + stock
+  of the invoice's warehouse via `cachedRead('inventory')`, display only) — started beside the invoice for an
+  exchange, on switching to exchange otherwise; the picker shows «جارٍ تحميل المنتجات…» / retry meanwhile.
+  ⚠ The reply no longer has `cases` (no reader). Every amount/stock rule is still checked by `quote` / `create` / approve.
+- **After each step** the page downloaded the full `/transactions` list (MBs on live) and the whole stock. Now
+  `refresh(datasets, txIds)` re-reads only the case's invoices with `_rtFetchTx` (`caseTransactionIds`), and reads
+  stock only on the inventory page — the server's `tx:created` / `inventory:changed` / `vault:changed` cover the rest.
+  `describe()` marks its reply `described: true`; `open()` reuses any described reply (a RETURN reply has no
+  `accounting`, so it used to be read a second time).
+- **Manager decision = `AfterSales.decide(id, 'approve'|'reject'|'cancel')`** — one small `<dialog class="as-dialog
+  as-decide">` (top layer, above the case window or the approvals page): returned items, replacement, reason, the
+  difference/refund + fee, «خارج مهلة السياسة» with days vs allowance, what the decision does, a note (required for
+  reject / cancel / outside-policy approval; message in the UI language), the shared `souliaDecideBusy/Done` button.
+  Same `POST …/approve` / `…/cancel` through `post()` (same operation key on a retry). Approvals page «اعتماد / رفض»
+  call it (they used to open the whole case → find the button → a note form replacing the case → reload). In the case
+  window the second decision reads «رفض الطلب» before approval, «إلغاء الطلب» after; the stage reads «مرفوض» vs
+  «ملغي» (`stage(v, kind, row)`). ⚠ The window is reused: the promise is settled by its dismiss paths (×, رجوع,
+  Escape) and the success path — never by the dialog's `close` event, which can arrive after the NEXT decision opened.
+  ⚠ The check animation runs in a try: a display hiccup after a committed write must never read as a failure.
+- **Wording (phase 3, same day) — one glossary for the case window, the request form, the approvals page and the
+  server messages** (⚠ keep it when adding text): «المرتجع / القطع المرتجعة» (never الراجع/الراجعة) · «رسوم
+  الاسترجاع / رسوم الاستبدال» = what the customer pays (never «تكلفة»); «تكلفة بوسطة / تكلفة شركة الشحن» = what
+  the carrier charges (never «الناقل») · «بانتظار الموافقة على الطلب» / «صاحب صلاحية الاعتماد» / «البتّ في العربون»
+  (owner, Dec 6, 2026: never «المدير» in these screens or their server messages; earlier «اعتماد المدير») · «ملف الطلب» (never «ملف خدمة ما
+  بعد البيع») · «تاريخ التسليم» = to the customer, «الاستلام» = into the warehouse · «تسليم في المخزن» / «شحن عبر
+  بوسطة» · «عيب الصناعة» (never «الديفوه») · «القطع نفسها» (never «نفس القطع»). Counted nouns agree
+  (`arCount` / `piecesAr` / `daysAr` in after-sales.js: قطعة واحدة · قطعتين · 3 قطع · 11 قطعة; يومان · 5 أيام ·
+  21 يومًا). Display text only — no stored value (conditions سليم/تالف/مفقود, statuses, reasons) changed.
+- **The next step is a button (phase 4, same day)**: `nextAction(row, actions)` returns `{html, used}` — the
+  «الإجراء التالي» box carries the step's own `data-as-action` button (primary; «رفض الطلب» beside «اعتماد» while
+  requested), or `data-as-next-go` (orders → preparation board, advance / bundle → scroll to that section via
+  `focusTarget`), or a quiet «يُنفّذ هذه الخطوة المدير / من لديه صلاحية…» when the user cannot do it (never a dead
+  button). ⚠ An action appears ONCE: `caseActionsHtml(actions, used)` leaves out what the box already shows; other
+  main steps stay as outline buttons beside «طباعة», and sync · link-shipment · exception · rollback · cancel (red)
+  sit in «المزيد» (`<details data-as-more>`, `bindMoreMenu`: Escape / outside click close the menu only, ↑/↓ move).
+  Test: section 6 of `after-sales-decide.cjs` (94 checks; revert-checked: showing the step twice fails 1).
+  ⚠ `after-sales-create.cjs` («a two-item exchange also fits on desktop», 37px) fails on the committed code too.
+- **Prefilled from what the system knows (phase 5, same day)**:
+  - **Customer fee = a warning, never a limit (owner)**: `feeAboveUsual(fee, policy, kind)` flags a fee above the
+    policy's `returnFee`/`exchangeFee` — inline `[data-as-fee-warn]` (amber) in the request form, the first submit is
+    questioned in the form itself (button → «الرسوم صحيحة — تسجيل الطلب», second press saves; ⚠ never `showConfirm`
+    from inside an after-sales `<dialog>` — its overlay opens behind the top layer and the page is inert), and the
+    decision window states it (`[data-as-decide-fee-warn]`, from the case's stored `workflow.policy`).
+  - **Delivery**: when Bosta's status is DELIVERED, the next-step box confirms it in one click
+    (`[data-as-delivery-quick]` → `POST …/delivery {note: bostaDeliveryNote(w), confirmed:true}` — waybill + Bosta's
+    time); «كتابة ملاحظة أخرى» keeps the form.
+  - **Settlement cost**: `GET /after-sales/:id/bosta` (`bostaFacts`, `after-sales-bosta.util.ts`
+    `afterSalesBostaFacts` over `parseBostaSettlementPricing`; read-only, cached 2 min, `{available:false}` for direct
+    handover / no waybill / Bosta unreachable) fills «تكلفة بوسطة الفعلية» and names the source (wallet = deducted,
+    log = may still change). A cost typed before the reply is never overwritten (`dataset.typed`).
+  - **Receipt**: «كل القطع سليمة والملصقات واضحة» sets every line/piece condition to سليم, label «intact» + attached;
+    ⚠ the physical-possession tick stays the person's.
+  - Tests: section 7 of `after-sales-decide.cjs` (120 checks; revert-checked: dropping the typed-cost guard or the
+    first-press question each fails 1), `test/unit/after-sales-bosta-facts.spec.ts` (3); `after-sales-fees.cjs`
+    now submits twice. ⚠ Found, not fixed: «فصل الطلب» (unbundle) calls `showConfirm` inside the case `<dialog>`.
+- **One statement + readable history (phase 6 and #3095, Dec 6, 2026)**: the case window's «التسوية المالية» is
+  `caseStatement(row, {actions})` — read top to bottom, each figure ONCE (owner: the old card showed the difference,
+  what was paid and what is left three times — summary + `accountBreakdown` + `financialStatus` + the advance «dl»).
+  Exchange: قيمة البديل − رصيد القطع المرتجعة (+ رسوم الاستبدال, warned when above `workflow.policy`) = فرق الاستبدال
+  → deposits paid on it (one line each, vault entry · by; waiting requests listed but NOT deducted) − direct
+  collection + bundled orders + original-invoice balance = «المتبقي على العميل» (= exchangeRemaining + bundled +
+  original due) with who collects it; a waybill COD that differs from it is flagged. A footer line explains the
+  original invoice (paid in full; only the returned items' credit counts — its shipping and discount are not
+  refunded: #3095 paid 710 = 650 − 60 + 120, credit 590). Return: value − fee = due, refund, left. The same statement
+  (without buttons) heads the settle screens. `financialStatus` / `advanceSection` were removed; `summary()` +
+  `accountBreakdown` stay for the request form. ⚠ The deposit block keeps `data-as-section="advance"` and the
+  `data-as-adv-add` / `data-as-adv-approve` buttons. «سجل الطلب» = `historyHtml`: consecutive `carrier-status`
+  entries are ONE line (latest status + «N تحديثات») unfolding into runs (equal statuses merged ×N, first–last time
+  built from parts, 24 h); open state kept across repaints (`historyOpen`). #3095: 17 lines → 5.
+  Test: `test/browser/after-sales-statement.cjs` (38, #3095's figures, ar 1440 / en dark 390; revert-checked: not
+  deducting the deposit fails 1). ⚠ #3095 on the local copy: fee 1,102 typed by hand (policy fee 0; an earlier
+  cancelled request had 1,602 = 1,102 + the 500 deposit) and booked as the replacement invoice's `shipCost` —
+  the owner decides what it was meant to be; no data was changed.
+- **#3095 resolved in code (Dec 6, 2026)** — read from Bosta: the exchange SUCCEEDED (type 30; delivery attempt
+  30/11 succeeded, COD 2,474 collected; old piece back 2/12 = «Returned to business» 46, «exchanged_returned»; wallet
+  2,474 − 131.16 = 2,342.84). The request note says «تم دفع ديبوزت 500ج والمتبقي 1102»: the amount still due was
+  typed as the fee, so the customer paid 1,102 too much (price list: 2,462 − 590 = 1,872; paid 500 + 2,474).
+  - ⚠ **A Bosta exchange ends «مرتجع» both when it succeeded and when it was refused.** `exchangeHandedOverAt(raw)`
+    (after-sales-bosta.util.ts) = the first SUCCEEDED «delivery» attempt of a type-30 delivery; the Bosta sync stores it
+    as `workflow.shipment.handedOverAt` (both branches of `applyAfterSalesUpdate`). The case window then offers the
+    one-click delivery confirmation and the history reads «تم الاستبدال وعادت القطعة القديمة».
+  - **«تصحيح الرسوم»** (admin, «المزيد» or the fee warning's link; `POST /after-sales/:id/correct-fee {customerFee,
+    note ≥5, confirmed}` → `correctFee`): refused once a refund / collection / Bosta settlement exists. Pure math in
+    `after-sales-fee-correction.util.ts` `feeCorrection` (same `afterSalesQuote`): overpayment = deposits paid on the
+    difference + the FROZEN waybill COD − the corrected difference → `workflow.overpayment {amount}`; the replacement
+    invoice is re-totalled (total, shipCost = fee, remaining); `feeCorrections[]` keeps from/to/why/who.
+  - The overpayment is refunded by settlement kind `overpayment` (vault source «رد مرتجع»), only after the Bosta
+    settlement brought the money in; ⚠ `closeIfComplete` waits for it. ⚠ `delivery()` no longer marks the difference
+    «prepaid» while the waybill carries a COD (the 50 Bosta collected was lost to the vault in the first test run).
+  - The request form's fee field reads «رسوم إضافية على العميل — ليست المبلغ المتبقي على العميل».
+  - Tests: 1 case in `after-sales.spec.ts` (48; revert-checked: closing before the refund fails 1), 6 unit cases in
+    `after-sales-bosta-facts.spec.ts` (9, #3095's real figures), `after-sales-statement.cjs` now 58.
+  - **On live after deploy (#3095)**: «تحديث من بوسطة» (or the next poll) → «تصحيح الرسوم» to 0 → receive the old
+    piece → confirm delivery → Bosta settlement (131.16 prefilled) → «رد المبلغ الزائد للعميل» 1,102. Vault net
+    500 + 2,342.84 − 1,102 = 1,740.84 = 1,872 − 131.16. The local copy was NOT changed.
+- **Success screen (owner, Dec 6, 2026)**: `successHtml({kind, title, refs, next, buttons})` in after-sales.js — green
+  check with two soft rings (drawn once, off under reduced motion) and the request kind on its corner (exchange ⇄ blue,
+  return ↩ orange), the numbers, one line of what happens next, the buttons (`[data-as-success-act]`). ⚠ Its styles are
+  scoped `.as-success-mark>svg` — the kind badge's own SVG must not inherit the check's white stroke / 76px size.
+  - **After approval** the decision window itself becomes it (`dialog.as-decide.is-success`): an exchange →
+    «الذهاب إلى قائمة الطلبات» (closes the case + `closeApprWindow()`, `navigateTo('pickup-orders')`, where the
+    replacement waits) and «العودة إلى ملف الطلب / الموافقات»; a return → «فتح ملف الطلب» (the next step, collecting the
+    return, lives there). `decide()` still resolves true as soon as the server saved. Reject / cancel close as before.
+  - **After an employee submits** (`submitted(result)`, window `.as-success-dialog` 560px): «تم تسجيل طلب
+    الاستبدال/الاسترجاع» + request and invoice numbers + «أُرسل إلى المدير لاعتماده» + «فتح ملف الطلب» / «تم».
+    ⚠ A request created from a complaint keeps opening the case window (the complaint flow continues there).
+  - Tests: `after-sales-decide.cjs` 134 (success after approval in the case and from approvals, the orders button,
+    the submitted screen); `after-sales-fees.cjs` and `after-sales.cjs` open the case from the success screen.
+- **Why the fee applies = one required list (owner, Dec 6, 2026)**: shown only while a fee is charged (`syncFeeBasisBox`):
+  a `<select name="feeBasisChoice">` (the app dropdown) of four usual cases (`FEE_BASIS`, ⚠ the Arabic text is stored in
+  `workflow.feeBasis`) + «سبب آخر…» opening a text box; the hidden `feeBasis` field holds the value (`readFeeBasis` /
+  `setFeeBasis` for an edit). A missing reason opens the fees and says so in place (`[data-as-fee-basis-err]`).
+  ⚠ The server asks for it only when the request is SAVED (`assertFeeBasis` in create / edit) — `quote()` used to refuse
+  without it, so «ملخص التسوية» vanished until a reason was picked.
+- **«ملخص التسوية» in the request form = an invoice** (`summary()`): «البند | المبلغ», «يُخصم: / يُضاف:» lines (amounts
+  as everywhere, «750 ج»; ⚠ no sign next to an Arabic amount — it reads either way; deductions red), the figure due once
+  (first `.as-total` — tests read it), «حساب العميل» + «إجمالي المطلوب من العميل» only when a deposit was paid on the
+  difference (or an undelivered original still owes); the original invoice's earlier payment is a footnote.
+  ⚠ **The original invoice's remaining is never added to what the customer owes (owner, Dec 6, 2026)**: a request needs a
+  delivered invoice, and its remaining was paid at the door — to the courier OR by hand — and only waits to be recorded.
+  `originalInvoiceBalance` (shared/original-invoice-balance.util.ts) now returns `collectedAtDelivery` for a hand delivery
+  too (`deliverySource MANUAL`, `deliveredAt`, `pickupStatus Delivered`); `customerRemaining` only for an undelivered
+  invoice. Shown as a footnote in the form and the case statement. Tests: `original-invoice-balance.spec.ts` (7),
+  `after-sales-decide.cjs` (190). A difference due shows «العربون على الفرق ·
+  بعد الاعتماد»: a deposit goes on the replacement order, which exists once approved — the approval success screen then
+  offers «إضافة عربون على الفرق» (opens the case and its own deposit button). Notes in the card are 11.5px, muted.
+  Tests: `after-sales-decide.cjs` (186), 1 case in `after-sales.spec.ts` (quote without a reason, create refused).
+- **After-sales page**: `showView` scrolls to the top when the view changes — on a phone the «الطلبات» back button was
+  left under the fixed header after «تم».
+- **One window at a time (owner, Dec 6, 2026 — windows were stacked)**: when the decision window opens, the window it
+  was opened from (the case `<dialog>` or `#appr-win`) gets `.as-behind` (hidden, no clicks, no second backdrop) —
+  `hideDecideHost` / `showDecideHost` / `releaseDecideHost` in after-sales.js. ×, «تراجع» and Escape bring it back; a
+  decision taken from the approvals window closes it (only the list remains); in the case, «العودة إلى ملف الطلب»
+  brings the case back. ⚠ Every exit path must call one of the three, or the window behind stays invisible.
+  Test: section 9 of `after-sales-decide.cjs` (160; revert-checked).
+- **The returned piece is identified at RECEIPT, not chosen at request (owner, Dec 6, 2026)**: when a line holds more
+  identity pieces than the quantity returned (sold 2, one comes back), nobody can know which piece the customer sends.
+  The quote no longer asks: the line gets `identifyAtReceipt: true` + `candidateUnits [{unitId, barcode, manualCode}]`
+  (the line's assigned pieces not already in another case); one piece or every piece is still filled in automatically.
+  The request form's code picker is optional («تحديد القطعة بالكود (اختياري)»). At receipt `scanBlockHtml(line)`
+  asks for each piece's code (manual code / barcode / id, case and spaces ignored; a foreign code, a repeat or an extra
+  piece is refused in place, «إلغاء المسح» undoes it); the form refuses to send until every piece is scanned (a line
+  marked «مفقود» needs none). `POST …/receive {scanned:[{lineIndex, unitIds}]}` — the server re-checks each piece
+  (assigned to the original sale, same product and line, not in a pack, not in another open case) and requires
+  qty − lost scans, then writes `line.unitIds` + `w.selectedUnits`. Tests: 2 cases in `after-sales.spec.ts` (50;
+  revert-checked), section 8 of `after-sales-decide.cjs` (146; revert-checked: dropping the required scan fails 1).
+- Tests: `test/browser/after-sales-decide.cjs` (74, ar 1440 / en dark 390), 1 case in
+  `test/integration/after-sales.spec.ts` (47; revert-checked: the old form body recomputes stock and fails it).
+  `after-sales-performance.cjs` updated (its fake server now answers writes `described`, as the controller does — it
+  failed «no redundant GET» on the committed code). ⚠ `after-sales.cjs` «case centered ar/1440» and
+  `after-sales-labels.cjs` fail on the committed code too. **Not tried on live.**
+
+## A Receipt Already Used — Two Safe Ways Forward (Dec 5, 2026)
+
+«هذا الإيصال مستخدم بالفعل» used to be a dead end: a submitted receipt's image / transfer lock
+(`depositreceiptidentities`) was **never released**, not even when the receipt was withdrawn, so a receipt
+uploaded on the wrong order blocked the right order for good.
+- **Path 1 — undo the mistake**: withdrawing a PENDING receipt (`withdraw`, Shopify orders) now deletes its locks
+  (it never moved money), and the upload check ignores withdrawn receipts (`assertUploadNotCommitted`:
+  `$nin ['مسودة','مسحوب']`). The right order then uploads it the normal way. Rejected / refunded receipts keep
+  their lock on purpose (a rejected receipt may be fake).
+- **Path 2 — «إرسال للمراجعة رغم التطابق»** (Shopify order receipts only, not manual / sale deposits): under the
+  duplicate alert, «الإيصال صحيح؟ أرسله إلى المدير للمراجعة» → reason (سُجّل بالخطأ على طلب آخر · تحويل واحد يغطي
+  أكثر من طلب للعميل نفسه (+ إجمالي مبلغ التحويل, prefilled from the reading) · سبب آخر (note required)) →
+  `submit` with `duplicateReviewReason/Note/TransferTotal` (DTO). The server uses it ONLY when `reserveTransfer`
+  refuses with `DEPOSIT_RECEIPT_DUPLICATE` / `_VERIFY_REQUIRED`; otherwise the receipt is ordinary. Stored as
+  `receipt.duplicateReview {reason, note, transferTotal, matchReason, matches, by, byId, at}`, `needsReview:true`,
+  **no lock taken**. A same-image upload refused at upload is re-sent with multipart `duplicateReview=1`
+  (skips `assertUploadNotCommitted` only — a draft moves no money).
+- **Approval** (`assertDuplicateReviewApprovable`, instead of `reserveTransfer`) counts every other PENDING or
+  APPROVED use of the image / reference (`liveUsesOf`: orders, non-cancelled sales' receipts + requests, manual
+  receipts; pending counted so two reviews approved together still see each other): wrong-order / other →
+  refused while any exists (400 `DEPOSIT_DUPLICATE_STILL_LIVE`: «اسحبه أو ارفضه هناك أولًا»);
+  shared transfer → all uses + this ≤ `transferTotal` (`DEPOSIT_TRANSFER_OVERUSED`). A refusal reverts the
+  receipt to «معلق»; the vault is untouched.
+- Frontend: `_spDupReviewOffer` (inside `_spReceiptImageAlert`), `_spDupReviewApply`, banner
+  `_spDupReviewBannerHtml` (+ «إلغاء مسار المراجعة»), manager notice in `_spReceiptNoticeHtml`; choosing another
+  image drops the review. CSS `.spdep-dupr-*` in deposit-entry-compact.css. Copied to the sale snapshot.
+- Tests: `test/integration/deposit-duplicate-review.service.spec.ts` (6, scratch Mongo; revert-checked: dropping
+  the approval check fails 3, keeping the lock on withdraw fails 1). Browser over the shipped functions: 33 checks
+  (ar, en dark, ar dark). **Not clicked through in the full app / not tried on live.**
+
+## Deposit Decision Button — the Abandoned-Carts «تطبيق» Feel (Dec 4, 2026)
+
+`#spdep-decide` (the confirm button of `_spReceiptAction`: approve / reject / refund / withdraw) works in place, as the
+owner asked: spinner + «جارٍ الاعتماد…» (cancel locked) → the SAME button shows a drawn check «تم الاعتماد» + one ring
+(`_spDecideDone`, 0.7 s) → the window closes → the receipt's review card fades out (`_spDecideCardLeave`, cards carry
+`data-spdep-card`, only when on screen) → the usual apply/refresh. A failure brings the button back as it was. Words:
+`_spDecideWords`. Reduced motion: no ring/fade. ⚠ `loading-system.js` hides the text of ANY `aria-busy` button and adds
+its own loader — `#spdep-decide` is in its `excluded` list (revert-checked). Test: `test/browser/deposit-decide-motion.cjs` (33).
+- **Shared since Dec 5, 2026** — «قبول / رفض التعديل» (Shopify edit request, `decideShopifyEdit`) has the same effect.
+  One implementation before the «Shopify Orders» marker: `souliaDecideBusy(btn, word, partner)` → restore(),
+  `souliaDecideDone(btn, word)`, CSS class `.soulia-decide` (was `#spdep-decide`; `_spDecideDone` is now an alias).
+  ⚠ `showConfirm(q, {onConfirm, busyLabel, doneLabel})`: the confirm button runs `onConfirm()` IN PLACE and the
+  promise resolves true only after it succeeded; a throw restores the button, keeps the window open and toasts the
+  message; Escape / backdrop / cancel are ignored while it runs (`_running`); `_open()` resets the button for the next
+  dialog. Without `onConfirm` it behaves exactly as before. The decided request's approvals row fades out
+  (`.appr-card.is-leaving`). Dark mode: `--primary` is grey there, so `.sm-btn-confirm.soulia-decide` and the edit
+  decision's confirm are `--accent` green like the deposit button. loading-system.js also excludes `.soulia-decide,
+  #soulia-modal-confirm`. Test: `test/browser/edit-decide-motion.cjs` (37, ar/en dark; revert-checked).
+- **«تحضير وشحن» too (Dec 5, 2026)** — `#shopify-approve-btn` in the Shopify confirm dialog (`_confirmApproveShopify`):
+  one busy state from the first check to the server's answer («جارٍ التحضير والشحن…», cancel locked,
+  `modal._running` so `_spdHide` / the backdrop cannot close it, and the live receipt refresh does not touch the
+  button's `disabled`) → check «تم الإرسال للتحضير والشحن» → the window closes → prep choice + reload as before. Every
+  refused check / failed request = `restore()` (button as it was). The ⏳ keys `spVerifying` / `spSending` were removed
+  (no caller). Test: `test/browser/prepare-ship-decide-motion.cjs` (30, ar/en dark; revert-checked).
+
 ## «السلات المتروكة» — Shopify Abandoned Checkouts in the Order Flow (Dec 4, 2026)
 
 A customer who typed their details at Shopify checkout and did not pay. Backend `backend/src/shopify/abandoned/`
@@ -248,7 +685,10 @@ collections `shopifyabandonedcheckouts` + `shopifyabandonedconfig`, in the backu
   stored as `lastError:'permission'` and retried every 10 min; the tab says to add `read_orders`.
 - **Short number (owner, Dec 4, 2026)**: every stored checkout gets `cartNo` from an atomic counter
   (`shopifyabandonedconfig` `_id:'cart-seq'`), shown as **C153** (`cartRef` in the util ⇄ `refOf` in the page; Shopify's
-  14-digit number in the tooltip, still searchable; «C153» / «153» finds it). The follow-up's `orderRef` = C153, ticket
+  14-digit number in the tooltip, still searchable; «C153» / «153» finds it). **Page search by Shopify's long number
+  (owner, Dec 4, 2026)**: «#47397253251373» (the «#» is not stored — it found nothing before), «# 4739…», Arabic digits,
+  or any 3+ digit part of it («373», «#373», «251373») → `numberQuery` (service) matches `name` / `shopifyCheckoutId`
+  by digits, beside the short C number and the phone. Test: 1 case in `abandoned-checkouts.service.spec.ts` (revert-checked). The follow-up's `orderRef` = C153, ticket
   `FU-<day>-C153`, mention `txRef` too. Phones are stored as 01XXXXXXXXX (`localPhone`; a foreign number is kept as
   typed). `numberCarts()` (start-up, background, idempotent) numbers old checkouts oldest first and rewrites their
   follow-ups' ref / ticket (day kept) / phone. A gap in the numbers is possible (two simultaneous first writes).
@@ -305,6 +745,21 @@ collections `shopifyabandonedcheckouts` + `shopifyabandonedconfig`, in the backu
   الاستعادة — for the checkouts the customer LEFT in the period (`summary({from,to})` ← list `kpiFrom/kpiTo`,
   `shopifyCreatedAt` compared with `$toDate` because it carries an offset). Looks come from metrics-strip.css, whose
   `#sp-kpi` rules now read `:is(#sp-kpi,#abn-kpis)` (4 columns here); order-density.css sizes both (≥84px, 28/26px).
+  **The cards ARE the orders tab's cards (owner, Dec 4, 2026, later)**: `<button>` tiles with the same icon / meter /
+  colour classes (listed = is-received ink, in follow-up = is-followup, recovered = is-confirmed green, rate = is-rate +
+  meter) — the pink was taken off the figures and the strip's buttons (it stays on the rest of the page). A card
+  filters the list like the orders cards (`S.kpi`, view → «all», click again to clear; choosing a view clears it): list /
+  export send `kpi=listed|open|recovered` (rate → recovered) + the period → `filterFor` replaces the view's state with
+  `KPI_STATES` and the same `$toDate` window as `summary()` (⚠ keep in step, so a card's number = its rows).
+  **Page header ⋯ menu follows the tab**: every option carries `data-sp-tabs` (index.html); `_spSyncTabMenu`
+  (shopify-kpis.js, from `_spSyncTabReport` on every tab switch) hides the others with `.sp-tab-off` (never `hidden`,
+  which permissions use) and the whole ⋯ when a tab has none. Orders: deposit analysis · sync old · import old · Excel
+  · summary · report. Abandoned: «تصدير السلات (Excel)» (`SouliaAbandoned.exportView`) · summary · its report. Deposits /
+  deposit log: deposit analysis. «إخفاء / عرض الملخص» acts on the current tab's cards — abandoned keeps its own choice
+  (`soulia_abn_kpi_hidden`, per user, hidden by default on phones like the orders strip; `kpiHidden` / `toggleKpis`);
+  `_spkSyncToggle` ignores the orders strip's repaints while the abandoned tab is open.
+  Tests: `test/browser/shopify-abandoned-kpis.cjs` (60, ar/en dark/390), 1 case in `abandoned-checkouts.service.spec.ts`
+  (revert-checked). ⚠ `shopify-kpis.cjs` fails «today: 9 received» on the committed files too (pre-existing).
   **Customer profile from a cart (owner, Dec 4, 2026)**: a customer who only left a cart has a profile. `ClientsService`
   reads listed carts (`shopifyabandonedcheckouts`, optional connection) into `buildClientProfiles(…, carts)`: a cart joins
   its customer by Shopify customer id → the phone/email's single Shopify owner → an existing p:/e: profile, else
@@ -385,7 +840,8 @@ collections `shopifyabandonedcheckouts` + `shopifyabandonedconfig`, in the backu
   — the closing statuses are not-interested · wrong-number · duplicate · expired (+ the two system ones). The tab
   number = `counts.active` for admins (carts in follow-up that are new or taken — old imported ones nobody picked up
   are left out), `mine` for staff. **The page's colour is pink** (`--abn-pink` #EC4899 for the 28px figures, #DB2777 /
-  #BE185D where small text sits on pink — white on #EC4899 is only 3.5:1): KPI figures (a 0 stays neutral), «حديث»,
+  #BE185D where small text sits on pink — white on #EC4899 is only 3.5:1): ~~KPI figures~~ (no longer — the cards
+  take the orders tab's colours, owner, Dec 4, 2026), «حديث»,
   the tab number. Red = error/cancel; a cart is an opportunity. ⚠ A stray `@media (max-width:600px){` left unclosed
   at the end of shopify-abandoned.css put every later rule on phones only — keep the braces balanced.
   Every row is ONE line (cells `nowrap`, padding 6px → rows ≈ 40–46px); «ordered today» is a small pink mark
@@ -1294,6 +1750,14 @@ movements-page/summary-page, prep-check…) never count. Counters in memory (one
 - Page: `abuse-guard.js/.css` (`SouliaAbuse.suspended/restored/warn`) — full-screen notice with the
   reason and time left (closes itself), amber warning bar; `api()` routes any 423 to it.
 - Tests: `abuse-guard.spec.ts` (11, clock pinned to Cairo noon — the night rule is time-dependent).
+- **Notices read as a title + one line (Dec 5, 2026)**: the stored text («⚠️ تنبيه نشاط مشبوه / الموظف: / النوع: /
+  التفاصيل: /api/upload/deposit-receipts/… — الساعة 0») is ⚠ wire format, parsed by `_abuseSysNotice(m)` (index.html,
+  beside `_secSysNotice`): title = the kind (`_ABUSE_KIND`, ar/en), line = employee · what the request path was doing
+  (`_ABUSE_ACTIONS`, first match; an unknown path → «إجراء في النظام», never printed) · the extra fact (hour «قرابة
+  الساعة 12 ص», a count, forged field names); a suspension = name · reason · «حتى 02:30 م». Shield icon, amber / red.
+  Used by the mention card, the notification centre (notification-feed.js) and the live toast (security notices
+  too, which used to say «mentioned you»). Click: `suspend:` → suspended accounts list, `alert:` → «سجل الأمان».
+  Test: `test/browser/abuse-guard-notice.cjs` (ar/en dark; revert-checked).
 
 ## Bulk-Browsing Protection + «طلب صلاحية التصفح» + Customer Collection (Nov 25, 2026 e)
 
@@ -1516,6 +1980,32 @@ card left them out (they count as shipped), the window listed them: 39 vs 35.
   استرجاع/استبدال» (`_puAfterSalesTagHtml`, from `returnRequests` + `afterSales.shipments`) — a mark,
   never another parcel.
 - Tests: `test/unit/courier-collected.spec.ts` (8), `test/browser/pickup-courier-collected.cjs` (21).
+
+## Sidebar — Animated Groups, One «You Are Here», Collapsed-Rail Panel (Dec 6, 2026)
+
+Owner: «طريقة عرض أفضل للقوائم والتابات الداخلية عند الفتح والغلق». `navigation-shell.css` (end) + `.js`, `buildSidebar`.
+- A group (`.nav-sub` > `.nav-sub-inner`) opens/folds by height (grid `minmax(0,0fr)` → `1fr`, ⚠ `overflow:hidden` on
+  `.nav-sub` or the inner padding spills and the menu stops fitting 768px); closed = `inert` + `aria-hidden`, never
+  `hidden` (`_syncSidebarGroup`). Caret turns (RTL 0 → −90°, LTR 180° → 270°). A tree line runs under the parent icon.
+- Inside an open group the PAGE row has the fill + a marker on the tree line; the parent only tints its name (no second
+  fill). Folded with the page inside → the parent takes the fill. The group's total badge fades while open.
+- Badges are `direction:ltr` («+1» not «1+»), so they are pushed to the row end with PHYSICAL margins per `dir`.
+- Section names show only when the window is ≥900px tall; below, hairlines (the menu fits 1440×768 without scrolling).
+  The customer section is «العملاء / CUSTOMERS» (it held «خدمة العملاء» twice).
+- Keyboard: ↑/↓/Home/End over visible rows; →/← (by reading direction) open/fold a group or enter / leave it.
+- Collapsed rail: hover/focus an icon → its name (`.shell-flyout.is-label`, the native `title` is removed while collapsed);
+  a group → its pages in a panel beside the rail (click pins it and focuses the first page, ↑/↓, Escape returns focus
+  without reopening, scroll/resize/outside click close). ⚠ `right:` uses `documentElement.clientWidth` (innerWidth
+  counts the scrollbar). Tests: `test/browser/sidebar-groups.cjs` (66, ar / en dark), `navigation-shell.cjs` (83, now
+  passes «fits laptop height»), `customer-service-navigation.cjs` (updated: 3 pages; `reports` opens after-sales).
+
+## Pickup Board «معلّق» — Sale / Exchange Sections, «#ref» Opens the Invoice (Dec 6, 2026)
+
+`_puBuildPendingTable`: pending orders sit under two headings, «بيع» then «استبدال» (`_puPendingKind` = `isMovExchangeSale`,
+`_puKindIcon`: bag / ⇄, count), each row with the same icon before the client. Shift-range follows the visual order
+(headings are not `.pu-pt-row`). The number is a button «#ref» (column 80 → 96px) → `openOrderView(id, o)` without ticking
+the row. ⚠ `openOrderView` now takes the order object as a fallback: the board's orders are often not in `transactions`,
+and it used to do nothing; the invoice page reads the full record by id. Test: `test/browser/pickup-pending-ref-link.cjs` (24).
 
 ## Prep Window: Several Orders at Once + «تم الشحن» Drawn Lazily (Nov 23, 2026)
 
@@ -2525,6 +3015,47 @@ price, unitCost}` (`unitCost` after the line's share of the invoice discount), `
   in a real browser against that backend (1440 ar / 390 en, no overflow, no page errors).
 
 ---
+
+## Failed Delivery — Who Pays, Redelivery Fee, Carrier Compensation (Dec 6, 2026)
+
+Owner's rules: customer-caused failure (refused / unreachable / wrong address) → the customer bears the
+carrier fee and other costs (packaging…), deducted from what they paid; courier-caused (courier error / lost)
+→ Soulia bears it, refunds the customer everything, and claims compensation from the carrier. No partial receipt.
+Rules: `shared/failed-delivery-accounting.util.ts` (`faultOfOutcome`, `isDeliveredToCustomer`, `failedDeliveryEvents`,
+`summarizeFailedDeliveries`, `redeliveryCharge`).
+- ⚠ **Cash**: Bosta nets every fee out of its transfer, so a failed waybill's fee and a compensation paid inside the
+  transfer are NEVER vault entries. The batch payout's expected = Σ net − return fees − failed-waybill fees
+  (`shipmentAttempts[].carrierFee`, `failedDelivery.returnShipCost`) + wallet compensation; each claimed once by
+  `carrierPayoutId` (`claimFailedDelivery` / `releaseFailedDelivery`, arrayFilters). Payout: `failedLegFeesBooked`,
+  `compensationBooked`. Statement lines `failed-leg-fee`, `compensation`.
+- **Close** (`closeFailedDelivery`): fault from the outcome; customer → refund = paid − carrier fee − `otherCharges`
+  (+ `otherChargesNote`); courier → refund forced to everything paid (field locked in the dialog). Every close cancels
+  the sale; «lost» also writes off every piece (`goodsLossCost` = line costs; untracked pieces via a confirmed
+  adjustment, `requestKey fdlost:<tx>:<product>`). `shipLoss` is no longer written. Refused on a delivered order except
+  «courier-error» (one delivered rule with the returns path: `isDeliveredToCustomer`).
+- **Reship** (`reshipFailedDelivery`, DTO `fault` required, `carrierFee`, `carrierFeeSource`, `customerCharge`):
+  customer → `redeliveryFee` += charge, inside total/remaining, NEVER in `shipCost` (carrier settlement bills
+  `shipCost`; putting it there invented a saving); courier → nothing on the invoice. A second click → 409
+  (conditional write). `redeliveryFee` is shipping in `invoiceShipCharged` ⚠ ≡ `_saleShipCharged` / `_redeliveryFeeOf`;
+  shown as its own line on the invoice page, window, print and image; the edit window keeps it read-only in the total.
+- **Compensation** (`carrier-compensation.service/.controller`, `transactions/:id/carrier-compensation`):
+  claimed → approved (amount, channel `wallet` = inside the Bosta transfer | `direct`) → received (direct: ONE vault
+  entry «تعويض من بوسطة», ref `<ref>-CMP`; wallet: at payout completion) or rejected. One open claim per order. Perms:
+  claim `delivery-issues-close`; approve / receive / reject `carrier-settle-approve`. Frontend `carrier-compensation.js/.css`
+  (`window.SouliaCompensation`, card in the invoice side column).
+- **Loss = carrier fees + goods not returned − redelivery fees − kept from the deposit − accepted compensation**,
+  per order and by fault, in التقارير («خسائر فشل التوصيل», `renderFailedDeliveryPanel`) and subtracted from gross
+  profit in `getReports` / `getDashboard` (`failedDeliveries`). ⚠ **Only records written by this code count** (they
+  carry `fault`); the start date is stored in `classificationchanges` key `failed-delivery-accounting`.
+- ⚠ **Cancellation fixed (pre-existing)**: `performCancellation` saved «ملغي» BEFORE refunding the deposit, so a vault
+  that could not cover the refund left the order cancelled with nothing refunded. Each refund segment is now checked
+  first (`saleDepositRefundsByMethod` + `assertSufficientBalance`) — a refusal leaves the order untouched.
+- Tests: `test/unit/failed-delivery-accounting.spec.ts` (11), payout case in `carrier-batch-payout.spec.ts`
+  (revert-checked), mirror cases in `shipping-discount-mirror.spec.ts`, 1 case in `transactions.service.spec.ts`
+  (revert-checked), `test/browser/failed-delivery-accounting.cjs` (57, ar/en dark/390). Compiled API on a scratch copy:
+  59 end-to-end checks (refused 300 − 112.86 − 20 packaging = 167.14 back, courier refund 300, reship both faults +
+  double click, lost parcel stock unchanged, compensation both channels, payout preview, report figures, delivered
+  rule both ways, empty vault leaves the order untouched). **Not tried against real Bosta.**
 
 ## A Failed Delivery Attempt Is Not a Return — `shipIssueState: 'attempt'` (Nov 15, 2026)
 
@@ -6321,6 +6852,22 @@ Decision table (first match): no price → skip · not delivered → skip · Bos
 `autoSettleReviewLimit` (20, inclusive) → review · else settle. A negative net is NOT a stop.
 Approval overrides only the price limit.
 
+**Two review reasons a Bosta reading now clears by itself (owner, Dec 6, 2026)** — measured on the 65
+reviews: (1) an overcharge read from the WALLET (`feesSource:'wallet'`, already deducted) settles and
+books the gap as shipping loss; only a log price (may still change, e.g. #3320 Normal → Light Bulky
++100 = 213.18 before the wallet deducted) waits. Every one of the 31 wallet-confirmed reviews equalled
+the deduction; Bosta's dashboard «تقدير مستحقات بوسطة» (#3320: 82 + VAT = 93.5) is the base price
+before re-measuring and insurance — not what is deducted. (2) A customer who paid ONLINE through
+Bosta at delivery (`paymentInfo.capturedStatus: SUCCEEDED`, Flash / ValU / Visa) has `cod` 0 and
+`cashCycle.cod` 0; `bostaOnlinePayment` adds it to `pricing.cod` (= `carrierCod`), stored as
+`carrierOnlinePaid/Method`, and it arrives with the ordinary transfer (owner). 25 of 30 «cod-mismatch»
+reviews were this. ⚠ An amount that differs (#3017 paid 910 vs 860) still reviews.
+`runDue` re-reads review rows with those two reasons hourly (`trigger:'recheck'`, 10 per run,
+`recheckAt`); a row still held keeps its review untouched (no repeat notice). Tests: 5 cases in
+`bosta-pricing.spec.ts` (revert-checked). Still held for a person: COD changed by Bosta staff
+(#2693 120→1, #2748 789→1, #3047 1624→624, #02636 950→830), COD set to 0 by our own staff (#2725, #3098),
+#3017, and #3104 (open conflict).
+
 ### Safety
 - **Single-flight** via `carrierSettleLock` (top-level string, atomic `findOneAndUpdate`; Mongo cannot
   `$set` inside a null `carrierSettlement`). Stale after 10 min.
@@ -7178,6 +7725,10 @@ Scanning a piece or pack anywhere states who it was bought from («المورد:
   by the scan station message, global-search scanner card, piece actions dialog, new-sale scan
   (feedback + chip tooltip), prep workspace, customer piece return and stocktake.
 - Local data: 627/627 purchased pieces resolve to a name; 65 counted pieces state no supplier.
+- ⚠ **Exception — the prep workspace (owner, Dec 5, 2026)**: an accepted scan there names the PRODUCT
+  (large, bold, `.pw-result-product`), never the supplier, with a short pop (`.is-fresh`, under 650 ms;
+  `--pw-fresh-delay` lets a re-render continue it instead of replaying). Also fixed there: the Arabic
+  duplicate message «مسجلة بالفعل» played the wrong-product alarm. Test: `pickup-prep-scan-sound.cjs` (66).
 
 ## Settings Save Bar — «في تعديلات مش محفوظة · تجاهل · تحديث» (Nov 12, 2026)
 
@@ -7226,6 +7777,10 @@ idea as «تجهيز بدون مسح» in the prep workspace.
 
 | Date | Change | Impact |
 |------|--------|--------|
+| Dec 6, 2026 | «خدمة ما بعد البيع»: returns and exchanges moved from a Movements pop-up to their own page under Customer Service — pending requests with approve/reject first, case files with stage filters, report and policy tabs, and «طلب استرجاع / استبدال جديد» as a two-step page (find the invoice, then the form) | See "«خدمة ما بعد البيع» — Returns and Exchanges Have Their Own Page" above |
+| Dec 6, 2026 | Failed delivery: customer fault → carrier fee + packaging deducted from the refund and a redelivery fee on its own invoice line; courier fault → full refund, Soulia bears it, carrier-compensation claims; failed waybill fees counted in the Bosta transfer and in profit; a refused cancellation refund no longer leaves the order cancelled | See "Failed Delivery — Who Pays, Redelivery Fee, Carrier Compensation" above |
+| Dec 5, 2026 | Returns/exchanges: the request form opens with a 1 KB reply instead of 134 KB + a full stock recount; the replacement list loads apart; steps no longer re-download all transactions; managers approve/reject in one small window from the approvals page or the case | See "Returns / Exchanges — Faster Request Form, Decisions in One Small Window" above |
+| Dec 5, 2026 | «هذا الإيصال مستخدم بالفعل» is no longer a dead end: withdrawing the mistaken pending receipt frees it, or it can be sent to the manager for review with a reason; approval refuses while the same money would be counted twice | See "A Receipt Already Used — Two Safe Ways Forward" above |
 | Dec 4, 2026 | «السلات المتروكة»: Shopify abandoned checkouts read every 30 s, assigned and announced like orders, followed up by staff (call / WhatsApp with the recovery link / outcome), closed automatically when paid, or turned into a real Shopify order (completed draft, COD) | See "«السلات المتروكة» — Shopify Abandoned Checkouts" above |
 | Dec 3, 2026 | Paymob online payments: verified with Paymob and booked as ordinary deposits into a new Paymob vault segment; confirm guard, refunds followed both ways, one fee expense per day, payouts to the bank, Vault ← Paymob tab | See "Paymob — Online Payments Recorded as Ordinary Deposits" above |
 | Dec 1, 2026 | Deposit-receipt OCR reads the Arabic InstaPay screen: the precise reader no longer needs English branding, «ce» accepted as the orange EGP, a standalone «انستاباي» after the sender = Instapay | See "Deposit Receipt OCR — the Arabic InstaPay Screen" above |

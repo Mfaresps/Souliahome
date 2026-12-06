@@ -387,3 +387,49 @@ body.dark-mode #pu-card-orders-modal .pw-pe-paused { color: #ffb36b; }
 }
 /* a hairline between the photo and the card body */
 #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic { border-inline-end: 1px solid var(--pw-divider, var(--border)); box-sizing: border-box; }
+
+/* Accepted scan: the product name is the line the picker reads (owner, Dec 5, 2026 — no supplier
+   name here). A fresh scan plays a short pop once; index.html passes --pw-fresh-delay so a
+   re-render during the animation continues it instead of starting it again. */
+#pu-card-orders-modal[data-workspace="prep"] .pw-result-copy .pw-result-product {
+  display: block;
+  max-width: 100%;
+  color: var(--text);
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+body.dark-mode #pu-card-orders-modal[data-workspace="prep"] .pw-result-copy .pw-result-product { color: #f2f7f3; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-station-result.is-success.is-fresh {
+  animation: pw-scan-ok-flash .55s ease-out 1 both;
+  animation-delay: var(--pw-fresh-delay, 0ms);
+}
+#pu-card-orders-modal[data-workspace="prep"] .pw-station-result.is-success.is-fresh .pw-result-mark {
+  animation: pw-scan-ok-pop .38s cubic-bezier(.34, 1.56, .64, 1) 1 both;
+  animation-delay: var(--pw-fresh-delay, 0ms);
+}
+#pu-card-orders-modal[data-workspace="prep"] .pw-station-result.is-success.is-fresh .pw-result-product {
+  animation: pw-scan-ok-rise .3s ease-out 1 both;
+  animation-delay: calc(var(--pw-fresh-delay, 0ms) + 60ms);
+}
+@keyframes pw-scan-ok-pop {
+  0% { transform: scale(.3); box-shadow: 0 0 0 0 rgba(25, 104, 63, .45); }
+  60% { transform: scale(1.18); box-shadow: 0 0 0 6px rgba(25, 104, 63, .18); }
+  100% { transform: scale(1); box-shadow: 0 0 0 10px rgba(25, 104, 63, 0); }
+}
+@keyframes pw-scan-ok-rise {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pw-scan-ok-flash {
+  0% { background-color: #c9ecd6; }
+  100% { background-color: #eaf7ef; }
+}
+body.dark-mode #pu-card-orders-modal[data-workspace="prep"] .pw-station-result.is-success.is-fresh { animation-name: none; }
+@media (prefers-reduced-motion: reduce) {
+  #pu-card-orders-modal[data-workspace="prep"] .pw-station-result.is-success.is-fresh,
+  #pu-card-orders-modal[data-workspace="prep"] .pw-station-result.is-success.is-fresh .pw-result-mark,
+  #pu-card-orders-modal[data-workspace="prep"] .pw-station-result.is-success.is-fresh .pw-result-product { animation: none; }
+}

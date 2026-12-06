@@ -229,3 +229,32 @@ body.dark-mode .spdep-entry-modal .spdep-form-footer #spdep-submit-btn{color:#0f
 .spdep-duplicate-evidence ul{display:grid;gap:3px;list-style:none;margin:0;padding:0}
 .spdep-duplicate-evidence li{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px}
 .spdep-duplicate-evidence bdi{font-weight:600;overflow-wrap:anywhere}
+
+/* «إرسال للمراجعة رغم التطابق» (Dec 5, 2026) — the second, reviewed path under the duplicate alert. */
+.spdep-dupr{margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
+.spdep-dupr-toggle{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;background:none;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.spdep-dupr-toggle svg{width:15px;height:15px;flex:none}
+.spdep-dupr-toggle[aria-expanded="true"]{text-decoration:none}
+.spdep-dupr-body{display:grid;gap:8px;margin-top:8px}
+.spdep-dupr-body[hidden]{display:none}
+.spdep-dupr-lead{margin:0;font-size:12px;line-height:1.6;color:var(--muted)}
+.spdep-dupr-opts{display:grid;gap:6px}
+.spdep-dupr-opt{position:relative;display:block;cursor:pointer}
+.spdep-dupr-opt input{position:absolute;opacity:0;inset-inline-start:0;top:0;width:1px!important;height:1px}
+.spdep-dupr-opt>span{display:grid;gap:2px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font-size:13px;line-height:1.45}
+.spdep-dupr-opt b{font-weight:600}
+.spdep-dupr-opt small{color:var(--muted);font-size:11.5px}
+.spdep-dupr-opt input:checked+span{border-color:var(--accent,#2e7d4f);box-shadow:inset 0 0 0 1px var(--accent,#2e7d4f)}
+.spdep-dupr-opt input:focus-visible+span{outline:2px solid var(--accent,#2e7d4f);outline-offset:2px}
+.spdep-dupr-total[hidden]{display:none}
+.spdep-dupr-error{margin:0;color:var(--red,#c62828);font-size:12px}
+.spdep-dupr-error[hidden]{display:none}
+.spdep-dupr-go{justify-self:start;border:1px solid var(--text);background:var(--text);color:var(--surface,#fff)}
+.spdep-dupr-banner{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border:1px solid #f0c36d;border-radius:8px;background:#fff8e6;color:#5c4100;font-size:13px;line-height:1.5}
+.spdep-dupr-banner>svg{width:18px;height:18px;flex:none;margin-top:2px}
+.spdep-dupr-banner>div{display:grid;gap:2px;flex:1;min-width:0}
+.spdep-dupr-banner small{color:#7a5a12;font-size:12px;overflow-wrap:anywhere}
+.spdep-dupr-cancel{flex:none;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:12px;text-decoration:underline;cursor:pointer}
+body.dark-mode .spdep-dupr-banner{background:#2d2410;border-color:#6b5320;color:#f3dba3}
+body.dark-mode .spdep-dupr-banner small{color:#d9c08a}
+#spdep-error.is-dupr{padding:0;border:0;background:none;color:inherit}

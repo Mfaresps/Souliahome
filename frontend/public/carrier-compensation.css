@@ -1,0 +1,28 @@
+/* «تعويض شركة الشحن» — invoice-page card (carrier-compensation.js). Neutral; the figures carry the tone. */
+.ccp-body{display:flex;flex-direction:column;gap:10px;padding:12px}
+.ccp-sum{display:flex;flex-direction:column;gap:4px}
+.ccp-row{display:flex;justify-content:space-between;gap:12px;font-size:.8rem;color:var(--text)}
+.ccp-row>span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ccp-row.is-net{margin-top:4px;padding-top:6px;border-top:1px solid var(--border);font-weight:700}
+.ccp-down{color:#15803d}
+.ccp-note{font-size:.72rem;color:var(--muted);line-height:1.6}
+.ccp-list{display:flex;flex-direction:column;gap:8px}
+.ccp-claim{padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-alt);display:flex;flex-direction:column;gap:4px}
+.ccp-claim-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ccp-amt{font-weight:700;font-size:.85rem;font-variant-numeric:tabular-nums}
+.ccp-sub{font-size:.72rem;color:var(--muted);line-height:1.5}
+.ccp-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.ccp-new{align-self:flex-start}
+.ccp-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:.7rem;font-weight:600;border:1px solid var(--border);color:var(--text);background:var(--surface)}
+.ccp-pill.is-wait{color:#b45309;border-color:rgba(180,83,9,.35)}
+.ccp-pill.is-ok{color:#1d4ed8;border-color:rgba(29,78,216,.3)}
+.ccp-pill.is-done{color:#15803d;border-color:rgba(21,128,61,.35)}
+.ccp-pill.is-no{color:var(--muted)}
+.ccp-form select,.ccp-form input[type="date"]{width:100%}
+.ccp-err{font-size:.78rem;color:#b91c1c}
+.ccp-err[hidden]{display:none!important}
+body.dark-mode .ccp-down{color:#86efac}
+body.dark-mode .ccp-pill.is-wait{color:#fcd34d;border-color:rgba(252,211,77,.35)}
+body.dark-mode .ccp-pill.is-ok{color:#93c5fd;border-color:rgba(147,197,253,.35)}
+body.dark-mode .ccp-pill.is-done{color:#86efac;border-color:rgba(134,239,172,.35)}
+body.dark-mode .ccp-err{color:#fca5a5}

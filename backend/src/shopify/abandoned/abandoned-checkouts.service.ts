@@ -46,6 +46,17 @@ const REFUSED_RETRY_MS = 10 * 60_000;
 type Doc = Record<string, any>;
 /** Shown on the page / counted: listed once the customer could be reached. Everything else is kept, unshown. */
 const LISTED = { $exists: true };
+/** A search that is a number, as staff type it: «#47397253251373», «# 373», «٣٧٣» → its Latin digits; else ''. */
+export function numberQuery(search: string): string {
+  const s = String(search || '').trim()
+    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+  const m = /^#?\s*(\d+)$/.exec(s);
+  return m ? m[1] : '';
+}
+/** Summary card → the states it counts (null = every state). ⚠ Mirrors `summary()`: listed · open · won. */
+const KPI_STATES: Record<string, string[] | null> = {
+  listed: null, open: ['open', 'converting'], recovered: ['recovered', 'converted'],
+};
 
 /**
  * «السلات المتروكة» — Shopify checkouts the customer did not pay, kept so staff can follow them up.
@@ -531,12 +542,30 @@ export class AbandonedCheckoutsService implements OnModuleInit {
     if (view === 'later') { filter.state = { $in: ['open', 'converting'] }; filter['followUp.status'] = CALL_LATER; }
     if (view === 'done') filter.state = { $in: ['recovered', 'converted'] };
     if (view === 'closed') filter.state = 'closed';
+    // A summary card clicked (owner, Dec 4, 2026 — like the orders tab's cards): the checkouts that card counts,
+    // in the strip's period. ⚠ Same states and the same date comparison as `summary()`, so a card's number equals
+    // the rows it opens. It replaces the view's state filter.
+    const kpi = Object.prototype.hasOwnProperty.call(KPI_STATES, String(q.kpi || '')) ? KPI_STATES[String(q.kpi)] : undefined;
+    const from = Date.parse(String(q.kpiFrom || '')), to = Date.parse(String(q.kpiTo || ''));
+    if (kpi !== undefined && Number.isFinite(from) && Number.isFinite(to) && to > from && to - from <= 400 * 86_400_000) {
+      delete filter.state; delete filter.assignedTo; delete filter['followUp.status'];
+      if (kpi) filter.state = { $in: kpi };
+      filter.$expr = { $and: [
+        { $gte: [{ $toDate: '$shopifyCreatedAt' }, new Date(from)] },
+        { $lt: [{ $toDate: '$shopifyCreatedAt' }, new Date(to)] }] };
+    }
     const search = String(q.q || '').trim().slice(0, 60);
     if (search) {
       const rx = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       const key = phoneKey(search) || search.replace(/\D/g, '');
       const short = /^#?c?(\d{1,7})$/i.exec(search);
+      // Shopify's long checkout number as staff copy it (owner, Dec 4, 2026): «#47397253251373», its last digits
+      // «373» / «#373», Arabic digits. The «#» is not part of the stored number, so a number search also matches
+      // the digits alone — anywhere in it (a tail like «251373» finds it too).
+      const num = numberQuery(search);
+      const numRx = num.length >= 3 ? new RegExp(num) : null;
       filter.$or = [{ client: rx }, { email: rx }, { name: rx }, { orderRef: rx }, ...(short ? [{ cartNo: Number(short[1]) }] : []),
+        ...(numRx ? [{ name: numRx }, { shopifyCheckoutId: numRx }] : []),
         ...(key.length >= 4 ? [{ phoneKey: new RegExp(key) }] : [])];
     }
     return { view, filter };

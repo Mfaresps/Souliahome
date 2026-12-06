@@ -585,6 +585,18 @@ describe('TransactionsService (integration with mocks)', () => {
       expect(tx.cancelled).toBe(true);
     });
 
+    it('a refund the vault cannot cover leaves an ordinary deposit sale exactly as it was', async () => {
+      const tx = saleWithReceipts({ deposits: [], deposit: 300, remaining: 1050, depMethod: 'كاش', payment: 'كاش', payStatus: 'معلق' });
+      txModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(tx) });
+      vaultService.assertSufficientBalance.mockRejectedValueOnce(new Error('رصيد كاش غير كافٍ'));
+      await expect(service.cancel('tx-dep-1', { cancelReason: 'x', cancelledBy: 'admin' })).rejects.toThrow('غير كافٍ');
+      expect(vaultService.assertSufficientBalance).toHaveBeenCalledWith('كاش', 300);
+      expect(tx.save).not.toHaveBeenCalled();
+      expect(tx.cancelled).toBe(false);
+      expect(tx.remaining).toBe(1050);
+      expect(vaultService.addSystemEntry).not.toHaveBeenCalled();
+    });
+
     it('a reversed receipt line is not refunded twice', async () => {
       const tx = saleWithReceipts({ deposit: 300, remaining: 1050 });
       tx.deposits[0].reversed = true;

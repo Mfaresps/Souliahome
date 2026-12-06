@@ -11,7 +11,7 @@ export class AfterSalesAccessGuard implements CanActivate {
     if (handler === 'get' && perms.includes('complaints')) return true;
     if (handler === 'get' && perms.includes('pickup-orders')) return true;
     if (handler === 'report') return perms.includes('reports');
-    if (['quote', 'create'].includes(handler)) return perms.includes('transaction');
+    if (['quote', 'create', 'invoices'].includes(handler)) return perms.includes('transaction');
     if (handler === 'sync') return perms.includes('shopify-prepare-ship');
     return ['transaction', 'movements', 'reports', 'inventory-units-condition', 'shopify-prepare-ship'].some(p => perms.includes(p));
   }

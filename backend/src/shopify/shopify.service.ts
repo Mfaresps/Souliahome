@@ -1753,6 +1753,7 @@ export class ShopifyService {
       imageDeleted: !!r.imageDeleted,
       noImage: !!r.noImage,
       noImageReason: r.noImageReason || '',
+      ...(r.duplicateReview ? { duplicateReview: r.duplicateReview } : {}),
       // A Paymob payment keeps what the invoice, its print and image show (masked payer only).
       ...(r.source === 'paymob' ? { source: 'paymob', paymob: r.paymob || null } : {}),
       needsReview: !!r.needsReview,

@@ -17,11 +17,14 @@ import { migrateInventoryUnitIndexes } from '../../src/inventory-units/inventory
 import { BostaService } from '../../src/bosta/bosta.service';
 import { ComplaintSchema } from '../../src/complaints/schemas/complaint.schema';
 import { ComplaintsService } from '../../src/complaints/complaints.service';
+import { invalidateReadCaches } from '../../src/shared/read-cache.util';
 
 describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
   let mongo: Awaited<ReturnType<typeof trackingMongo>>, Cases: any, Unit: any, Event: any, Tx: any, Vault: any, Operations: any, tracking: InventoryUnitsService, service: AfterSalesService;
   let actor: any, saleId: string, unitId: string, productId: string, carrier: any, vault: any, transactions: any, notifications: any;
   const oid = () => new Types.ObjectId();
+  // A direct request says why for every piece (owner, Dec 6, 2026).
+  const ISSUE = { issueType: 'damaged', issueDescription: 'Broken corner' };
   const op = (extra: any = {}) => ({ operationKey: new Types.ObjectId().toHexString(), ...extra });
   beforeAll(async () => {
     mongo = await trackingMongo();
@@ -64,9 +67,45 @@ describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
     service = new AfterSalesService(mongo.connection, Cases, transactions, new ReturnsValidationService(Cases, vault), tracking, vault, carrier, notifications);
   });
   const request = (kind = 'return', reason = 'customer-choice') => op({ originalTransactionId: saleId, kind, reason,
-    items: [{ lineIndex: 0, qty: 1, unitIds: [unitId] }], feeBasis: 'Eligible exception', ...(kind === 'exchange' ? { exchangeItems: [{ productId, qty: 1 }] } : {}) });
+    items: [{ lineIndex: 0, qty: 1, ...ISSUE, unitIds: [unitId] }], feeBasis: 'Eligible exception', ...(kind === 'exchange' ? { exchangeItems: [{ productId, qty: 1 }] } : {}) });
   const receive = () => op({ physicalPossessionConfirmed: true, items: [{ lineIndex: 0, condition: 'سليم' }], identities: [{ unitId, labelState: 'intact', labelAttached: true }] });
   const settle = (kind: string, extra: any = {}) => op({ kind, method: 'كاش', confirmed: true, reference: 'physical-payment-reference', ...extra });
+  it('a direct request says why for every piece — issue, description, our photos only (owner, Dec 6, 2026)', async () => {
+    const bare = request(); bare.items = [{ lineIndex: 0, qty: 1, unitIds: [unitId] }];
+    await expect(service.create(bare, actor)).rejects.toThrow('حدد مشكلة المنتج');
+    const noText = request(); noText.items = [{ lineIndex: 0, qty: 1, unitIds: [unitId], issueType: 'damaged', issueDescription: ' ' }];
+    await expect(service.create(noText, actor)).rejects.toThrow('اكتب وصف المشكلة');
+    const unknown = request(); unknown.items = [{ lineIndex: 0, qty: 1, unitIds: [unitId], issueType: 'missing', issueDescription: 'Not here' }];
+    await expect(service.create(unknown, actor)).rejects.toThrow('غير معروفة');
+    const outside = request(); outside.items = [{ lineIndex: 0, qty: 1, unitIds: [unitId], ...ISSUE, photos: ['https://evil.example/x.jpg'] }];
+    await expect(service.create(outside, actor)).rejects.toThrow('صور المنتج');
+    const photo = '/api/invoice-images/' + 'a'.repeat(64) + '.jpg';
+    const ok = request(); ok.items = [{ lineIndex: 0, qty: 1, unitIds: [unitId], ...ISSUE, photos: [photo] }];
+    const row: any = await service.create(ok, actor);
+    expect(row.items[0]).toMatchObject({ issueType: 'damaged', issueLabel: 'منتج تالف أو مكسور', issueDescription: 'Broken corner', photos: [photo] });
+  });
+  it('lets the employee who recorded a request, or a manager, edit it until it is approved (owner, Dec 6, 2026)', async () => {
+    const staffId = String(oid()), otherId = String(oid());
+    await mongo.connection.collection('users').insertMany([{ _id: new Types.ObjectId(staffId), name: 'Malak' }, { _id: new Types.ObjectId(otherId), name: 'Omar' }]);
+    const staff = { userId: staffId, role: 'staff', perms: ['transaction'] }, other = { userId: otherId, role: 'staff', perms: ['transaction'] };
+    const row: any = await service.create(request(), staff), id = String(row._id);
+    expect(row.workflow.requestedById).toBe(staffId);
+    const change = (extra: any = {}) => op({ kind: 'exchange', reason: 'defect', fulfillmentChannel: 'direct', items: [{ lineIndex: 0, qty: 1, ...ISSUE }], exchangeItems: [{ productId, qty: 1 }], note: 'Colour wrong', ...extra });
+    // Another employee cannot; the same request is not counted as «already requested» on its own piece.
+    await expect(service.edit(id, change(), other)).rejects.toThrow('يعدّل الطلب');
+    const edited: any = await service.edit(id, change(), staff);
+    expect(edited.requestKind).toBe('exchange'); expect(edited.reason).toBe('defect'); expect(edited.workflow.fulfillmentChannel).toBe('direct');
+    expect(edited.workflow.ref).toBe(row.workflow.ref); expect(edited.workflow.stage).toBe('requested'); expect(edited.exchangeItems).toHaveLength(1);
+    expect(edited.workflow.history.at(-1)).toMatchObject({ action: 'edited', by: 'Malak' });
+    expect(edited.workflow.history.at(-1).note).toContain('نوع الطلب');
+    // Nothing changed → refused; a manager may edit it too.
+    await expect(service.edit(id, change(), staff)).rejects.toThrow('لم يتغيّر');
+    const back: any = await service.edit(id, change({ note: 'Manager note' }), actor);
+    expect(back.reasonDetails).toBe('Manager note');
+    // Once approved, nobody edits it.
+    await service.approve(id, op(), actor);
+    await expect(service.edit(id, change({ note: 'late' }), actor)).rejects.toThrow('اعتُمد');
+  });
   it('runs a complaint-linked return through real stock receipt and payment before customer closure', async () => {
     const Complaints = mongo.connection.models.Complaint || mongo.connection.model('Complaint',ComplaintSchema);
     await Complaints.createCollection();
@@ -84,6 +123,37 @@ describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
     complaint=await close();expect(complaint.workflow.stage).toBe('closed');expect(complaint.workflow.financialPending).toBe(true);
     expect(complaint.workflow.executionEvents.map((e:any)=>e.action)).toEqual(expect.arrayContaining(['requested','approved','received-and-inspected','settlement:refund']));
   });
+  it('does not ask which piece comes back when it cannot be known: the warehouse scans it at receipt (owner, Dec 6, 2026)', async () => {
+    // One piece sold, two identities on the line (the screenshot case): nobody knows which one the customer returns.
+    const other = await Unit.create({ productId, status: 'delivered', warehouseCode: 'MAIN', assignment: { transactionId: saleId, lineId: 'line1' },
+      origin: { kind: 'legacy-unknown', reconciliationRef: 'second-identity' }, registeredByUserId: actor.userId, registeredBy: 'Test operator' });
+    const otherSale = String(oid());
+    await Tx.create({ _id: otherSale, ref: '1009', date: '2026-10-24', client: 'Someone else', employee: 'Test operator', type: 'مبيعات', total: 500, remaining: 0,
+      deliveredAt: new Date().toISOString(), pickupStatus: 'Delivered', warehouseCode: 'MAIN', items: [{ lineId: 'line1', code: 'ITEM', name: 'Product', qty: 1, price: 500, total: 500 }] });
+    const foreign = await Unit.create({ productId, status: 'delivered', warehouseCode: 'MAIN', assignment: { transactionId: otherSale, lineId: 'line1' },
+      origin: { kind: 'legacy-unknown', reconciliationRef: 'another-invoice' }, registeredByUserId: actor.userId, registeredBy: 'Test operator' });
+    const row: any = await service.create(op({ originalTransactionId: saleId, kind: 'return', reason: 'customer-choice', items: [{ lineIndex: 0, qty: 1, ...ISSUE }], feeBasis: 'Eligible exception' }), actor);
+    const line = row.workflow.selectedLines[0];
+    expect(line).toMatchObject({ unitIds: [], identifyAtReceipt: true });
+    expect(line.candidateUnits.map((u: any) => u.unitId).sort()).toEqual([unitId, String(other._id)].sort());
+    expect(row.workflow.selectedUnits).toEqual([]);
+    const id = String(row._id);
+    await service.approve(id, op(), actor);
+    const base = { physicalPossessionConfirmed: true, items: [{ lineIndex: 0, condition: 'سليم' }] };
+    await expect(service.receive(id, op(base), actor)).rejects.toThrow('امسح كود');
+    await expect(service.receive(id, op({ ...base, scanned: [{ lineIndex: 0, unitIds: [String(foreign._id)] }], identities: [{ unitId: String(foreign._id), labelState: 'intact', labelAttached: true }] }), actor)).rejects.toThrow('ليس من قطع');
+    const received: any = await service.receive(id, op({ ...base, scanned: [{ lineIndex: 0, unitIds: [String(other._id)] }], identities: [{ unitId: String(other._id), labelState: 'intact', labelAttached: true }] }), actor);
+    expect(received.workflow.selectedUnits).toEqual([String(other._id)]);
+    expect(received.items[0].unitIds).toEqual([String(other._id)]);
+    expect(await Unit.findById(other._id).lean()).toMatchObject({ status: 'available', assignment: null });   // the scanned piece came back
+    expect(await Unit.findById(unitId).lean()).toMatchObject({ status: 'delivered' });                      // the other stays with the customer
+  });
+  it('fills the identity in when only one piece can be the returned one', async () => {
+    const row: any = await service.create(op({ originalTransactionId: saleId, kind: 'return', reason: 'customer-choice', items: [{ lineIndex: 0, qty: 1, ...ISSUE }], feeBasis: 'Eligible exception' }), actor);
+    expect(row.workflow.selectedLines[0]).toMatchObject({ unitIds: [unitId] });
+    expect(row.workflow.selectedLines[0].identifyAtReceipt).toBeUndefined();
+    expect(row.workflow.selectedUnits).toEqual([unitId]);
+  });
   it('quotes several invoice lines with one catalog read and one identity read', async () => {
     await Tx.updateOne({ _id: saleId }, { $set: { total: 1500, items: [0, 1, 2].map(i => ({ lineId: 'line' + (i + 1), code: 'ITEM', name: 'Product', qty: 1, price: 500, total: 500 })) } });
     const products = mongo.connection.collection('products'), units = mongo.connection.collection('inventoryunits');
@@ -96,6 +166,28 @@ describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
       expect(catalogFindOne).not.toHaveBeenCalled();
       expect(unitFind).toHaveBeenCalledTimes(1);
     } finally { catalogFind.mockRestore(); catalogFindOne.mockRestore(); unitFind.mockRestore(); }
+  });
+  it('opens the request form without stock, catalogue or heavy invoice fields; the exchange catalogue is read apart', async () => {
+    await Tx.updateOne({ _id: saleId }, { $set: { bostaRawResponse: { dump: 'x'.repeat(5000) }, comments: [{ text: 'internal' }], editHistory: [{ by: 'someone' }] } });
+    await mongo.connection.collection('products').insertOne({ _id: oid(), code: 'OTHER', name: 'Other product', sellPrice: 100, openingBalance: 4 });
+    invalidateReadCaches();
+    const stock = jest.spyOn(transactions, 'getInventory');
+    try {
+      const form: any = await service.invoice(saleId);
+      expect(stock).not.toHaveBeenCalled();
+      expect(form.invoice).toMatchObject({ ref: '1001', client: 'Test customer', items: [expect.objectContaining({ lineId: 'line1', code: 'ITEM', qty: 1, total: 500 })] });
+      for (const heavy of ['bostaRawResponse', 'comments', 'editHistory']) expect(form.invoice[heavy]).toBeUndefined();
+      expect(form.products.map((p: any) => p.code)).toEqual(['ITEM']);
+      expect(form.prior).toEqual([]);
+      const catalog: any[] = await service.replacementCatalog(saleId);
+      expect(stock).toHaveBeenCalledTimes(1);
+      expect(catalog.find(p => p.code === 'ITEM').available).toBe(9);
+      expect(catalog.find(p => p.code === 'OTHER').available).toBe(4);
+    } finally { stock.mockRestore(); invalidateReadCaches(); }
+    const purchase = String(oid());
+    await Tx.create({ _id: purchase, ref: '900001', date: '2026-10-24', client: 'Supplier', employee: 'Test operator', type: 'مشتريات', total: 100, remaining: 0, items: [] });
+    await expect(service.invoice(purchase)).rejects.toThrow('يلزم فاتورة مبيعات فعالة');
+    await expect(service.replacementCatalog(purchase)).rejects.toThrow('يلزم فاتورة مبيعات فعالة');
   });
   it('does not allow an archived returned product to bypass replacement validation', async () => {
     await mongo.connection.collection('products').updateOne({ _id: new Types.ObjectId(productId) }, { $set: { archived: true } });
@@ -145,7 +237,10 @@ describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
     for (const customerFee of [-1, 501, 'invalid']) {
       await expect(service.quote({ ...request(), fulfillmentChannel: 'direct', customerFee })).rejects.toThrow();
     }
-    await expect(service.quote({ ...request(), fulfillmentChannel: 'direct', customerFee: 20, feeBasis: '' })).rejects.toThrow();
+    // The live quote shows the figures without a reason (owner, Dec 6, 2026: the summary vanished until one was
+    // picked); saving the request still needs it.
+    expect((await service.quote({ ...request(), fulfillmentChannel: 'direct', customerFee: 20, feeBasis: '' })).quote).toMatchObject({ customerFee: 20, refundDue: 480 });
+    await expect(service.create(op({ ...request(), fulfillmentChannel: 'direct', customerFee: 20, feeBasis: '' }), actor)).rejects.toThrow('سبب انطباق');
     for (const reason of ['defect', 'wrong-item']) {
       expect((await service.quote({ ...request('return', reason), fulfillmentChannel: 'direct', customerFee: 20 })).quote.customerFee).toBe(0);
     }
@@ -354,7 +449,7 @@ describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
       { lineId: 'line2', code: 'ITEM', name: 'Product', qty: 1, price: 50, total: 50 },
     ] } });
     const result = await service.quote({ ...request('exchange'), customerFee: 0,
-      items: [{ lineIndex: 0, qty: 2, unitIds: [unitId] }, { lineIndex: 1, qty: 1 }], exchangeItems: [{ productId, qty: 3 }] });
+      items: [{ lineIndex: 0, qty: 2, ...ISSUE, unitIds: [unitId] }, { lineIndex: 1, qty: 1, ...ISSUE }], exchangeItems: [{ productId, qty: 3 }] });
     expect(result.quote).toMatchObject({ credit: 99.98, replacement: 99.98, collectDue: 0, refundDue: 0 });
   });
   it('still prices a different replacement at its catalog price', async () => {
@@ -436,7 +531,7 @@ describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
     await Tx.updateOne({ _id: saleId }, { $set: { total: 1000, 'items.0.qty': 2, 'items.0.total': 1000 } });
     const second = await Unit.create({ productId, status: 'delivered', warehouseCode: 'MAIN', assignment: { transactionId: saleId, lineId: 'line1' },
       origin: { kind: 'legacy-unknown', reconciliationRef: 'mixed-fixture' }, registeredByUserId: actor.userId, registeredBy: 'Test operator' });
-    const secondId = String(second._id), body = request(); body.items = [{ lineIndex: 0, qty: 2, unitIds: [unitId, secondId] }];
+    const secondId = String(second._id), body = request(); body.items = [{ lineIndex: 0, qty: 2, ...ISSUE, unitIds: [unitId, secondId] }];
     const row: any = await service.create(body, actor); await service.approve(String(row._id), op(), actor);
     await service.receive(String(row._id), op({ physicalPossessionConfirmed: true, items: [{ lineIndex: 0, condition: 'mixed', damagedQty: 1 }], identities: [
       { unitId, condition: 'سليم', labelState: 'intact', labelAttached: true }, { unitId: secondId, condition: 'تالف', labelState: 'intact', labelAttached: true },
@@ -584,7 +679,7 @@ describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
       const bUnit = await prepareParcel(row);
       await expect(service.ship(id, op(), actor)).rejects.toThrow('أكمل تجهيز الطلب المضموم');
       await Tx.updateOne({ _id: saleB }, { $set: { prepChecked: true, depositRequests: [{ id: 'r1', amount: 100, status: 'معلق' }] } });
-      await expect(service.ship(id, op(), actor)).rejects.toThrow('بانتظار موافقة');
+      await expect(service.ship(id, op(), actor)).rejects.toThrow('بانتظار الموافقة');
       await Tx.updateOne({ _id: saleB }, { $set: { depositRequests: [] } });
       expect(carrier.createAfterSalesShipment).not.toHaveBeenCalled();
 
@@ -666,7 +761,7 @@ describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
       expect((await service.get(id) as any).advance).toMatchObject({ due: 150, paid: 100, left: 50, pending: 0 });
       await prepare(row);
       await Tx.updateOne({ _id: replacementId }, { $set: { depositRequests: [{ id: 'w1', amount: 50, status: 'معلق' }] } });
-      await expect(service.ship(id, op(), actor)).rejects.toThrow('بانتظار موافقة');
+      await expect(service.ship(id, op(), actor)).rejects.toThrow('بانتظار الموافقة');
       await Tx.updateOne({ _id: replacementId }, { $set: { depositRequests: [] } });
       await service.ship(id, op(), actor);
       expect((carrier.createAfterSalesShipment.mock.calls[0] as any[])[0].workflow.shipment).toMatchObject({ exchangeCod: 50, cod: 50 });
@@ -678,6 +773,31 @@ describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
       const entries = (await Vault.find().lean()).map((e: any) => e.amount).sort((a: number, b: number) => a - b);
       expect(entries).toEqual([-20, 100]);
       expect(await Tx.findById(replacementId).lean()).toMatchObject({ deposit: 650, remaining: 0, payStatus: 'مكتمل' });
+    });
+    it('corrects a fee typed by mistake after shipping: the overpayment is refunded once, the case closes after it (#3095)', async () => {
+      const row: any = await exchange(), id = String(row._id), replacementId = row.workflow.replacementTxId;
+      await approvedDeposit(replacementId, 100);
+      await prepare(row);
+      await service.ship(id, op(), actor);                       // COD frozen at 150 − 100 = 50
+      await expect(service.correctFee(id, op({ customerFee: 0, confirmed: true }), actor)).rejects.toThrow('سبب');
+      const fixed: any = await service.correctFee(id, op({ customerFee: 0, note: 'The amount due was typed as the fee', confirmed: true }), actor);
+      expect(fixed.workflow.quote).toMatchObject({ customerFee: 0, collectDue: 100 });
+      expect(fixed.workflow.overpayment).toEqual({ amount: 50 });   // paid 100 + Bosta collects 50 = 150, due 100
+      expect(fixed.workflow.feeCorrections[0]).toMatchObject({ from: 50, to: 0, overpayment: 50 });
+      expect(await Tx.findById(replacementId).lean()).toMatchObject({ total: 600, shipCost: 0, remaining: 0 });
+      await service.receive(id, receive(), actor);
+      await service.delivery(id, op({ confirmed: true, note: 'Handed over' }), actor);
+      await expect(service.settle(id, settle('overpayment'), actor)).rejects.toThrow('تسوية بوسطة');
+      const afterCarrier: any = await service.settle(id, settle('carrier', { actualCost: 70, includesCollection: true }), actor);
+      expect(afterCarrier.workflow.stage).not.toBe('closed');     // the customer is still owed 50
+      await expect(service.correctFee(id, op({ customerFee: 20, note: 'Another change', confirmed: true }), actor)).rejects.toThrow('سُوّيت');
+      const closed: any = await service.settle(id, settle('overpayment'), actor);
+      expect(closed.workflow.stage).toBe('closed');
+      expect(closed.workflow.overpayment.refunded).toMatchObject({ amount: 50 });
+      await expect(service.settle(id, settle('overpayment'), actor)).rejects.toThrow();
+      const entries = (await Vault.find().lean()).map((e: any) => e.amount).sort((a: number, b: number) => a - b);
+      expect(entries).toEqual([-50, -20, 100]);                    // refund · Bosta 50 − 70 · deposit
+      expect(await Tx.findById(replacementId).lean()).toMatchObject({ total: 600, deposit: 600, remaining: 0, payStatus: 'مكتمل', shipLoss: 70 });
     });
     it('closes a difference paid in full in advance without collecting it again', async () => {
       const row: any = await exchange(), id = String(row._id), replacementId = row.workflow.replacementTxId;
@@ -697,7 +817,7 @@ describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
       await approvedDeposit(replacementId, 100);
       const cash = (await mongo.connection.collection('settings').findOne({}))!.vaultCash;
       await Tx.updateOne({ _id: replacementId }, { $set: { depositRequests: [{ id: 'w1', amount: 50, status: 'معلق' }] } });
-      await expect(service.cancel(id, op({ note: 'Customer withdrew' }), actor)).rejects.toThrow('بانتظار قرار المدير');
+      await expect(service.cancel(id, op({ note: 'Customer withdrew' }), actor)).rejects.toThrow('بانتظار البتّ فيه');
       await Tx.updateOne({ _id: replacementId }, { $set: { depositRequests: [] } });
       await service.cancel(id, op({ note: 'Customer withdrew' }), actor);
       const cancelled: any = await Tx.findById(replacementId).lean();
@@ -705,6 +825,95 @@ describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
       expect(cancelled.deposits[0]).toMatchObject({ reversed: true });
       expect(cancelled.cancellationDepositRefunds).toEqual([expect.objectContaining({ method: 'كاش', amount: 100 })]);
       expect((await mongo.connection.collection('settings').findOne({}))!.vaultCash).toBe(cash - 100);
+    });
+  });
+  describe('discount and deposit sent WITH the exchange request (owner, Dec 6, 2026)', () => {
+    let colourId: string, deposits: any, otp: any, svc: AfterSalesService;
+    beforeEach(async () => {
+      colourId = String(oid());
+      await mongo.connection.collection('products').insertOne({ _id: new Types.ObjectId(colourId), code: 'ITEM-BLUE', name: 'Product in blue', sellPrice: 600, buyPrice: 200, openingBalance: 10 });
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+      await mongo.connection.collection('settings').updateOne({}, { $set: { highValueDiscountLimit: 200, discountCodes: [
+        { id: 'c10', code: 'SAVE10', type: 'percent', value: 10, active: true },
+        { id: 'old', code: 'OLD', type: 'fixed', value: 30, active: true, endDate: '2020-01-01' },
+        { id: 'off', code: 'OFF', type: 'fixed', value: 30, active: false, startDate: today }] } });
+      deposits = {
+        holdReceiptForCase: jest.fn(async (id: string, owner: string) => ({ id, kind: 'image', amount: 40, method: 'كاش', submittedById: owner, submittedBy: 'Malak' })),
+        authoriseCaseNoImage: jest.fn(async (_orig: string, body: any) => ({ advance: { id: 'dr_ni', kind: 'noimage', amount: Number(body.amount), method: body.method, auth: 'direct' }, release: jest.fn(async () => {}) })),
+        unholdCaseReceipt: jest.fn(async () => {}), releaseCaseReceipt: jest.fn(async () => {}),
+        bookCaseDeposit: jest.fn(async () => ({ vaultTxNo: 'TXN-9' })),
+      };
+      otp = { assertOtpForTransaction: jest.fn(async (id: string) => { if (id !== 'otp-ok') throw new Error('OTP مطلوب'); return { requestedById: staff.userId, txRef: '1001', kind: 'discount', expiresAt: new Date(Date.now() + 60000).toISOString() }; }) };
+      svc = new AfterSalesService(mongo.connection, Cases, transactions, new ReturnsValidationService(Cases, vault), tracking, vault, carrier, notifications, deposits, otp, { recordDiscountUsage: jest.fn(async () => {}) } as any);
+      await mongo.connection.collection('users').insertOne({ _id: new Types.ObjectId(staff.userId), name: 'Malak' });
+    });
+    const staff = { userId: String(new Types.ObjectId()), role: 'staff', perms: ['transaction'] };
+    const exchange = (extra: any = {}) => ({ ...request('exchange'), exchangeItems: [{ productId: colourId, qty: 1 }], ...extra });
+
+    it('takes a code and an extra discount off the replacement, exactly like a sale (and books it on the replacement invoice)', async () => {
+      // 600 replacement − 60 (SAVE10) − 20 extra − 500 credit + 50 fee = 70 to collect.
+      const row: any = await svc.create(exchange({ discount: { codeIds: ['c10'], manualType: 'fixed', manualValue: 20 } }), actor);
+      expect(row.workflow.quote).toMatchObject({ replacement: 600, discount: 80, collectDue: 70, creditApplied: 500 });
+      expect(row.workflow.discount).toMatchObject({ amount: 80, manualAmount: 20, codes: [expect.objectContaining({ code: 'SAVE10', amount: 60 })] });
+      const approved: any = await svc.approve(String(row._id), op(), actor);
+      expect(await Tx.findById(approved.workflow.replacementTxId).lean()).toMatchObject({ itemsTotal: 600, discount: 80, total: 570, deposit: 500, remaining: 70, discountCode: 'SAVE10', manualDiscount: 20 });
+    });
+    it('refuses a discount the sales rules refuse: expired / inactive code, more than the replacement, staff above the limit without the manager code', async () => {
+      await expect(svc.create(exchange({ discount: { codeIds: ['old'] } }), actor)).rejects.toThrow('منتهي');
+      await expect(svc.create(exchange({ discount: { codeIds: ['off'] } }), actor)).rejects.toThrow('غير مفعل');
+      await expect(svc.create(exchange({ discount: { manualType: 'fixed', manualValue: 700 } }), actor)).rejects.toThrow('يتجاوز قيمة البديل');
+      await expect(svc.create(exchange({ discount: { manualType: 'percent', manualValue: 50 } }), staff)).rejects.toThrow('OTP');
+      const ok: any = await svc.create(exchange({ discount: { manualType: 'percent', manualValue: 50, otpId: 'otp-ok' } }), staff);
+      expect(ok.workflow.discount).toMatchObject({ amount: 300, otpId: 'otp-ok' });
+      await svc.cancel(String(ok._id), op({ note: 'Next case' }), actor);
+      // Below the limit staff need no code.
+      const small: any = await svc.create(exchange({ discount: { manualType: 'fixed', manualValue: 100 } }), staff);
+      expect(small.workflow.quote.discount).toBe(100);
+    });
+    it('holds the deposit with the request (no money) and books it when the manager approves both', async () => {
+      const row: any = await svc.create(exchange({ advance: { kind: 'image', receiptId: 'dr_1' } }), staff);
+      expect(deposits.holdReceiptForCase).toHaveBeenCalledWith('dr_1', staff.userId, saleId);
+      expect(row.workflow.advanceRequest).toMatchObject({ id: 'dr_1', amount: 40, status: 'held' });
+      expect(await Vault.countDocuments()).toBe(0);
+      const approved: any = await svc.approve(String(row._id), op(), actor);
+      expect(deposits.bookCaseDeposit).toHaveBeenCalledWith(approved.workflow.replacementTxId, expect.objectContaining({ id: 'dr_1' }), expect.objectContaining({ id: staff.userId }), expect.objectContaining({ isAdmin: true }));
+      expect(approved.workflow.advanceRequest).toMatchObject({ status: 'approved', vaultTxNo: 'TXN-9' });
+      expect((await Cases.findById(row._id).lean()).workflow.advanceRequest.status).toBe('approved');
+    });
+    it('a deposit larger than the difference is refused and the receipt goes back to the employee', async () => {
+      deposits.holdReceiptForCase.mockResolvedValueOnce({ id: 'dr_2', kind: 'image', amount: 400, method: 'كاش' });
+      await expect(svc.create(exchange({ advance: { kind: 'image', receiptId: 'dr_2' } }), staff)).rejects.toThrow('أكبر من فرق الاستبدال');
+      expect(deposits.unholdCaseReceipt).toHaveBeenCalledWith('dr_2');
+      await expect(svc.create({ ...request('return'), advance: { kind: 'image', receiptId: 'dr_3' } }, staff)).rejects.toThrow('لطلبات الاستبدال فقط');
+    });
+    it('the manager may approve the exchange and reject the deposit alone (with a reason); rejecting the request rejects it too', async () => {
+      const row: any = await svc.create(exchange({ advance: { kind: 'image', receiptId: 'dr_1' } }), staff);
+      await expect(svc.approve(String(row._id), op({ approveAdvance: false }), actor)).rejects.toThrow('سبب رفض العربون');
+      const approved: any = await svc.approve(String(row._id), op({ approveAdvance: false, advanceNote: 'Blurry screenshot' }), actor);
+      expect(approved.workflow.stage).toBe('approved');
+      expect(approved.workflow.advanceRequest).toMatchObject({ status: 'rejected', rejectNote: 'Blurry screenshot' });
+      expect(deposits.bookCaseDeposit).not.toHaveBeenCalled();
+      expect(deposits.releaseCaseReceipt).toHaveBeenCalledWith('dr_1', 'rejected');
+      await svc.cancel(String(row._id), op({ note: 'Next case' }), actor);
+      const other: any = await svc.create(exchange({ advance: { kind: 'noimage', amount: 30, method: 'كاش', reason: 'Cash at the shop' } }), staff);
+      expect(other.workflow.advanceRequest).toMatchObject({ kind: 'noimage', amount: 30, status: 'held' });
+      const rejected: any = await svc.cancel(String(other._id), op({ note: 'Customer changed mind' }), actor);
+      expect(rejected.workflow.advanceRequest.status).toBe('rejected');
+    });
+    it('an edit that removes the deposit frees the receipt; a failed booking leaves the approval standing', async () => {
+      const row: any = await svc.create(exchange({ advance: { kind: 'image', receiptId: 'dr_1' } }), staff);
+      const edited: any = await svc.edit(String(row._id), { ...exchange(), operationKey: String(oid()) }, staff);
+      expect(edited.workflow.advanceRequest).toBeNull();
+      expect(edited.workflow.history.at(-1).note).toContain('العربون');
+      expect(deposits.releaseCaseReceipt).toHaveBeenCalledWith('dr_1', 'removed');
+      const kept: any = await svc.create(exchange({ items: [{ lineIndex: 0, qty: 1, ...ISSUE }], advance: { kind: 'image', receiptId: 'dr_5' } }), staff).catch(() => null);
+      expect(kept).toBeNull(); // the same piece already has an open request
+      await svc.cancel(String(row._id), op({ note: 'Reset' }), actor);
+      const again: any = await svc.create(exchange({ advance: { kind: 'image', receiptId: 'dr_6' } }), staff);
+      deposits.bookCaseDeposit.mockRejectedValueOnce(new Error('Vault closed'));
+      const approved: any = await svc.approve(String(again._id), op(), actor);
+      expect(approved.workflow.stage).toBe('approved');
+      expect(approved.workflow.advanceRequest).toMatchObject({ status: 'failed', error: 'Vault closed' });
     });
   });
 });

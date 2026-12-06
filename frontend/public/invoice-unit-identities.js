@@ -92,11 +92,36 @@
     if (!isSale(tx) || !allowed()) return '';
     return `<div class="invoice-piece-identities" data-invoice-piece-line="${html(tx._id)}" data-piece-line-id="${html(item.lineId || '')}" data-piece-sku="${html(item.code || '')}"><small class="ivi-empty">${tr('Loading piece identities…', 'جارٍ تحميل هويات القطع…')}</small></div>`;
   }
-  function actions(tx) {
-    if (!isSale(tx) || !allowed() || typeof hasPerm !== 'function' || !hasPerm('inventory-units-condition')) return '';
-    // Hidden until the invoice's pieces are loaded: shown only when one can actually be received (returnable()).
+  /* «تسجيل وصول قطعة مرتجعة» (owner, Dec 6, 2026): a button on the invoice ONLY when a piece is expected back and is not
+     received from an after-sales case — the parcel came back after a failed delivery, or an approved return of the older
+     system. It used to sit on every delivered invoice, beside «طلب استرجاع / استبدال», as if it were a second way to
+     return (a click turned a sold piece into «returned»). An unexpected return (a customer walks in with it) is the
+     invoice ⋮ menu's «تسجيل وصول قطعة مرتجعة» (`menuReturnOk`). ⚠ A piece inside an open case is received there only. */
+  const requestsOf = tx => (typeof returnRequests !== 'undefined' && Array.isArray(returnRequests) ? returnRequests : [])
+    .filter(r => String(r.originalTransactionId || r.transactionId || '') === String(tx?._id || ''));
+  const openCase = tx => requestsOf(tx).some(r => Number(r.workflow?.version) === 2 && !['cancelled', 'closed'].includes(r.workflow?.stage));
+  function returnExpected(tx) {
+    if (!isSale(tx) || openCase(tx) || tx.afterSales?.role === 'replacement' || tx.afterSalesBundle) return false;
+    if (['open', 'awaiting'].includes(tx.shipIssueState)) return true;
+    if (String(tx.bostaStatus || '').toUpperCase() === 'RETURNED') return true;
+    return requestsOf(tx).some(r => Number(r.workflow?.version) !== 2 && r.status === 'معتمد' && !r.reversedAt);
+  }
+  const canReceive = tx => isSale(tx) && allowed() && typeof hasPerm === 'function' && hasPerm('inventory-units-condition');
+  /** The ⋮ menu item: a piece left with this order, nothing expected back, no open case. */
+  function menuReturnOk(tx) {
+    if (!canReceive(tx) || openCase(tx) || returnExpected(tx)) return false;
     const known = cache.get(String(tx._id));
-    return `<div class="ivi-invoice-actions" data-ivi-return-slot="${html(tx._id)}"${known && returnable(known) ? '' : ' hidden'}><button type="button" class="ivi-return-button" data-customer-piece-return="${html(tx._id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12"/></svg><span>${tr('Receive return without label', 'استلام مرتجع بدون ملصق')}</span></button></div>`;
+    if (known) return returnable(known);
+    return !!(tx.deliveredAt || ['Shipped', 'Delivered'].includes(tx.pickupStatus) || String(tx.bostaStatus || '').toUpperCase() === 'DELIVERED');
+  }
+  const RETURN_HELP = () => tr('When a piece comes back without its QR label (torn or missing): choose it from the order\'s pieces, record its condition and print a new label. It records the piece only — the money and the stock come from the return or failed-delivery settlement.',
+    'عندما تصل قطعة بلا ملصق QR (ممزّق أو مفقود): اخترها من قطع الطلب، وسجّل حالتها، واطبع لها ملصقًا جديدًا. يسجّل القطعة فقط — المبلغ والمخزون من تسوية المرتجع أو فشل التوصيل.');
+  function actions(tx) {
+    if (!canReceive(tx)) return '';
+    // Hidden until the invoice's pieces are loaded: shown only when a return is expected AND a piece can be received.
+    const expect = returnExpected(tx), known = cache.get(String(tx._id));
+    const tip = window.AfterSales?.infoTip ? window.AfterSales.infoTip(`<p>${html(RETURN_HELP())}</p>`, { label: tr('About receiving a returned piece', 'عن تسجيل وصول قطعة مرتجعة') }) : '';
+    return `<div class="ivi-invoice-actions" data-ivi-return-slot="${html(tx._id)}" data-ivi-expect="${expect ? 1 : 0}"${expect && known && returnable(known) ? '' : ' hidden'}>${tip}<button type="button" class="ivi-return-button" data-customer-piece-return="${html(tx._id)}" title="${html(RETURN_HELP())}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12"/></svg><span>${tr('Record a returned piece', 'تسجيل وصول قطعة مرتجعة')}</span></button></div>`;
   }
   /* Mirrors InventoryUnitsService.customerReturnCandidates: a piece scanned onto this invoice that is with the
      carrier / delivered, or already received back and awaiting review. With none, the receive dialog lists
@@ -106,7 +131,7 @@
       ((unit.active && ['shipped', 'delivered'].includes(unit.orderStatus)) || (unit.returnedAt && unit.status === 'returned'))));
   }
   function returnSlots(id) { return [...document.querySelectorAll('[data-ivi-return-slot]')].filter(node => !id || node.dataset.iviReturnSlot === id); }
-  function paintReturn(id, data) { for (const node of returnSlots(id)) node.hidden = !(data && returnable(data)); }
+  function paintReturn(id, data) { for (const node of returnSlots(id)) node.hidden = !(data && node.dataset.iviExpect === '1' && returnable(data)); }
   function slots(id) { return [...document.querySelectorAll('[data-invoice-piece-line]')].filter(node => !id || node.dataset.invoicePieceLine === id); }
   async function refresh(id) {
     const targets = slots(id); if (!targets.length && !returnSlots(id).length) return;
@@ -174,6 +199,6 @@
     window.addEventListener('focus', refreshVisible);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshVisible(); });
   }
-  window.InvoiceUnitIdentities = { placeholder, actions, ensure, printLineHtml, imageLines, changed, refreshVisible };
+  window.InvoiceUnitIdentities = { placeholder, actions, ensure, printLineHtml, imageLines, changed, refreshVisible, returnExpected, menuReturnOk };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
 })();

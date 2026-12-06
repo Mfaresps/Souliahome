@@ -13,12 +13,21 @@ import { normalizeVaultAccountLabel } from '../returns/returns.constants';
 import { DEFAULT_AFTER_SALES_POLICY, afterSalesQuote, money, requireOperation } from './after-sales.policy';
 import { identityOperationKey } from '../inventory-units/failed-delivery-identities';
 import { NotificationsService } from '../notifications/notifications.service';
+import { DepositReceiptsService, ReceiptActor } from '../shopify/deposit-receipts.service';
+import { DiscountOtpService } from '../discount-otp/discount-otp.service';
+import { SettingsService } from '../settings/settings.service';
 import { projectAfterSalesShipment } from './after-sales-shipment';
+import { exceptionStands } from './carrier-exception.util';
 import { returnLineCost } from '../shared/line-cost.util';
 import { currentUnitCost } from '../shared/avg-cost.util';
+import { isDeliveredToCustomer } from '../shared/failed-delivery-accounting.util';
+import { cachedRead } from '../shared/read-cache.util';
+import { afterSalesBostaFacts } from './after-sales-bosta.util';
+import { feeCorrection } from './after-sales-fee-correction.util';
 import { linkComplaintCase, recordComplaintExecution } from '../complaints/complaint-workflow';
 import { bostaDropOffHint, originalInvoiceBalance } from '../shared/original-invoice-balance.util';
-import { advanceRemaining, advanceView, bundledSaleCod, bundledSaleShipCharged, bundledShipmentCod, bundledTransactionIds, caseBundleBlock, pendingDepositRequests, phoneKey, saleBundleBlock } from '../shared/after-sales-bundle.util';
+import { AFTER_SALES_ITEM_ISSUES, AFTER_SALES_MAX_PHOTOS, AFTER_SALES_PHOTO_RE } from '../complaints/complaint-item-issues';
+import { advancePaid, advanceRemaining, advanceView, bundledSaleCod, bundledSaleShipCharged, bundledShipmentCod, bundledTransactionIds, caseBundleBlock, pendingDepositRequests, phoneKey, saleBundleBlock } from '../shared/after-sales-bundle.util';
 
 @Injectable()
 export class AfterSalesService {
@@ -26,7 +35,10 @@ export class AfterSalesService {
     @InjectModel(ReturnRequest.name) private readonly cases: Model<any>,
     private readonly transactions: TransactionsService, private readonly validation: ReturnsValidationService,
     private readonly tracking: InventoryUnitsService, private readonly vault: VaultService, private readonly bosta: BostaService,
-    @Optional() private readonly notifications?: NotificationsService) {}
+    @Optional() private readonly notifications?: NotificationsService,
+    @Optional() private readonly depositReceipts?: DepositReceiptsService,
+    @Optional() private readonly discountOtp?: DiscountOtpService,
+    @Optional() private readonly settingsService?: SettingsService) {}
   private async nextReference(kind: 'AS' | 'RT' | 'SALE', ctx: DatabaseWriteContext) {
     const year = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric' });
     for (;;) {
@@ -120,10 +132,10 @@ export class AfterSalesService {
     if (originalAddress && row.requestKind === 'exchange') {
       // A courier-delivered order's remaining is cash the carrier already took from the
       // customer and has not paid out yet — owed by the carrier, never by the customer.
-      const { customerRemaining: originalRemaining, carrierHeld: originalCarrierHeld } = originalInvoiceBalance(originalAddress);
+      const { customerRemaining: originalRemaining, carrierHeld: originalCarrierHeld, collectedAtDelivery: originalCollectedAtDelivery } = originalInvoiceBalance(originalAddress);
       const exchangeRemaining = money(Math.max(0, Number(row.workflow.quote?.collectDue || 0) - Number(row.advance?.paid || 0) - Number(row.workflow.collection?.amount || 0)));
       row.accounting = { originalTotal: Number(originalAddress.total) || 0, originalPaid: Number(originalAddress.deposit) || 0,
-        originalRemaining, originalCarrierHeld, exchangeDifference: Number(row.workflow.quote?.collectDue) || 0,
+        originalRemaining, originalCarrierHeld, originalCollectedAtDelivery, exchangeDifference: Number(row.workflow.quote?.collectDue) || 0,
         exchangePaid: money(Number(row.advance?.paid || 0) + Number(row.workflow.collection?.amount || 0)), exchangeRemaining,
         combinedRemaining: money(originalRemaining + exchangeRemaining) };
     }
@@ -133,6 +145,8 @@ export class AfterSalesService {
       row.bundleCod = row.workflow.shipment?.cod ?? bundledShipmentCod(row.advance ? row.advance.left : row.workflow.quote?.collectDue, row.bundleView);
     }
     row.bundleBlock = caseBundleBlock(row);
+    // The client reopens the case from this reply instead of reading it again (see after-sales.js open()).
+    row.described = true;
     return row;
   }
   private readonly bundleProjection = { ref: 1, client: 1, phone: 1, date: 1, total: 1, itemsTotal: 1, discount: 1, deposit: 1, remaining: 1,
@@ -247,8 +261,8 @@ export class AfterSalesService {
         'سيعود الطلب إلى انتظار الاعتماد. تُلغى فاتورة البديل الحالية ويُعاد رصيدها، مع الاحتفاظ بالسجل.' };
   }
   rollback(id: string, body: any, actor: any) {
-    if (actor?.role !== 'admin') throw new ForbiddenException('التراجع عن خطوات الطلب متاح للمسؤول فقط');
-    if (!String(body.note || '').trim() || body.confirmed !== true) throw new BadRequestException('حدد سبب التراجع وأكد الخطوة المطلوبة');
+    if (actor?.role !== 'admin') throw new ForbiddenException('التراجع عن خطوات الطلب يتطلب صلاحية الإدارة');
+    if (!String(body.note || '').trim() || body.confirmed !== true) throw new BadRequestException('اكتب سبب التراجع وأكّد الخطوة المطلوبة');
     return this.mutate(id, 'step-rolled-back', body, actor, async (row, ctx, by) => {
       const option = await this.rollbackOption(row, ctx.session);
       if (!option.available) throw new ConflictException(option.reason);
@@ -272,26 +286,107 @@ export class AfterSalesService {
       if (replacementId) ctx.afterCommit.push(() => this.transactions.notifyUnitIdentitiesChanged(replacementId));
     });
   }
-  async invoice(id: string) {
-    const tx = await this.transactions.findById(String(this.id(id)));
+  /** Only what the request form reads: the full invoice also carried Bosta's raw payload,
+   *  comments and edit history (up to 166 KB) that the form never shows. */
+  private readonly invoiceFormProjection = { type: 1, cancelled: 1, ref: 1, client: 1, phone: 1, date: 1, items: 1, total: 1,
+    discount: 1, deposit: 1, remaining: 1, deliveredAt: 1, warehouseCode: 1 };
+  private async activeSale(id: string, projection: Record<string, number>) {
+    const tx: any = await this.connection.collection('transactions').findOne({ _id: this.id(id) }, { projection });
+    if (!tx) throw new NotFoundException('المعاملة غير موجودة');
     if (tx.type !== 'مبيعات' || tx.cancelled) throw new BadRequestException('يلزم فاتورة مبيعات فعالة');
-    const [identities, cases, policy, products, prior, inventory] = await Promise.all([
-      this.tracking.invoiceIdentities(id), this.list(id), this.policy(),
-      this.connection.collection('products').find({ archived: { $ne: true } }, { projection: { code: 1, name: 1, sellPrice: 1, imageUrl: 1, images: 1, isActive: 1 } }).limit(3000).toArray(),
-      this.cases.find({ originalTransactionId: id, status: { $in: ['معلق', 'معتمد'] }, reversedAt: null }).lean(),
-      this.transactions.getInventory(),
-    ]);
-    const inventoryByCode = new Map(inventory.map(item => [item.code, item]));
-    return { invoice: tx, identities, cases, policy, products: products.map(p => ({ ...p, imageUrl: p.imageUrl || p.images?.[0] || '',
-      available: Number(inventoryByCode.get(p.code)?.warehouseBalances?.[tx.warehouseCode || 'MAIN'] || 0) })), prior };
+    return tx;
   }
-  async quote(body: any, session?: any) {
+  /** Opening the request form. ⚠ No stock and no catalogue here: a return needs neither, and an
+   *  exchange loads them through `replacementCatalog` while the form is already on screen. The
+   *  products sent are only the invoice's own lines (their photos). Every amount and quantity is
+   *  re-checked by `quote` / `create` on the server, so nothing here decides a write. */
+  private readonly bostaFactsCache = new Map<string, { at: number; data: any }>();
+  /** Bosta's fee and delivery state for the case shipment — prefills the delivery and settlement forms (read-only, cached 2 min). */
+  async bostaFacts(id: string) {
+    const row: any = await this.cases.findOne({ _id: this.id(id), 'workflow.version': 2 }, { 'workflow.shipment': 1, 'workflow.fulfillmentChannel': 1 }).lean();
+    if (!row) throw new NotFoundException('الطلب غير موجود');
+    const shipment = row.workflow?.shipment;
+    if (row.workflow?.fulfillmentChannel === 'direct' || !shipment?.deliveryId) return { available: false };
+    const hit = this.bostaFactsCache.get(id);
+    if (hit && Date.now() - hit.at < 120000) return hit.data;
+    try {
+      const data = afterSalesBostaFacts(await this.bosta.fetchDelivery(shipment.deliveryId), shipment);
+      this.bostaFactsCache.set(id, { at: Date.now(), data });
+      if (this.bostaFactsCache.size > 300) this.bostaFactsCache.delete(this.bostaFactsCache.keys().next().value as string);
+      return data;
+    } catch {
+      return { available: false, error: 'تعذّر الوصول إلى بوسطة الآن' };
+    }
+  }
+  /** «طلب جديد» on the after-sales page (Dec 6, 2026): sales a request can be opened on. Read only — the form
+   *  (`invoice`) and `quote` / `create` still decide everything. An empty search lists the latest delivered
+   *  sales. Each row says whether it was delivered (`isDeliveredToCustomer`, the rule `quote` applies) and which
+   *  requests are still open on it, so the page can say why one cannot be picked before it is opened. */
+  async searchInvoices(q?: string) {
+    const text = String(q || '').replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).trim().slice(0, 60);
+    const filter: any = { type: 'مبيعات', cancelled: { $ne: true }, archived: { $ne: true } };
+    const digits = text.replace(/\D/g, '');
+    if (text) {
+      const or: any[] = [{ client: new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }];
+      if (digits.length >= 2) or.push({ ref: new RegExp(digits) });
+      if (digits.length >= 6) or.push({ phone: new RegExp(digits.replace(/^0+/, '').slice(-9)) });
+      filter.$or = or;
+    } else {
+      filter.$or = [{ deliveredAt: { $nin: [null, ''] } }, { bostaStatus: 'DELIVERED' }, { pickupStatus: 'Delivered' }];
+    }
+    const rows: any[] = await this.connection.collection('transactions').find(filter, { projection: {
+      ref: 1, client: 1, phone: 1, date: 1, createdAt: 1, total: 1, deliveredAt: 1, bostaStatus: 1, pickupStatus: 1,
+      'afterSales.role': 1, 'items.name': 1, 'items.code': 1, 'items.qty': 1,
+    } }).sort({ createdAt: -1 }).limit(text ? 40 : 15).toArray();
+    // The order number typed exactly comes first.
+    if (digits) rows.sort((a, b) => Number(String(b.ref) === digits) - Number(String(a.ref) === digits));
+    const list = rows.slice(0, 20);
+    const ids = list.map(r => String(r._id));
+    const open = ids.length ? await this.cases.find({ originalTransactionId: { $in: ids }, 'workflow.version': 2, 'workflow.stage': { $nin: ['closed', 'cancelled'] } },
+      { _id: 1, originalTransactionId: 1, requestKind: 1, 'workflow.ref': 1, 'workflow.stage': 1 }).lean() : [];
+    return list.map(r => ({
+      _id: String(r._id), ref: r.ref, client: r.client || '', phone: r.phone || '', date: r.date || r.createdAt, total: Number(r.total) || 0,
+      deliveredAt: r.deliveredAt || '', delivered: isDeliveredToCustomer(r), role: r.afterSales?.role || '',
+      itemCount: (r.items || []).reduce((n: number, i: any) => n + (Number(i.qty) || 0), 0),
+      items: (r.items || []).slice(0, 3).map((i: any) => ({ name: i.name || i.code || '', qty: Number(i.qty) || 0 })),
+      openCases: (open as any[]).filter(c => String(c.originalTransactionId) === String(r._id))
+        .map(c => ({ _id: String(c._id), ref: c.workflow?.ref || '', stage: c.workflow?.stage || '', kind: c.requestKind })),
+    }));
+  }
+  async invoice(id: string) {
+    const tx = await this.activeSale(id, this.invoiceFormProjection);
+    const codes = [...new Set((tx.items || []).map((line: any) => line.code).filter(Boolean))];
+    const [identities, policy, products, prior] = await Promise.all([
+      this.tracking.invoiceIdentities(id), this.policy(),
+      codes.length ? this.connection.collection('products').find({ code: { $in: codes } }, { projection: { code: 1, name: 1, sellPrice: 1, imageUrl: 1, images: 1, isActive: 1 } }).toArray() : [],
+      this.cases.find({ originalTransactionId: String(tx._id), status: { $in: ['معلق', 'معتمد'] }, reversedAt: null }).lean(),
+    ]);
+    return { invoice: tx, identities, policy, prior, products: products.map((p: any) => ({ ...p, imageUrl: p.imageUrl || p.images?.[0] || '' })) };
+  }
+  /** Replacement picker of an exchange: active products with the stock of the invoice's warehouse.
+   *  Display only — the stock shares the 5 s display cache of GET /transactions/inventory (cleared by
+   *  every write); the approval re-checks stock when it creates the replacement sale. */
+  async replacementCatalog(id: string) {
+    const tx = await this.activeSale(id, { type: 1, cancelled: 1, warehouseCode: 1 });
+    const [products, inventory] = await Promise.all([
+      this.connection.collection('products').find({ archived: { $ne: true } }, { projection: { code: 1, name: 1, sellPrice: 1, imageUrl: 1, images: 1, isActive: 1, minStock: 1 } }).limit(3000).toArray(),
+      cachedRead('inventory', 5000, () => this.transactions.getInventory()),
+    ]);
+    const inventoryByCode = new Map((inventory as any[]).map(item => [item.code, item]));
+    return products.map((p: any) => ({ ...p, imageUrl: p.imageUrl || p.images?.[0] || '',
+      available: Number(inventoryByCode.get(p.code)?.warehouseBalances?.[tx.warehouseCode || 'MAIN'] || 0) }));
+  }
+  async quote(body: any, session?: any, excludeCaseId?: string) {
     if (body.fulfillmentChannel && !['bosta','direct'].includes(body.fulfillmentChannel)) throw new BadRequestException('طريقة التنفيذ غير صالحة');
     const original: any = await this.connection.collection('transactions').findOne({ _id: this.id(body.originalTransactionId), type: 'مبيعات', cancelled: { $ne: true }, archived: { $ne: true } }, { session });
-    if (!original || !(original.deliveredAt || original.bostaStatus === 'DELIVERED' || original.pickupStatus === 'Delivered')) throw new BadRequestException('الطلب يجب أن يكون مسلّمًا للعميل؛ فشل التوصيل له مسار مستقل');
+    // ⚠ One rule with the failed-delivery path (shared/failed-delivery-accounting.util.ts), so an order is
+    //   never eligible for both paths or for neither. An order whose failed delivery was closed is cancelled
+    //   and already excluded by the query above.
+    if (!original || !isDeliveredToCustomer(original)) throw new BadRequestException('الطلب يجب أن يكون مسلّمًا للعميل؛ فشل التوصيل له مسار مستقل');
     if (original.afterSales?.caseId && !await this.cases.exists({ _id: this.id(original.afterSales.caseId), 'workflow.stage': 'closed' }).session(session || null)) throw new ConflictException('أكمل تسوية الاستبدال السابق قبل فتح طلب جديد على البديل');
     if (!Array.isArray(body.items) || !body.items.length || body.items.length > 100) throw new BadRequestException('اختر القطع المطلوبة');
-    const prior: any[] = await this.cases.find({ originalTransactionId: String(original._id), status: { $in: ['معلق', 'معتمد'] }, reversedAt: null })
+    // Editing a pending request re-quotes it without counting the request itself as «another open request».
+    const prior: any[] = await this.cases.find({ originalTransactionId: String(original._id), status: { $in: ['معلق', 'معتمد'] }, reversedAt: null, ...(excludeCaseId ? { _id: { $ne: this.id(excludeCaseId) } } : {}) })
       .select('items total requestKind workflow.selectedUnits workflow.ref').session(session || null).lean();
     const policy = await this.policy(session), seen = new Set<number>();
     if (body.kind === 'exchange' && (!Array.isArray(body.exchangeItems) || !body.exchangeItems.length || body.exchangeItems.length > 100)) throw new BadRequestException('اختر المنتج البديل');
@@ -306,7 +401,8 @@ export class AfterSalesService {
     const costAt = new Date().toISOString();
     const byId = new Map(catalog.map(product => [String(product._id), product]));
     const assignedUnits = await this.connection.collection('inventoryunits').find({ productId: { $in: catalog.filter(product => codes.includes(product.code)).map(product => String(product._id)) },
-      'assignment.transactionId': String(original._id) }, { session, projection: { productId: 1, 'assignment.lineId': 1, packId: 1 } }).toArray();
+      'assignment.transactionId': String(original._id) }, { session, projection: { productId: 1, 'assignment.lineId': 1, packId: 1, barcode: 1, manualCode: 1 } }).toArray();
+    const takenUnits = new Set(prior.flatMap(r => r.workflow?.selectedUnits || []).map(String));
     const gross = (original.items || []).reduce((n: number, line: any) => n + Number(line.total || 0), 0);
     const ratio = gross > 0 ? Math.max(0, 1 - Math.min(gross, Number(original.discount || 0)) / gross) : 1;
     const items: any[] = [];
@@ -320,15 +416,26 @@ export class AfterSalesService {
         if (open) throw new ConflictException(`يوجد بالفعل طلب ${open.requestKind === 'exchange' ? 'استبدال' : 'استرجاع'} مفتوح على هذه القطعة${open.workflow?.ref ? ' (' + open.workflow.ref + ')' : ''}. افتح الطلب الحالي وأكمله، أو ألغِه أولًا ثم أنشئ طلبًا جديدًا.`);
         throw new ConflictException('الكمية المطلوبة تتجاوز المتبقي في بند الفاتورة');
       }
-      const unitIds: string[] = Array.isArray(selected.unitIds) ? selected.unitIds.map((id: string) => String(this.id(id))) : [];
+      let unitIds: string[] = Array.isArray(selected.unitIds) ? selected.unitIds.map((id: string) => String(this.id(id))) : [];
       if (new Set(unitIds).size !== unitIds.length || unitIds.length > qty) throw new BadRequestException('هويات القطع مكررة أو تتجاوز الكمية');
       const product = byCode.get(line.code);
       const assigned = product ? assignedUnits.filter(unit => unit.productId === String(product._id) && (!line.lineId || unit.assignment?.lineId === line.lineId)) : [];
-      if (assigned.length && unitIds.length !== Math.min(qty, assigned.length)) throw new BadRequestException('حدد هويات القطع المرتبطة بالفاتورة قبل المتابعة');
+      // Which identity comes back (owner, Dec 6, 2026): when the free identities are no more than the quantity, they
+      // are the returned ones — filled in, nothing to choose. When there are more (1 of 2), nobody can know yet:
+      // the choice is optional and the warehouse scans the piece at receipt (`receive` → `scanned`).
+      const free = assigned.filter(unit => !takenUnits.has(String(unit._id)));
+      let candidateUnits: any[] = [];
+      if (!unitIds.length && free.length) {
+        if (free.length <= qty) unitIds = free.map(unit => String(unit._id));
+        else candidateUnits = free.map(unit => ({ unitId: String(unit._id), barcode: String(unit.barcode || ''), manualCode: String(unit.manualCode || '') }));
+      }
+      if (unitIds.length && unitIds.length !== Math.min(qty, free.length)) throw new BadRequestException('حدد هويات القطع المرتبطة بالفاتورة قبل المتابعة');
       if (unitIds.some(id => !assigned.some(u => String(u._id) === id)) || prior.some(r => r.workflow?.selectedUnits?.some((id: string) => unitIds.includes(id)))) throw new ConflictException('هوية غير مرتبطة بالفاتورة أو لها طلب سابق');
       if (assigned.some(u => unitIds.includes(String(u._id)) && u.packId)) throw new ConflictException('افتح الباك في إدارة المخازن قبل استلام قطعه منفردة');
       items.push({ lineIndex: index, lineId: line.lineId, productId: product ? String(product._id) : '', code: line.code, name: line.name || product?.name || line.code, imageUrl: line.imageUrl || product?.imageUrl || product?.images?.[0] || '',
         qty, price: money(Number(line.total || line.price * line.qty) / line.qty * ratio), total: money(Number(line.total || line.price * line.qty) / line.qty * qty * ratio), unitIds, condition: 'سليم',
+        ...(candidateUnits.length ? { identifyAtReceipt: true, candidateUnits } : {}),
+        ...this.itemIssue(selected),
         // تكلفة سطر البيع الأصلي (shared/line-cost.util.ts) — بتعدّي مع `...line` لحد الاستلام والتالف.
         ...returnLineCost(line, product ? currentUnitCost(product as any) : null, costAt) });
     }
@@ -344,27 +451,117 @@ export class AfterSalesService {
       for (const selected of body.exchangeItems) {
         const product: any = byId.get(String(this.id(selected.productId)));
         const qty = Number(selected.qty);
-        if (!product || product.archived === true || product.isActive === false || !Number.isSafeInteger(qty) || qty < 1 || exchangeItems.some(i => i.productId === String(product._id))) throw new BadRequestException('البديل أو الكمية غير صالح');
+        if (!product || product.archived === true || product.isActive === false || !Number.isSafeInteger(qty) || qty < 1 || exchangeItems.some(i => i.productId === String(product._id))) throw new BadRequestException('البديل أو الكمية غير صالحين');
         // A like-for-like exchange keeps the paid value, including the original discount.
         // Sum matching invoice lines so rounding or split lines cannot create a price difference.
         const same = items.filter(i => i.productId === String(product._id));
         const sameQuantity = same.reduce((n, i) => n + i.qty, 0) === qty;
         const total = sameQuantity ? money(same.reduce((n, i) => n + i.total, 0)) : money(Number(product.sellPrice) * qty);
         const price = sameQuantity ? money(total / qty) : Number(product.sellPrice);
-        if (!Number.isFinite(price) || price < 0) throw new BadRequestException('سعر البديل غير مضبوط');
+        if (!Number.isFinite(price) || price < 0) throw new BadRequestException('سعر البديل غير مسجّل في بطاقة المنتج');
         exchangeItems.push({ productId: String(product._id), code: product.code, name: product.name, imageUrl: product.imageUrl || product.images?.[0] || '', qty, price, total, lineId: randomUUID() });
       }
     }
     const replacement = money(exchangeItems.reduce((n, row) => n + row.total, 0));
-    if (body.kind === 'exchange' && body.reason !== 'customer-choice' && replacement > credit && body.upgradeAccepted !== true) throw new BadRequestException('البديل أغلى؛ يلزم موافقة العميل على فرق الترقية أو اختيار بديل بلا تكلفة');
+    // Discount on the replacement (owner, Dec 6, 2026): codes + an extra amount or percent, like any sale.
+    const discount = body.kind === 'exchange' && body.discount
+      ? this.exchangeDiscount(body.discount, replacement, (await this.connection.collection('settings').findOne({}, { session, projection: { discountCodes: 1 } }))?.discountCodes || [])
+      : AfterSalesService.NO_DISCOUNT;
+    if (body.kind === 'exchange' && body.reason !== 'customer-choice' && replacement - discount.amount > credit && body.upgradeAccepted !== true) throw new BadRequestException('البديل أغلى؛ يلزم موافقة العميل على دفع الفرق، أو اختيار بديل بالسعر نفسه');
     const defaultFee = body.fulfillmentChannel === 'direct' ? 0 : (body.kind === 'exchange' ? policy.exchangeFee : policy.returnFee);
     const fee = body.reason === 'customer-choice' && policy.customerFeesEnabled ? Number(body.customerFee ?? defaultFee) : 0;
-    if (fee > 0 && !String(body.feeBasis || '').trim()) throw new BadRequestException('حدد سبب انطباق رسوم العميل وفق السياسة');
-    const quote = afterSalesQuote(body.kind, body.reason, credit, replacement, fee);
+    const quote = afterSalesQuote(body.kind, body.reason, credit, replacement, fee, discount.amount);
     const deliveredAt = original.deliveredAt;
     const days = deliveredAt ? Math.max(0, Math.floor((Date.now() - new Date(deliveredAt).getTime()) / 86400000)) : null;
     const allowedDays = body.reason === 'customer-choice' ? policy.normalDays : policy.defectDays;
-    return { original, items, exchangeItems, quote, policy, days, allowedDays, requiresReview: days === null || days > allowedDays };
+    return { original, items, exchangeItems, quote, discount, policy, days, allowedDays, requiresReview: days === null || days > allowedDays };
+  }
+  static readonly NO_DISCOUNT = { amount: 0, codes: [] as any[], manualType: 'fixed', manualValue: 0, manualAmount: 0 };
+  /** Same rules as a sale's discount: active codes inside their dates (Cairo day), an extra amount or percent
+   *  (percent of the replacement, whole pounds like the sales form), never more than the replacement. */
+  private exchangeDiscount(input: any, replacement: number, codes: any[]) {
+    const ids = Array.isArray(input?.codeIds) ? [...new Set(input.codeIds.map((id: any) => String(id || '')).filter(Boolean))] as string[] : [];
+    if (ids.length > 5) throw new BadRequestException('أكواد الخصم كثيرة');
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+    const used = ids.map(id => {
+      const c: any = (codes || []).find((x: any) => String(x.id) === id);
+      if (!c) throw new BadRequestException('كود الخصم غير موجود');
+      if (!c.active) throw new BadRequestException(`كود الخصم ${c.code} غير مفعل`);
+      if (c.startDate && String(c.startDate).slice(0, 10) > today) throw new BadRequestException(`كود الخصم ${c.code} لم يبدأ بعد`);
+      if (c.endDate && String(c.endDate).slice(0, 10) < today) throw new BadRequestException(`كود الخصم ${c.code} منتهي الصلاحية`);
+      const value = Number(c.value) || 0;
+      return { id: String(c.id), code: String(c.code), type: c.type === 'percent' ? 'percent' : 'fixed', value, amount: money(c.type === 'percent' ? Math.round(replacement * value / 100) : value) };
+    });
+    const manualType = input?.manualType === 'percent' ? 'percent' : 'fixed';
+    const manualValue = Number(input?.manualValue || 0);
+    if (!Number.isFinite(manualValue) || manualValue < 0 || (manualType === 'percent' && manualValue > 100)) throw new BadRequestException('قيمة الخصم غير صالحة');
+    const manualAmount = money(manualType === 'percent' ? Math.round(replacement * manualValue / 100) : manualValue);
+    const amount = money(used.reduce((n, c) => n + c.amount, 0) + manualAmount);
+    if (amount > replacement + 0.005) throw new BadRequestException('الخصم يتجاوز قيمة البديل');
+    return { amount, codes: used, manualType, manualValue, manualAmount };
+  }
+  /** Staff discount above the limit needs the manager code — the sales rule (same requester, same invoice ref,
+   *  kind «discount», not expired). Checked when the request is saved and only when the amount changed. */
+  private async assertDiscountApproval(amount: number, otpId: string, actor: any, originalRef: string) {
+    if (!(amount > 0) || actor.role === 'admin') return '';
+    const settings: any = await this.connection.collection('settings').findOne({}, { projection: { otpEnabled: 1, highValueDiscountLimit: 1 } });
+    if (settings?.otpEnabled === false || amount <= Number(settings?.highValueDiscountLimit ?? 200)) return '';
+    if (!this.discountOtp) throw new BadRequestException('نظام كود التحقق غير متاح الآن');
+    const otp: any = await this.discountOtp.assertOtpForTransaction(String(otpId || ''), amount);
+    if (otp.requestedById !== String(actor.userId) || String(otp.txRef || '').replace(/^#+/, '') !== String(originalRef || '').replace(/^#+/, '')
+      || (otp.kind && otp.kind !== 'discount') || Date.parse(otp.expiresAt) <= Date.now()) {
+      throw new BadRequestException('كود موافقة الخصم لا يخص هذا الموظف والفاتورة أو انتهت صلاحيته');
+    }
+    return String(otpId);
+  }
+  private receiptActor(actor: any, name = ''): ReceiptActor {
+    return { id: String(actor.userId || ''), username: String(actor.username || ''), name: name || String(actor.name || actor.username || ''), isAdmin: actor.role === 'admin' };
+  }
+  /** A deposit sent with an exchange request: held (image) or authorised (no image) BEFORE the request is written,
+   *  undone when the write fails. Returns null when the body carries none. */
+  private async prepareAdvance(input: any, kind: string, originalId: string, actor: any, keep: any = null) {
+    if (!input) return null;
+    if (kind !== 'exchange') throw new BadRequestException('العربون على الفرق متاح لطلبات الاستبدال فقط');
+    if (!this.depositReceipts) throw new BadRequestException('خدمة العربون غير متاحة الآن');
+    if (keep && input.keep === true) return { advance: keep, undo: async () => undefined, kept: true };
+    if (input.kind === 'image') {
+      const advance = await this.depositReceipts.holdReceiptForCase(String(input.receiptId || ''), String(actor.userId), originalId);
+      return { advance, undo: () => this.depositReceipts!.unholdCaseReceipt(advance.id) };
+    }
+    if (input.kind === 'noimage') {
+      const out = await this.depositReceipts.authoriseCaseNoImage(originalId, input, this.receiptActor(actor), { role: actor.role, perms: actor.perms || [] });
+      return { advance: out.advance, undo: out.release };
+    }
+    throw new BadRequestException('نوع العربون غير معروف');
+  }
+  private checkAdvanceAmount(advance: any, quote: any) {
+    if (!advance) return;
+    if (!(Number(quote?.collectDue) > 0)) throw new BadRequestException('لا يوجد فرق على العميل؛ لا حاجة لعربون');
+    if (Number(advance.amount) > Number(quote.collectDue) + 0.01) throw new BadRequestException(`العربون (${advance.amount} ج) أكبر من فرق الاستبدال (${quote.collectDue} ج)`);
+  }
+  /** A charged fee needs its reason when the request is SAVED (create / edit) — never to show the figures:
+   *  the live quote used to refuse without it, so the settlement summary vanished until a reason was picked. */
+  private assertFeeBasis(body: any, quote: { customerFee?: number }) {
+    if (Number(quote?.customerFee) > 0 && !String(body?.feeBasis || '').trim()) throw new BadRequestException('حدد سبب انطباق رسوم العميل وفق السياسة');
+  }
+  /** «مشكلة هذا المنتج» on one returned line: the issue code, what the employee wrote, up to 4 photos (our uploads only).
+   *  Checked for shape on every quote; `requireItemIssues` makes it mandatory when the request is saved. */
+  private itemIssue(selected: any) {
+    const issueType = String(selected?.issueType || '').trim(), issueDescription = String(selected?.issueDescription || '').trim();
+    const photos = Array.isArray(selected?.photos) ? selected.photos.map((url: any) => String(url || '').trim()).filter(Boolean) : [];
+    if (issueType && !AFTER_SALES_ITEM_ISSUES[issueType]) throw new BadRequestException('مشكلة المنتج غير معروفة');
+    if (issueDescription.length > 500) throw new BadRequestException('وصف مشكلة المنتج طويل؛ الحد 500 حرف');
+    if (photos.length > AFTER_SALES_MAX_PHOTOS || photos.some((url: string) => !AFTER_SALES_PHOTO_RE.test(url))) throw new BadRequestException('صور المنتج غير صالحة؛ ارفعها من النموذج نفسه');
+    return issueType || issueDescription || photos.length ? { issueType, issueLabel: AFTER_SALES_ITEM_ISSUES[issueType] || '', issueDescription, photos } : {};
+  }
+  /** A direct request must say why, for every piece: the manager decides on it. A complaint-linked request already
+   *  carries the complaint's own issue per product. */
+  private requireItemIssues(items: any[], fromComplaint: boolean) {
+    if (fromComplaint) return;
+    for (const item of items || []) {
+      if (!item.issueType) throw new BadRequestException(`حدد مشكلة المنتج «${item.name || item.code}»`);
+      if (String(item.issueDescription || '').trim().length < 3) throw new BadRequestException(`اكتب وصف المشكلة للمنتج «${item.name || item.code}»`);
+    }
   }
   private async atomic(work: (context: DatabaseWriteContext) => Promise<any>) {
     const session = await this.connection.startSession(); let result: any, effects: DatabaseWriteContext['afterCommit'] = [];
@@ -389,9 +586,9 @@ export class AfterSalesService {
       const row: any = await this.cases.findOne({ _id: this.id(id), 'workflow.version': 2 }).session(context.session);
       if (!row) throw new NotFoundException();
       const previous = row.workflow.operations.find((op: any) => op.key === body.operationKey);
-      if (previous) { if (previous.fingerprint !== fingerprint) throw new ConflictException('مفتاح العملية مستخدم لبيانات أخرى'); return row.toObject(); }
+      if (previous) { if (previous.fingerprint !== fingerprint) throw new ConflictException('أُرسل هذا الإجراء من قبل ببيانات مختلفة؛ حدّث الملف وأعد المحاولة'); return row.toObject(); }
       const by = await this.actor(actor, context);
-      if (row.workflow.stage === 'cancelled' || row.workflow.stage === 'closed') throw new ConflictException('الطلب مغلق؛ لا يمكن تكرار الأثر');
+      if (row.workflow.stage === 'cancelled' || row.workflow.stage === 'closed') throw new ConflictException('الطلب مغلق؛ لا يمكن تنفيذ إجراء جديد عليه');
       await this.connection.collection('settings').updateOne({}, { $inc: { afterSalesRevision: 1 } }, { session: context.session });
       const original = await this.connection.collection('transactions').updateOne({ _id: this.id(row.originalTransactionId), cancelled: { $ne: true } }, { $inc: { unitTrackingRevision: 1 } }, { session: context.session });
       if (!original.matchedCount) throw new ConflictException('الفاتورة الأصلية غير فعالة');
@@ -410,11 +607,19 @@ export class AfterSalesService {
   private closeIfComplete(row: any) {
     const w = row.workflow;
     if (w.receivedAt && (row.requestKind === 'return' || w.replacementDeliveredAt) &&
-      (!w.shipment || w.shipment.status === 'created') && (!w.quote.refundDue || w.refund) && (!w.quote.collectDue || w.collection) && (w.fulfillmentChannel === 'direct' || w.carrierSettlement) && !w.exception) w.stage = 'closed';
+      (!w.shipment || w.shipment.status === 'created') && (!w.quote.refundDue || w.refund) && (!w.quote.collectDue || w.collection) && (w.fulfillmentChannel === 'direct' || w.carrierSettlement) && !exceptionStands(w) &&
+      (!w.overpayment || w.overpayment.refunded)) w.stage = 'closed';
   }
   async create(body: any, actor: any) {
     this.permit(actor, 'transaction'); requireOperation(body);
     const fingerprint = createHash('sha256').update(JSON.stringify(body)).digest('hex');
+    // A retried save returns the saved request; only a new one holds a receipt / spends a manager code.
+    const repeat = await this.cases.exists({ originalTransactionId: String(this.id(body.originalTransactionId)), 'workflow.createKey': body.operationKey });
+    const prepared = repeat ? null : await this.prepareAdvance(body.advance, body.kind, String(this.id(body.originalTransactionId)), actor);
+    try { return await this.createAtomic(body, actor, fingerprint, prepared?.advance || null); }
+    catch (error) { if (prepared) await prepared.undo().catch(() => undefined); throw error; }
+  }
+  private createAtomic(body: any, actor: any, fingerprint: string, advance: any) {
     return this.atomic(async ctx => {
       const by = await this.actor(actor, ctx), originalId = String(this.id(body.originalTransactionId));
       await this.connection.collection('transactions').updateOne({ _id: this.id(originalId) }, [{ $set: {
@@ -422,17 +627,23 @@ export class AfterSalesService {
         afterSales: { $mergeObjects: [{ $ifNull: ['$afterSales', {}] }, { hasCases: true }] },
       } }], { session: ctx.session });
       const previous: any = await this.cases.findOne({ originalTransactionId: originalId, 'workflow.createKey': body.operationKey }).session(ctx.session);
-      if (previous) { if (previous.workflow.createFingerprint !== fingerprint) throw new ConflictException('مفتاح الطلب مستخدم لبيانات أخرى'); return previous.toObject(); }
+      if (previous) { if (previous.workflow.createFingerprint !== fingerprint) throw new ConflictException('أُرسل هذا الطلب من قبل ببيانات مختلفة؛ أعد فتح النموذج وسجّله من جديد'); return previous.toObject(); }
       const data = await this.quote(body, ctx.session), caseId = new Types.ObjectId();
+      this.assertFeeBasis(body, data.quote);
+      this.requireItemIssues(data.items, !!body.complaintId);
+      this.checkAdvanceAmount(advance, data.quote);
+      const discountOtpId = await this.assertDiscountApproval(data.discount.amount, body.discount?.otpId, actor, data.original.ref);
       const row: any = new this.cases({ _id: caseId, originalTransactionId: originalId, originalRef: data.original.ref,
         originalDate: data.original.date, client: data.original.client, phone: data.original.phone || '', items: data.items, total: data.quote.credit,
         itemsTotal: data.quote.credit, requestKind: body.kind, exchangeItems: data.exchangeItems, exchangeTotal: data.quote.replacement,
         priceDifference: money(data.quote.collectDue - data.quote.refundDue), reason: body.reason, reasonDetails: String(body.note || '').slice(0, 1000),
         requestedBy: by, status: 'معلق', maxRefundable: data.quote.credit,
-        workflow: { version: 2, ref: await this.nextReference('AS', ctx), createKey: body.operationKey, createFingerprint: fingerprint,
+        workflow: { version: 2, ref: await this.nextReference('AS', ctx), createKey: body.operationKey, createFingerprint: fingerprint, requestedById: String(actor.userId),
           stage: 'requested', fulfillmentChannel:body.fulfillmentChannel || 'bosta', quote: data.quote, policy: data.policy, requiresReview: data.requiresReview, days: data.days, allowedDays: data.allowedDays,
           selectedUnits: data.items.flatMap(i => i.unitIds), selectedLines: data.items, warehouseCode: data.original.warehouseCode || 'MAIN',
           feeBasis: String(body.feeBasis || '').slice(0, 1000), upgradeAccepted: body.upgradeAccepted === true,
+          discount: data.discount.amount ? { ...data.discount, ...(discountOtpId ? { otpId: discountOtpId } : {}) } : null,
+          advanceRequest: advance ? { ...advance, status: 'held' } : null,
           operations: [], history: [{ action: 'requested', at: new Date().toISOString(), by }] } });
       if (body.complaintId) {
         await linkComplaintCase(this.connection, body.complaintId, row, { ...actor, name: by }, body.expectedComplaintRevision, ctx.session);
@@ -445,16 +656,83 @@ export class AfterSalesService {
       return row.toObject();
     });
   }
-  approve(id: string, body: any, actor: any) {
-    return this.mutate(id, 'approved', body, actor, async (row, ctx, by) => {
+  /** Who may change a request before it is approved: a manager, or the employee who recorded it. Requests written
+   *  before `requestedById` existed fall back to the recorded name. ⚠ Mirrored by `canEditCase` in after-sales.js. */
+  private mayEditRequest(row: any, actor: any, by: string) {
+    if (actor.role === 'admin') return true;
+    const owner = row.workflow?.requestedById;
+    return owner ? owner === String(actor.userId) : !!row.requestedBy && row.requestedBy === by;
+  }
+  /** «تعديل الطلب»: the same form and the same rules as a new request (quote re-run, this request left out of the
+   *  «already requested» count), only while it still awaits approval. Invoice and request number never change. */
+  async edit(id: string, body: any, actor: any) {
+    this.permit(actor, 'transaction');
+    const input = { ...body }; delete input.operationKey;
+    const audit: any = { operationKey: body.operationKey, edit: input, note: '' };
+    // The deposit: kept as it is, replaced (the new one is held first) or removed (freed after the save).
+    const current: any = await this.cases.findOne({ _id: this.id(id) }).select('originalTransactionId workflow.advanceRequest workflow.operations').lean();
+    const held = current?.workflow?.advanceRequest?.status === 'held' ? current.workflow.advanceRequest : null;
+    const repeat = (current?.workflow?.operations || []).some((op: any) => op.key === body.operationKey);
+    const prepared = repeat || !current ? null : await this.prepareAdvance(input.advance, input.kind, String(current.originalTransactionId), actor, held);
+    let out: any;
+    try { out = await this.editAtomic(id, input, audit, actor, prepared ? prepared.advance : null, held); }
+    catch (error) { if (prepared && !(prepared as any).kept) await prepared.undo().catch(() => undefined); throw error; }
+    if (!repeat && held && held.kind === 'image' && (!prepared || prepared.advance.id !== held.id)) await this.depositReceipts?.releaseCaseReceipt(held.id, 'removed').catch(() => undefined);
+    return out;
+  }
+  private editAtomic(id: string, input: any, audit: any, actor: any, advance: any, held: any) {
+    return this.mutate(id, 'edited', audit, actor, async (row, ctx, by) => {
+      const w = row.workflow;
+      if (w.stage !== 'requested' || w.approvedAt) throw new ConflictException('اعتُمد الطلب أو رُفض؛ لا يمكن تعديله الآن');
+      if (!this.mayEditRequest(row, actor, by)) throw new ForbiddenException('لا يعدّل الطلب قبل اعتماده إلا من سجّله أو صاحب صلاحية الاعتماد');
+      if (!['return', 'exchange'].includes(input.kind)) throw new BadRequestException('نوع الطلب غير صالح');
+      const data = await this.quote({ ...input, originalTransactionId: row.originalTransactionId }, ctx.session, String(row._id));
+      this.assertFeeBasis(input, data.quote);
+      this.requireItemIssues(data.items, !!(w.complaintIds || []).length);
+      this.checkAdvanceAmount(advance, data.quote);
+      const oldDiscount = Number(w.discount?.amount || 0);
+      const discountOtpId = Math.abs(data.discount.amount - oldDiscount) > 0.004
+        ? await this.assertDiscountApproval(data.discount.amount, input.discount?.otpId, actor, row.originalRef) : (w.discount?.otpId || '');
+      const before = { kind: row.requestKind, reason: row.reason, channel: w.fulfillmentChannel, items: row.items.map((i: any) => `${i.lineIndex}:${i.qty}`).join(','),
+        swap: (row.exchangeItems || []).map((i: any) => `${i.productId}:${i.qty}`).join(','), fee: Number(w.quote?.customerFee || 0), note: row.reasonDetails || '',
+        issues: JSON.stringify(row.items.map((i: any) => [i.issueType || '', i.issueDescription || '', i.photos || []])),
+        discount: oldDiscount, advance: held ? `${held.id}:${held.amount}` : '' };
+      Object.assign(row, { items: data.items, total: data.quote.credit, itemsTotal: data.quote.credit, requestKind: input.kind, exchangeItems: data.exchangeItems,
+        exchangeTotal: data.quote.replacement, priceDifference: money(data.quote.collectDue - data.quote.refundDue), reason: input.reason,
+        reasonDetails: String(input.note || '').slice(0, 1000), maxRefundable: data.quote.credit });
+      Object.assign(w, { fulfillmentChannel: input.fulfillmentChannel || 'bosta', quote: data.quote, policy: data.policy, requiresReview: data.requiresReview,
+        days: data.days, allowedDays: data.allowedDays, selectedUnits: data.items.flatMap((i: any) => i.unitIds), selectedLines: data.items,
+        feeBasis: String(input.feeBasis || '').slice(0, 1000), upgradeAccepted: input.upgradeAccepted === true, editedAt: new Date().toISOString(), editedBy: by,
+        discount: data.discount.amount ? { ...data.discount, ...(discountOtpId ? { otpId: discountOtpId } : {}) } : null,
+        advanceRequest: advance ? { ...advance, status: 'held' } : null });
+      const after = { kind: row.requestKind, reason: row.reason, channel: w.fulfillmentChannel, items: row.items.map((i: any) => `${i.lineIndex}:${i.qty}`).join(','),
+        swap: (row.exchangeItems || []).map((i: any) => `${i.productId}:${i.qty}`).join(','), fee: Number(w.quote?.customerFee || 0), note: row.reasonDetails || '',
+        issues: JSON.stringify(row.items.map((i: any) => [i.issueType || '', i.issueDescription || '', i.photos || []])),
+        discount: Number(w.discount?.amount || 0), advance: advance ? `${advance.id}:${advance.amount}` : '' };
+      const words: Record<string, string> = { kind: 'نوع الطلب', reason: 'السبب', channel: 'طريقة التنفيذ', items: 'القطع المرتجعة', swap: 'البديل', fee: 'الرسوم', note: 'الملاحظات', issues: 'مشكلة المنتج', discount: 'الخصم', advance: 'العربون' };
+      const changed = Object.keys(words).filter(k => (before as any)[k] !== (after as any)[k]);
+      if (!changed.length) throw new BadRequestException('لم يتغيّر شيء في الطلب');
+      row.markModified('items'); row.markModified('exchangeItems');
+      // mutate() writes the history line from body.note after this function: name what changed.
+      audit.note = 'تعديل: ' + changed.map(k => words[k]).join('، ');
+    });
+  }
+  async approve(id: string, body: any, actor: any) {
+    let book: { saleId: string; advance: any; requester: ReceiptActor; admin: ReceiptActor } | null = null, codes: any[] = [], usage: any = null;
+    const out: any = await this.mutate(id, 'approved', body, actor, async (row, ctx, by) => {
       if (row.workflow.stage !== 'requested') throw new ConflictException('تم اتخاذ قرار الطلب بالفعل');
-      if (row.workflow.requiresReview && !String(body.note || '').trim()) throw new BadRequestException('حدد سبب قبول الطلب خارج المهلة أو بدون تاريخ استلام');
+      if (row.workflow.requiresReview && !String(body.note || '').trim()) throw new BadRequestException('اكتب سبب قبول الطلب خارج المهلة أو بلا تاريخ تسليم');
+      const adv = row.workflow.advanceRequest?.status === 'held' ? row.workflow.advanceRequest : null;
+      if (adv && body.approveAdvance === false && String(body.advanceNote || '').trim().length < 3) throw new BadRequestException('اكتب سبب رفض العربون');
       if (row.requestKind === 'exchange') {
         const original: any = await this.connection.collection('transactions').findOne({ _id: this.id(row.originalTransactionId) }, { session: ctx.session });
-        const q = row.workflow.quote, ref = await this.nextReference('SALE', ctx);
+        const q = row.workflow.quote, ref = await this.nextReference('SALE', ctx), d = row.workflow.discount || null, off = Number(q.discount || 0);
         const doc: any = { date: new Date().toISOString(), type: 'مبيعات', ref, client: row.client, phone: row.phone, items: row.exchangeItems,
-          itemsTotal: q.replacement, total: money(q.replacement + q.customerFee), deposit: q.creditApplied, remaining: q.collectDue,
-          payStatus: q.collectDue ? 'معلق' : 'مكتمل', shipCost: q.customerFee, discount: 0, payment: 'تسوية استبدال', employee: by,
+          itemsTotal: q.replacement, total: money(q.replacement - off + q.customerFee), deposit: q.creditApplied, remaining: q.collectDue,
+          payStatus: q.collectDue ? 'معلق' : 'مكتمل', shipCost: q.customerFee, discount: off, payment: 'تسوية استبدال', employee: by,
+          ...(off > 0 && d ? { manualDiscount: d.manualAmount || 0, manualDiscountType: d.manualType || 'fixed',
+            ...(d.codes?.length ? { discountCodeId: d.codes[0].id, discountCode: d.codes.map((c: any) => c.code).join(', '), discountCodeType: d.codes[0].type } : {}),
+            ...(d.otpId ? { highValueDiscountOtpId: d.otpId } : {}) } : {}),
           warehouseCode: row.workflow.warehouseCode, pickupStatus: 'Pending', prepChecked: false, shipCo: row.workflow.fulfillmentChannel === 'direct' ? 'استلام مباشر' : original.shipCo || 'Bosta',
           prepNote: `استبدال فاتورة #${row.originalRef}`, prepShipCo: row.workflow.fulfillmentChannel === 'direct' ? 'استلام مباشر' : 'Bosta',
           shippingAddress: original.shippingAddress, shippingCity: original.shippingCity, shippingGov: original.shippingGov, shippingBostaCity: original.shippingBostaCity,
@@ -462,18 +740,52 @@ export class AfterSalesService {
           afterSales: { caseId: String(row._id), caseRef: row.workflow.ref, kind: row.requestKind, originalRef: row.originalRef, originalTransactionId: row.originalTransactionId, role: 'replacement', returnedQty: row.items.reduce((n: number, i: any) => n + Number(i.qty), 0), replacementQty: row.exchangeItems.reduce((n: number, i: any) => n + Number(i.qty), 0), creditApplied: q.creditApplied } };
         const replacement = await this.transactions.create(doc, 'admin', undefined, by, ctx, false, true);
         row.workflow.replacementTxId = String(replacement._id); row.workflow.replacementRef = replacement.ref;
+        if (off > 0 && d?.codes?.length) { codes = d.codes; usage = { txRef: replacement.ref, txId: String(replacement._id), client: row.client, by }; }
+        if (adv && body.approveAdvance !== false) {
+          row.workflow.advanceRequest = { ...adv, status: 'approving', decidedBy: by, decidedAt: new Date().toISOString() };
+          book = { saleId: String(replacement._id), advance: adv,
+            requester: { id: String(adv.submittedById || row.workflow.requestedById || ''), username: '', name: adv.submittedBy || row.requestedBy || '', isAdmin: false },
+            admin: this.receiptActor(actor, by) };
+        }
+      }
+      if (adv && body.approveAdvance === false) {
+        row.workflow.advanceRequest = { ...adv, status: 'rejected', rejectNote: String(body.advanceNote).trim().slice(0, 300), decidedBy: by, decidedAt: new Date().toISOString() };
+        if (adv.kind === 'image') ctx.afterCommit.push(() => this.depositReceipts?.releaseCaseReceipt(adv.id, 'rejected'));
       }
       row.workflow.stage = 'approved'; row.workflow.approvedBy = by; row.workflow.approvedAt = new Date().toISOString();
     });
+    for (const c of codes) await this.settingsService?.recordDiscountUsage(c.id, { ...usage, amount: c.amount }).catch(() => undefined);
+    // The request is approved and the replacement sale exists: book the deposit now, through the same path as any
+    // sale deposit (claim once → vault → sale). A failure leaves it as a request on the replacement, for the manager.
+    if (book) {
+      const b: any = book;
+      let state: any;
+      try {
+        const res: any = await this.depositReceipts!.bookCaseDeposit(b.saleId, b.advance, b.requester, b.admin);
+        state = { status: 'approved', vaultTxNo: res?.vaultTxNo || '' };
+      } catch (error: any) {
+        state = { status: 'failed', error: String(error?.response?.message || error?.message || error).slice(0, 300) };
+      }
+      await this.cases.updateOne({ _id: this.id(id), 'workflow.advanceRequest.status': 'approving' },
+        { $set: Object.fromEntries(Object.entries(state).map(([k, v]) => ['workflow.advanceRequest.' + k, v])) });
+      if (out?.workflow?.advanceRequest) Object.assign(out.workflow.advanceRequest, state);
+      this.transactions.notifyAfterSalesChanged?.(id, out?.originalTransactionId);
+    }
+    return out;
   }
   cancel(id: string, body: any, actor: any) {
     return this.mutate(id, 'cancelled', body, actor, async (row, ctx, by) => {
+      const adv = row.workflow.advanceRequest?.status === 'held' ? row.workflow.advanceRequest : null;
+      if (adv) {
+        row.workflow.advanceRequest = { ...adv, status: 'rejected', rejectNote: String(body.note || '').trim().slice(0, 300), decidedBy: by, decidedAt: new Date().toISOString() };
+        if (adv.kind === 'image') ctx.afterCommit.push(() => this.depositReceipts?.releaseCaseReceipt(adv.id, 'rejected'));
+      }
       if (row.workflow.shipment || row.workflow.receivedAt) throw new ConflictException('الطلب دخل التنفيذ؛ راجع الشحنة والاستلام قبل إلغائه');
-      if (!String(body.note || '').trim()) throw new BadRequestException('حدد سبب الإلغاء أو الرفض');
+      if (!String(body.note || '').trim()) throw new BadRequestException('اكتب سبب الرفض أو الإلغاء');
       if (row.workflow.replacementTxId) {
         const txId = row.workflow.replacementTxId;
         const units = await this.connection.collection('inventoryunits').find({ 'assignment.transactionId': txId }, { session: ctx.session }).toArray();
-        if (units.length) throw new ConflictException('ألغ تحضير البديل وأعد القطع للمخزن أولًا');
+        if (units.length) throw new ConflictException('ألغِ تجهيز البديل وأعِد القطع إلى المخزن أولًا');
         await this.transactions.cancelAfterSalesReplacement(txId, String(row._id), body.note, by, ctx);
       }
       await this.releaseBundled(row, (row.workflow.bundledSales || []).map((b: any) => String(b.transactionId)), ctx);
@@ -494,9 +806,9 @@ export class AfterSalesService {
         if (!replacement?.prepChecked) throw new ConflictException('أكمل مسح وتجهيز البديل في شاشة التجهيز أولًا');
         const summary = await this.tracking.pickingSummary(row.workflow.replacementTxId);
         if (summary.lines.some((line: any) => line.units.length + line.skippedCount < line.qty || line.units.some((u: any) => u.status !== 'prepared'))) throw new ConflictException('هويات البديل غير مكتملة');
-        if (summary.lines.some((line: any) => line.units.some((unit: any) => row.workflow.selectedUnits.includes(unit.unitId)))) throw new ConflictException('اختر قطعة بديلة بهوية مختلفة عن القطعة الراجعة');
+        if (summary.lines.some((line: any) => line.units.some((unit: any) => row.workflow.selectedUnits.includes(unit.unitId)))) throw new ConflictException('اختر قطعة بديلة بهوية مختلفة عن القطعة المرتجعة');
         // A deposit on the difference still waiting for a manager would change the COD after it is sent.
-        if (pendingDepositRequests(replacement)) throw new ConflictException('عربون على فرق الاستبدال بانتظار موافقة المدير؛ اعتمده أو ارفضه قبل الشحن');
+        if (pendingDepositRequests(replacement)) throw new ConflictException('عربون على فرق الاستبدال بانتظار الموافقة؛ اعتمده أو ارفضه قبل الشحن');
         exchangeDue = advanceRemaining(row.workflow.quote.collectDue, replacement);
       }
       // Sales bundled into this waybill: each must be prepared, and its remaining final (no deposit
@@ -508,7 +820,7 @@ export class AfterSalesService {
         const ref = tx?.ref || b.ref;
         if (!tx || tx.cancelled || tx.archived || tx.afterSalesBundle?.caseId !== String(row._id)) throw new ConflictException(`الطلب المضموم #${ref} لم يعد صالحًا؛ افصله من الشحنة`);
         if (tx.bostaOrderId || tx.shippedAt || tx.deliveredAt) throw new ConflictException(`الطلب المضموم #${ref} خرج للشحن بالفعل؛ افصله من الشحنة`);
-        if (pendingDepositRequests(tx)) throw new ConflictException(`عربون الطلب المضموم #${ref} بانتظار موافقة المدير؛ اعتمده أو ارفضه قبل الشحن`);
+        if (pendingDepositRequests(tx)) throw new ConflictException(`عربون الطلب المضموم #${ref} بانتظار الموافقة؛ اعتمده أو ارفضه قبل الشحن`);
         if (!tx.prepChecked) throw new ConflictException(`أكمل تجهيز الطلب المضموم #${ref} قبل الشحن`);
         const bundledSummary = await this.tracking.pickingSummary(String(tx._id));
         if (bundledSummary.lines.some((line: any) => line.units.length + line.skippedCount < line.qty || line.units.some((u: any) => u.status !== 'prepared'))) throw new ConflictException(`هويات الطلب المضموم #${ref} غير مكتملة`);
@@ -558,7 +870,7 @@ export class AfterSalesService {
         throw new BadRequestException(error.message);
       }
       await this.cases.updateOne({ _id: this.id(id) }, { $set: { 'workflow.shipment.status': 'reconcile', 'workflow.shipment.error': error.message,
-        'workflow.exception': 'تعذر تأكيد إنشاء الشحنة. راجع بوسطة واربط البوليصة الموجودة قبل إعادة المحاولة.' } });
+        'workflow.exceptionSource': 'system', 'workflow.exception': 'تعذر تأكيد إنشاء الشحنة. راجع بوسطة واربط البوليصة الموجودة قبل إعادة المحاولة.' } });
       throw new ConflictException('تعذر تأكيد إنشاء الشحنة؛ افتح الطلب لمراجعة بوسطة وربط البوليصة دون تكرارها');
     }
     this.transactions.notifyAfterSalesChanged?.(id, claim.originalTransactionId);
@@ -581,7 +893,7 @@ export class AfterSalesService {
     return this.mutate(id, 'shipment-linked', body, actor, async r => {
       if (!['creating', 'reconcile'].includes(r.workflow.shipment?.status)) throw new ConflictException('الطلب ليس بانتظار مطابقة الشحنة');
       r.workflow.shipment = { ...r.workflow.shipment, status: 'created', deliveryId: String(remote._id || remote.id), trackingNumber: String(remote.trackingNumber || '') };
-      r.returnShipCo = 'Bosta'; r.returnTrackingNumber = r.workflow.shipment.trackingNumber; r.workflow.stage = 'shipping'; r.workflow.exception = null;
+      r.returnShipCo = 'Bosta'; r.returnTrackingNumber = r.workflow.shipment.trackingNumber; r.workflow.stage = 'shipping'; r.workflow.exception = null; r.workflow.exceptionSource = null;
     });
   }
   receive(id: string, body: any, actor: any) {
@@ -590,12 +902,35 @@ export class AfterSalesService {
       const w = row.workflow;
       if (w.receivedAt || !w.approvedAt || body.physicalPossessionConfirmed !== true) throw new ConflictException('يلزم طلب معتمد وتأكيد استلام فعلي غير مكرر');
       if (!Array.isArray(body.items) || body.items.length !== w.selectedLines.length) throw new BadRequestException('راجع كل بنود المرتجع');
+      // Pieces identified by scanning at receipt (lines whose identity could not be known when the request was made).
+      for (const scan of Array.isArray(body.scanned) ? body.scanned : []) {
+        const line = w.selectedLines.find((i: any) => i.lineIndex === Number(scan?.lineIndex));
+        const sent: any[] = Array.isArray(scan?.unitIds) ? scan.unitIds : [];
+        if (!line || !line.identifyAtReceipt || (line.unitIds || []).length) throw new BadRequestException('مسح غير متوقع لهذا البند');
+        const ids = [...new Set(sent.map((value: any) => String(this.id(String(value)))))];
+        if (ids.length !== sent.length || ids.length > line.qty) throw new BadRequestException('أكواد ممسوحة مكررة أو أكثر من الكمية');
+        for (const unitId of ids) {
+          const unit: any = await this.connection.collection('inventoryunits').findOne({ _id: this.id(unitId) }, { session: ctx.session });
+          if (!unit || unit.assignment?.transactionId !== String(row.originalTransactionId) || (line.productId && unit.productId !== line.productId) || (line.lineId && unit.assignment?.lineId !== line.lineId))
+            throw new ConflictException('الكود الممسوح ليس من قطع هذا البند في الفاتورة');
+          if (unit.packId) throw new ConflictException('افتح الباك في إدارة المخازن قبل استلام قطعه منفردة');
+          if (await this.cases.exists({ _id: { $ne: row._id }, originalTransactionId: row.originalTransactionId, status: { $in: ['معلق', 'معتمد'] }, reversedAt: null, 'workflow.selectedUnits': unitId }).session(ctx.session))
+            throw new ConflictException('هذه القطعة مسجّلة في طلب آخر');
+        }
+        line.unitIds = ids;
+        w.selectedUnits = [...(w.selectedUnits || []), ...ids];
+      }
       const labels: any[] = Array.isArray(body.identities) ? body.identities : [];
       const items: any[] = [], seen = new Set<number>();
       for (const receipt of body.items) {
         const line = w.selectedLines.find((i: any) => i.lineIndex === receipt.lineIndex);
         if (!line || seen.has(receipt.lineIndex) || !['سليم', 'تالف', 'مفقود', 'mixed'].includes(receipt.condition)) throw new BadRequestException('حالة الاستلام غير صالحة');
         seen.add(receipt.lineIndex);
+        if (line.identifyAtReceipt) {
+          // Every piece that reached the warehouse is scanned; a piece lost by the carrier has no identity to scan.
+          const lost = receipt.condition === 'مفقود' ? line.qty : receipt.condition === 'mixed' ? Number(receipt.lostQty || 0) : 0;
+          if ((line.unitIds || []).length !== line.qty - lost) throw new BadRequestException(`امسح كود كل قطعة مرتجعة من «${line.name || line.code}»`);
+        }
         // ⚠ A piece lost by the carrier on its way back is stored as «تالف» + lostInTransit: every
         //   stock / profit / credit reader treats anything that is not «تالف» as sound, so a new
         //   condition code would put a piece that never arrived back on sale.
@@ -615,7 +950,7 @@ export class AfterSalesService {
       }
       const lostUnitIds = new Set<string>(items.filter(i => i.lostInTransit).flatMap(i => i.unitIds || []));
       // A lost piece has no label to check — it never reached the warehouse.
-      if (labels.length !== w.selectedUnits.length || new Set(labels.map(l => l.unitId)).size !== labels.length || w.selectedUnits.some((id: string) => !lostUnitIds.has(id) && !labels.some(l => l.unitId === id && ['intact', 'reprinted'].includes(l.labelState) && l.labelAttached === true))) throw new BadRequestException('راجع ملصق كل هوية وأكد لصقه');
+      if (labels.length !== w.selectedUnits.length || new Set(labels.map(l => l.unitId)).size !== labels.length || w.selectedUnits.some((id: string) => !lostUnitIds.has(id) && !labels.some(l => l.unitId === id && ['intact', 'reprinted'].includes(l.labelState) && l.labelAttached === true))) throw new BadRequestException('راجع ملصق كل قطعة وأكّد لصقه');
       for (const label of labels.filter(l => l.labelState === 'reprinted' && !lostUnitIds.has(l.unitId))) {
         if (!label.printOperationKey || !await this.connection.collection('inventoryunitevents').findOne({ unitId: label.unitId, operationKey: identityOperationKey(actor.userId, label.printOperationKey), action: { $in: ['label-print-requested', 'label-reprint-requested'] }, createdAt: { $gte: row.createdAt } }, { session: ctx.session })) throw new BadRequestException('اطبع الهوية المطموسة قبل إتاحتها للمخزن');
       }
@@ -645,7 +980,7 @@ export class AfterSalesService {
   }
   delivery(id: string, body: any, actor: any) {
     return this.mutate(id, 'replacement-delivered', body, actor, async (row, ctx, by) => {
-      if (row.requestKind !== 'exchange' || row.workflow.fulfillmentChannel !== 'direct' && !row.workflow.shipment?.deliveryId || !row.workflow.approvedAt || body.confirmed !== true || !String(body.note || '').trim()) throw new BadRequestException('أكد تسليم البديل المعتمد مع مرجع إثبات التسليم');
+      if (row.requestKind !== 'exchange' || row.workflow.fulfillmentChannel !== 'direct' && !row.workflow.shipment?.deliveryId || !row.workflow.approvedAt || body.confirmed !== true || !String(body.note || '').trim()) throw new BadRequestException('أكّد تسليم البديل المعتمد واكتب ملاحظة التسليم');
       if (row.workflow.fulfillmentChannel === 'direct') {
         const replacement: any = await this.connection.collection('transactions').findOne({_id:this.id(row.workflow.replacementTxId)},{session:ctx.session});
         if (!replacement?.prepChecked) throw new ConflictException('أكمل تجهيز وفحص البديل قبل التسليم المباشر');
@@ -667,8 +1002,9 @@ export class AfterSalesService {
       }
       await this.connection.collection('transactions').updateOne({ _id: this.id(txId) }, { $set: { deliveredAt: row.workflow.replacementDeliveredAt, pickupStatus: 'Delivered', deliverySource: 'MANUAL' } }, { session: ctx.session });
       await this.transactions.recordAfterSalesDelivery(txId, by, ctx);
-      // The whole difference was paid in advance: nothing is left to collect.
-      if (row.workflow.quote.collectDue && !row.workflow.collection) {
+      // The whole difference was paid in advance: nothing is left to collect. ⚠ Not while the waybill carries a COD —
+      //   Bosta collects that frozen amount whatever the quote says now (a fee corrected after shipping).
+      if (row.workflow.quote.collectDue && !row.workflow.collection && !(Number(row.workflow.shipment?.exchangeCod) > 0)) {
         const paid: any = await this.connection.collection('transactions').findOne({ _id: this.id(txId) }, { session: ctx.session });
         if (advanceRemaining(row.workflow.quote.collectDue, paid) <= 0) row.workflow.collection = { amount: 0, prepaid: true,
           advance: money(row.workflow.quote.collectDue), at: new Date().toISOString(), by };
@@ -699,7 +1035,7 @@ export class AfterSalesService {
       // segment, and counted by the Paymob refund check (paymob-payments.service bookSide). Refunds only.
       const viaPaymob = /^paymob$/i.test(String(body.method || '').trim());
       const method: string | undefined = viaPaymob ? 'Paymob' : normalizeVaultAccountLabel(body.method);
-      if (!method || !String(body.reference || '').trim() || body.confirmed !== true) throw new BadRequestException('حدد الخزنة ومرجع الحركة وأكد تنفيذها فعليًا');
+      if (!method || !String(body.reference || '').trim() || body.confirmed !== true) throw new BadRequestException('حدّد الخزنة ومرجع الحركة، وأكّد أنها تمت فعلًا');
       if (viaPaymob) {
         if (body.kind !== 'refund') throw new BadRequestException('Paymob للرد فقط — التحصيل والتسوية تُسجَّل في خزنة أخرى');
         const original: any = await this.connection.collection('transactions').findOne({ _id: this.id(row.originalTransactionId) }, { session: ctx.session });
@@ -716,12 +1052,12 @@ export class AfterSalesService {
         // Through Bosta the difference is the shipment's COD — it arrives in Bosta's transfer («carrier»).
         if (w.fulfillmentChannel !== 'direct') throw new BadRequestException('فرق العميل تحصّله بوسطة مع الشحنة — سجّله في تسوية بوسطة عند وصول التحويل');
         const replacementTx: any = await this.connection.collection('transactions').findOne({ _id: this.id(w.replacementTxId) }, { session: ctx.session });
-        if (pendingDepositRequests(replacementTx)) throw new ConflictException('عربون على فرق الاستبدال بانتظار موافقة المدير؛ اعتمده أو ارفضه أولًا');
+        if (pendingDepositRequests(replacementTx)) throw new ConflictException('عربون على فرق الاستبدال بانتظار الموافقة؛ اعتمده أو ارفضه أولًا');
         amount = advanceRemaining(q.collectDue, replacementTx);
         if (amount <= 0) throw new ConflictException('فرق الاستبدال مدفوع بالكامل كعربون');
       } else if (body.kind === 'carrier') {
-        if (w.fulfillmentChannel === 'direct') throw new BadRequestException('التنفيذ المباشر لا توجد له تسوية ناقل');
-        if (!w.receivedAt || row.requestKind === 'exchange' && !w.replacementDeliveredAt || w.carrierSettlement) throw new ConflictException('تسوية الناقل بعد اكتمال الشحنة والاستلام ولمرة واحدة');
+        if (w.fulfillmentChannel === 'direct') throw new BadRequestException('التسليم المباشر في المخزن لا يحتاج إلى تسوية مع شركة الشحن');
+        if (!w.receivedAt || row.requestKind === 'exchange' && !w.replacementDeliveredAt || w.carrierSettlement) throw new ConflictException('تُسجَّل تسوية بوسطة مرة واحدة، بعد اكتمال الشحنة والاستلام');
         const cost = Number(body.actualCost);
         if (!Number.isFinite(cost) || cost < 0) throw new BadRequestException('تكلفة بوسطة غير صالحة');
         // Bundled sales: Bosta collected their remaining in the same waybill, so the same transfer carries it.
@@ -740,6 +1076,12 @@ export class AfterSalesService {
         // (exchange fee + each bundled sale's shipping) and booked once, on the replacement.
         const customerShip = money(q.customerFee + bundled.reduce((n: number, b: any) => n + Number(b.shipCharged || 0), 0));
         await this.connection.collection('transactions').updateOne({ _id: this.id(financialId) }, { $inc: { shipLoss: Math.max(0, money(cost - customerShip)), shipSaving: Math.max(0, money(customerShip - cost)) } }, { session: ctx.session });
+      } else if (body.kind === 'overpayment') {
+        // What the customer paid above the corrected amount (a fee typed by mistake): refunded once the money is in.
+        if (!w.overpayment || w.overpayment.refunded) throw new ConflictException('لا يوجد مبلغ زائد مستحق للعميل أو رُدّ بالفعل');
+        if (w.shipment && !w.carrierSettlement) throw new ConflictException('سجّل تسوية بوسطة أولًا؛ المبلغ الزائد يُرد بعد وصول تحويلها');
+        if (!w.shipment && w.fulfillmentChannel === 'direct' && w.quote.collectDue && !w.collection) throw new ConflictException('سجّل تحصيل فرق العميل أولًا');
+        amount = -Number(w.overpayment.amount); source = 'رد مرتجع';
       } else throw new BadRequestException('نوع التسوية غير صالح');
       const entry = amount ? await this.vault.addSystemEntry(amount, method, `خدمة ما بعد البيع ${w.ref} — ${body.kind} — ${body.reference}`,
         new Date().toISOString().slice(0, 10), source, w.ref, { customer: row.client }, by, { afterSalesId: String(row._id), reference: body.reference,
@@ -752,6 +1094,7 @@ export class AfterSalesService {
         ...(amount < q.collectDue ? { advance: money(q.collectDue - amount) } : {}) };
       const snapshot = { amount: Math.abs(amount), method, reference: body.reference, vaultEntryId: entry ? String(entry._id) : null, at: new Date().toISOString(), by };
       if (body.kind === 'refund') w.refund = snapshot;
+      if (body.kind === 'overpayment') w.overpayment = { ...w.overpayment, refunded: snapshot };
       if (body.kind === 'collection') w.collection = { ...w.collection, ...snapshot };
       if (body.kind === 'carrier') {
         w.carrierSettlement = { ...w.carrierSettlement, vaultEntryId: snapshot.vaultEntryId, net: amount };
@@ -771,12 +1114,41 @@ export class AfterSalesService {
         'afterSales.collection': w.collection } }, { session: ctx.session });
     });
   }
+  /**
+   * «تصحيح الرسوم» (admin): a customer fee typed by mistake (#3095: the amount still due was typed as the fee).
+   * Recomputes the quote with the same rule as the request form, re-totals the replacement invoice, and records
+   * what the customer paid above the corrected amount as `workflow.overpayment` — refunded through settlement.
+   * Refused once money was settled for this case (refund / direct collection / Bosta settlement).
+   */
+  correctFee(id: string, body: any, actor: any) {
+    return this.mutate(id, 'fee-corrected', body, actor, async (row, ctx, by) => {
+      const w = row.workflow;
+      if (w.refund || w.collection || w.carrierSettlement || w.overpayment?.refunded) throw new ConflictException('سُوّيت المبالغ في هذا الطلب؛ لا يمكن تصحيح الرسوم بعد التسوية');
+      if (String(body.note || '').trim().length < 5) throw new BadRequestException('اكتب سبب تصحيح الرسوم');
+      if (body.confirmed !== true) throw new BadRequestException('أكّد تصحيح الرسوم');
+      const replacement: any = w.replacementTxId ? await this.connection.collection('transactions').findOne({ _id: this.id(w.replacementTxId) }, { session: ctx.session }) : null;
+      if (w.replacementTxId && !replacement) throw new ConflictException('فاتورة البديل غير موجودة');
+      if (replacement && pendingDepositRequests(replacement)) throw new ConflictException('عربون على فرق الاستبدال بانتظار الموافقة؛ اعتمده أو ارفضه أولًا');
+      const fix = feeCorrection({ kind: row.requestKind, reason: row.reason, quote: w.quote, newFee: Number(body.customerFee),
+        paidOnDifference: replacement ? advancePaid(replacement) : 0, waybillCod: w.shipment?.exchangeCod ?? null });
+      w.feeCorrections = [...(w.feeCorrections || []), { from: w.quote.customerFee, to: fix.quote.customerFee, overpayment: fix.overpayment, note: String(body.note).trim().slice(0, 1000), by, at: new Date().toISOString() }];
+      w.quote = { ...w.quote, ...fix.quote };
+      w.overpayment = fix.overpayment > 0 ? { amount: fix.overpayment } : null;
+      if (replacement) {
+        const total = money(Number(fix.quote.replacement) - Number(fix.quote.discount || 0) + Number(fix.quote.customerFee));
+        const remaining = money(Math.max(0, total - Number(replacement.deposit || 0)));
+        await this.connection.collection('transactions').updateOne({ _id: replacement._id }, { $set: { total, shipCost: fix.quote.customerFee, remaining, payStatus: remaining > 0 ? 'معلق' : 'مكتمل' } }, { session: ctx.session });
+        ctx.afterCommit.push(() => this.transactions.notifyAfterSalesTransactionChanged(String(replacement._id)));
+      }
+    });
+  }
   exception(id: string, body: any, actor: any) {
     this.permit(actor, 'transaction');
     return this.mutate(id, body.resolve === true ? 'exception-resolved' : 'exception', body, actor, async row => {
-      if (!String(body.note || '').trim()) throw new BadRequestException('حدد المشكلة أو إجراء معالجتها');
+      if (!String(body.note || '').trim()) throw new BadRequestException('اكتب المشكلة أو ما تم لحلّها');
       if (body.resolve === true && actor.role !== 'admin') throw new ForbiddenException();
       row.workflow.exception = body.resolve === true ? null : body.note;
+      row.workflow.exceptionSource = body.resolve === true ? null : 'staff'; row.workflow.exceptionCode = null;
     });
   }
   async report(from?: string, to?: string) {

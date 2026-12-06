@@ -466,6 +466,9 @@ async function decideShopifyEdit(id, approve) {
   _spEditDecisionsBusy.add(id);
   try {
     qs('#soulia-modal-overlay')?.classList.add('shopify-edit-decision');
+    const requestId = order.editRequest.id;
+    // The deposit-approval feel (owner, Dec 5, 2026): the confirm button works in place — spinner + «جارٍ القبول…»
+    // → a drawn check «تم قبول التعديل» → the window closes. A refusal keeps the window open with the button back.
     const decision = showConfirm(spEditText(approve ? 'قبول التعديلات المعروضة وتطبيقها على الطلب؟' : 'رفض التعديلات مع إبقاء الطلب كما هو؟',
       approve ? 'Approve the displayed changes and apply them to the order?' : 'Reject these changes and keep the order unchanged?'), {
       title: esc(spEditText(approve ? 'قبول تعديل الطلب' : 'رفض تعديل الطلب', approve ? 'Approve order edit' : 'Reject order edit')) + ' #' + esc(order.ref),
@@ -473,14 +476,22 @@ async function decideShopifyEdit(id, approve) {
       rows: (order.editRequest.changes || []).map(change => [change, '']),
       confirmLabel: spEditText(approve ? 'قبول التعديل' : 'رفض التعديل', approve ? 'Approve edit' : 'Reject edit'),
       cancelLabel: spEditText('رجوع للمراجعة', 'Back to review'),
+      busyLabel: spEditText(approve ? 'جارٍ القبول…' : 'جارٍ الرفض…', approve ? 'Approving…' : 'Rejecting…'),
+      doneLabel: spEditText(approve ? 'تم قبول التعديل' : 'تم رفض التعديل', approve ? 'Edit approved' : 'Edit rejected'),
+      onConfirm: () => api(`/shopify/orders/${id}/edit-request/${requestId}/${approve ? 'approve' : 'reject'}`, {
+        method: 'PATCH', body: JSON.stringify({ reason }),
+      }),
     });
     qs('#soulia-modal-confirm')?.focus?.();
     const accepted = await decision;
     if (!accepted) return;
-    await api(`/shopify/orders/${id}/edit-request/${order.editRequest.id}/${approve ? 'approve' : 'reject'}`, {
-      method: 'PATCH', body: JSON.stringify({ reason }),
-    });
     closeModal();
+    // Like the deposit's review card: the decided request's row fades out of the approvals list before the redraw.
+    const row = [...document.querySelectorAll('[data-appr-key]')].find(el => el.dataset.apprKey === 'shopify-edit:' + id);
+    if (row?.offsetParent && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      row.classList.add('is-leaving');
+      await new Promise(r => setTimeout(r, 260));
+    }
     await loadShopifyOrders();
     if (currentPage === 'approvals') renderApprovals();
     toast(spEditText(approve ? 'تم قبول التعديل وإشعار الموظف' : 'تم رفض التعديل وإشعار الموظف', approve ? 'Edit approved; employee notified.' : 'Edit rejected; employee notified.'));
