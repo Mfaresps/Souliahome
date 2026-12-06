@@ -11,7 +11,7 @@ describe('Client list privacy', () => {
 
   it('page 1 is open; page 2+ is refused without the permission, even with a search', async () => {
     await ctrl.list('1', '', staff());
-    expect(svc.list).toHaveBeenCalledWith(1, false, '');
+    expect(svc.list).toHaveBeenCalledWith(1, false, '', '', '', false);   // no segment, no governorate, no figures
     await expect(ctrl.list('2', '', staff())).rejects.toThrow(ForbiddenException);
     await expect(ctrl.list('2', 'a', staff())).rejects.toThrow(ForbiddenException);
     const err = await ctrl.list('3', '', staff()).catch(e => e);
@@ -22,9 +22,9 @@ describe('Client list privacy', () => {
 
   it('the permission (and admin) browse every page with the total', async () => {
     await ctrl.list('7', '', staff('clients-browse'));
-    expect(svc.list).toHaveBeenLastCalledWith(7, true, '');
+    expect(svc.list).toHaveBeenLastCalledWith(7, true, '', '', '', false);   // browsing never brings the admins' figures
     await ctrl.list('9', '', { user: { role: 'admin' } });
-    expect(svc.list).toHaveBeenLastCalledWith(9, true, '');
+    expect(svc.list).toHaveBeenLastCalledWith(9, true, '', '', '', true);
   });
 
   it('browsing implies viewing clients', () => {

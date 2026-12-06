@@ -29,6 +29,8 @@ import { SupplierLedgerService } from '../supplier-ledger/supplier-ledger.servic
 import { SrAllocationService } from './allocation.service';
 import { ProductsService } from '../products/products.service';
 import { allocateReturnOffset } from '../shared/purchase-settlement.util';
+import { LABEL_SIZES } from '../inventory-units/inventory-unit.constants';
+import { purchaseDayOf, returnLabelItems, returnLabelPurchaseIds, returnLabelsAllowed, ReturnLabelPurchase } from './supplier-return-labels.util';
 
 const VAULT_AR_LABELS = ['كاش', 'فودافون كاش', 'Instapay', 'تحويل بنكي'] as const;
 
@@ -113,6 +115,26 @@ export class SupplierReturnsService {
     const product = await this.srModel.db.collection('products').findOne({ _id: new Types.ObjectId(data.unit.productId) },
       { projection: { name: 1, code: 1 } });
     return { unit: data.unit, product, supplierReturn: data.supplierReturn };
+  }
+
+  /** Read only: what the printed «مرتجع / RETURN» labels of this return say, and the label sizes of the QR printing. */
+  async labels(id: string) {
+    const r = await this.findById(id);
+    if (!returnLabelsAllowed(r)) throw new BadRequestException('لا تُطبع ملصقات لمرتجع مرفوض أو ملغي أو معكوس');
+    const oid = (ids: string[]) => ids.filter((x) => /^[a-f\d]{24}$/i.test(x)).map((x) => new Types.ObjectId(x));
+    const db = this.srModel.db;
+    const unitIds = (r.items || []).flatMap((item) => (item.units || []).map((u) => String(u.unitId)));
+    const units = unitIds.length ? await db.collection('inventoryunits').find({ _id: { $in: oid(unitIds) } }, { projection: { 'origin.purchaseTransactionId': 1 } }).toArray() : [];
+    const unitPurchase = new Map<string, string>(units.map((u: any) => [String(u._id), String(u.origin?.purchaseTransactionId || '')]));
+    const invoices = await db.collection('transactions').find({ _id: { $in: oid(returnLabelPurchaseIds(r, unitPurchase)) } },
+      { projection: { ref: 1, date: 1, transactionDate: 1 } }).toArray();
+    const purchases = new Map<string, ReturnLabelPurchase>(invoices.map((t: any) => [String(t._id), { ref: String(t.ref || ''), date: purchaseDayOf(t) }]));
+    return {
+      id: String(r._id), returnNumber: r.returnNumber, supplierName: r.supplierName, status: r.status,
+      reason: r.reason, reasonDetails: r.reasonDetails || '',
+      items: returnLabelItems(r, unitPurchase, purchases),
+      sizes: LABEL_SIZES.map(({ id: sizeId, widthMm, heightMm }) => ({ id: sizeId, widthMm, heightMm })),
+    };
   }
 
   async linkPieces(id: string, dto: UpdateSupplierReturnDto, by: string, actorId: string, context?: DatabaseWriteContext): Promise<SupplierReturnOrderDocument> {

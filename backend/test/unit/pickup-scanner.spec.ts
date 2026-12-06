@@ -14,7 +14,7 @@ function fixture() {
   let at = 0;
   let operation = 0;
   const c: any = {
-    _pwSelId: 'order', _pucoColType: 'prep', currentLang: 'en', _pwPickState: () => state,
+    _pwSelId: 'order', _pucoColType: 'prep', _pickupOrders: [order], currentLang: 'en', _pwPickState: () => state,
     _pucoGetGroup: () => ({ orders: [order] }), _pwEnsurePickLines: jest.fn().mockResolvedValue(undefined),
     _pwLoadPickSummary: jest.fn().mockImplementation(async () => state.summary), _pwAutoPrepareScannedOrder: jest.fn().mockResolvedValue(undefined),
     _pwRenderWork: jest.fn(), hasPerm: () => true, esc: String, fmtN: String, toast: jest.fn(),

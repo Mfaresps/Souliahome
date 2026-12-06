@@ -67,3 +67,6 @@ body.dark-mode .gs-unit-state[data-status="unregistered"] .gs-unit-status{backgr
 .gs-unit-dialog .iu-scanner [data-scan-location]{margin-top:12px}
 .gs-unit-dialog .iu-scanner details{margin-top:16px;padding-top:12px;border-top:1px solid var(--border,#dde5e0)}
 @media(max-width:560px){.gs-unit-dialog{padding:14px;border-radius:16px}.gs-unit-dialog .iu-scanner{padding:14px}.gs-unit-dialog .iu-scanner form{grid-template-columns:1fr}.gs-unit-dialog .iu-scanner form>label:nth-of-type(2),.gs-unit-dialog .iu-scanner form>[data-scan-submit]{grid-column:1;grid-row:auto}.gs-unit-dialog .iu-scanner form>label:nth-of-type(2){flex-wrap:wrap}.gs-unit-dialog .iu-scanner form>[data-scan-submit]{width:100%}}
+
+.gs-unit-result .gs-unit-available.is-zero{background:#fdecea;color:#b42318}
+body.dark-mode .gs-unit-result .gs-unit-available.is-zero{background:#3a1714;color:#f58a80}

@@ -46,11 +46,11 @@ describe('The same order state is rendered across application views', () => {
     expect(cancelled).toContain('العميل ألغى الطلب');
     expect(cancelled).toContain('role="status"');
     expect(cancelled).toContain('الرقم غلط');
-    expect(cancelled).toContain(lang === 'en' ? 'Open follow-up trail' : 'فتح مسار المتابعة');
-    expect(cancelled).not.toContain(lang === 'en' ? 'Add note or call' : 'إضافة ملاحظة أو مكالمة');
+    expect(cancelled).toContain(lang === 'en' ? 'Open trail' : 'فتح المسار');
+    expect(cancelled).not.toContain(lang === 'en' ? 'Note or call' : 'ملاحظة أو مكالمة');
     const active = context._spPeekFuHtml({ cancelled: false });
     expect(active).not.toContain('sp-pk-fu-outcome');
-    expect(active).toContain(lang === 'en' ? 'Add note or call' : 'إضافة ملاحظة أو مكالمة');
+    expect(active).toContain(lang === 'en' ? 'Note or call' : 'ملاحظة أو مكالمة');
   });
   it.each([
     { status: 'pending' },

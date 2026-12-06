@@ -108,6 +108,7 @@
     camera: '<path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/>',
     download: '<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"/><circle cx="7" cy="7" r="1.2"/>',
     info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
     pdf: '<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15h6M12 12v6"/>',
   };
@@ -243,6 +244,7 @@
         ${priced ? `<th class="rs-c-value">${L('القيمة', 'Value')} <small>EGP</small></th>` : ''}
         <th class="rs-c-status">${L('الحالة', 'Status')}</th>
         <th class="rs-c-by">${L('بواسطة', 'By')}</th>
+        <th class="rs-c-act"></th>
       </tr></thead>
       <tbody>${rows.map((r) => {
         const names = (r.lines || []).map((l) => `${l.name} ×${l.qty ?? '—'}`).join(' · ');
@@ -254,6 +256,7 @@
           ${priced ? `<td class="rs-c-value"><bdi>${money(docTotal(r))}</bdi></td>` : ''}
           <td class="rs-c-status">${statusPill(r.status)}</td>
           <td class="rs-c-by rs-muted">${E(r.createdBy || '')}</td>
+          <td class="rs-c-act">${hasLabels(r) ? `<button type="button" class="btn-icon btn-outline" data-rs-act="row-labels" data-id="${E(r._id)}" title="${E(L('طباعة ملصقات المرتجع', 'Print return labels'))}" aria-label="${E(L('طباعة ملصقات المرتجع', 'Print return labels'))}">${ico('tag', 15)}</button>` : ''}</td>
         </tr>`;
       }).join('')}</tbody></table></div>
       ${rows.length !== state.rows.length ? `<p class="rs-count">${L(`يُعرض ${N(rows.length)} من ${N(state.rows.length)}`, `Showing ${N(rows.length)} of ${N(state.rows.length)}`)}</p>` : ''}`;
@@ -464,8 +467,14 @@
     closeModal();
     if (photoFails) toastErr(L(`تم حفظ البيان، لكن تعذّر حفظ ${N(photoFails)} صورة — افتحه وأعد إضافتها`, `Statement saved, but ${N(photoFails)} photo(s) failed — open it and add them again`));
     else toastOk(ed.doc ? L(`تم حفظ تعديلات ${doc.number}`, `${doc.number} updated`) : L(`تم إنشاء البيان ${doc.number}`, `Statement ${doc.number} created`));
-    openView(doc._id, doc);
+    // A new statement: its pieces are in hand now, so their labels come first, then the details.
+    if (!ed.doc && hasLabels(doc)) openLabels(doc._id, { created: true, onClose: () => openView(doc._id, doc) });
+    else openView(doc._id, doc);
   }
+
+  // ── RTV piece labels (supplier-return-labels.js, the accounting return's own label window) ──
+  const hasLabels = (d) => !!window.SupplierReturnLabels && lineQty(d) > 0;
+  function openLabels(id, opts) { window.SupplierReturnLabels.open(id, { source: 'statement', ...opts }); }
 
   async function cancelEditor() {
     const ed = state.ed;
@@ -577,6 +586,7 @@
           ${can('delete') ? `<button type="button" class="btn btn-outline btn-sm rs-danger" data-rs-act="delete">${ico('trash', 14)}<span>${L('حذف', 'Delete')}</span></button>` : ''}
           <span class="rs-spacer"></span>
           ${photosCount ? `<button type="button" class="btn btn-outline btn-sm" data-rs-act="photos-download">${ico('download', 14)}<span>${L(`تحميل الصور (${N(photosCount)})`, `Download photos (${N(photosCount)})`)}</span></button>` : ''}
+          ${hasLabels(d) ? `<button type="button" class="btn btn-outline btn-sm" data-rs-act="labels">${ico('tag', 14)}<span>${L('ملصقات المرتجع', 'Return labels')}</span></button>` : ''}
           ${can('export') ? `<button type="button" class="btn btn-outline btn-sm" data-rs-act="print" data-kind="pdf">${ico('pdf', 14)}<span>PDF</span></button>
           <button type="button" class="btn btn-outline btn-sm" data-rs-act="print" data-kind="print">${ico('print', 14)}<span>${L('طباعة', 'Print')}</span></button>` : ''}
           ${editable ? `<button type="button" class="btn btn-primary btn-sm" data-rs-act="edit">${ico('edit', 14)}<span>${L('تعديل', 'Edit')}</span></button>` : ''}
@@ -770,12 +780,15 @@ ${gallery ? `<div class="ph"><h2>${L('صور توثيقية', 'Photos')}</h2>${g
       case 'photo-open': openPhoto(t.dataset.att); break;
       case 'photos-download': downloadPhotos(); break;
       case 'print': printStatement(t.dataset.kind); break;
+      case 'row-labels': openLabels(t.dataset.id); break;
+      // One window at a time: the details step aside and come back when the labels close.
+      case 'labels': { const d = state.view; if (d) { closeModal(); openLabels(d._id, { onClose: () => openView(d._id, d) }); } break; }
     }
   });
 
   document.addEventListener('keydown', (e) => {
     const row = e.target.closest && e.target.closest('tr.rs-row');
-    if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openView(row.dataset.id); return; }
+    if (row && !e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openView(row.dataset.id); return; }
     const input = e.target.closest && e.target.closest('[data-rs-prod]');
     if (!input) return;
     const list = document.querySelector(`[data-rs-prod-list="${input.dataset.rsProd}"]`);

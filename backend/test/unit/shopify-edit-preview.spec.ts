@@ -6,7 +6,7 @@ function preview(admin = false, delegated = false) {
   const listeners: Record<string, any> = {};
   let overlay: any;
   const document: any = { activeElement: { focus: jest.fn() },
-    querySelector: () => null, addEventListener: (event, handler) => { listeners[event] = handler; },
+    querySelector: () => null, querySelectorAll: () => [], addEventListener: (event, handler) => { listeners[event] = handler; },
     removeEventListener: event => { delete listeners[event]; },
     body: { append: el => { overlay = el; } } };
   const element = () => {
@@ -154,7 +154,7 @@ it('renders legacy arrow changes with labelled before and after values and escap
 });
 
 function decisionPreview() {
-  const ui = preview(true);
+  const ui: any = preview(true);
   const classList = { add: jest.fn(), remove: jest.fn(), contains: () => true };
   ui.env.qs = selector => selector === '#sp-edit-rejection-reason'
     ? { dataset: { orderId: 'o1' }, value: 'Wrong quantity' } : { classList };
@@ -163,6 +163,7 @@ function decisionPreview() {
   ui.env.closeModal = jest.fn(); ui.env.loadShopifyOrders = jest.fn(async () => {});
   ui.env.api = jest.fn(async () => ({ success: true }));
   ui.env.showConfirm = jest.fn(async () => false);
+  ui.accept = async (_q, opts) => { await opts.onConfirm(); return true; };   // the app's dialog runs onConfirm in place, then resolves true
   ui.env.confirm = jest.fn(() => { throw new Error('Native dialogs must not be used'); });
   ui.env.prompt = jest.fn(() => { throw new Error('Native dialogs must not be used'); });
   return ui;
@@ -180,7 +181,7 @@ it('shows an in-app approval dialog with the changes and allows returning withou
 });
 
 it('submits approval only after the custom confirmation and rejection with its inline reason', async () => {
-  const ui = decisionPreview(); ui.env.showConfirm.mockResolvedValue(true);
+  const ui = decisionPreview(); ui.env.showConfirm.mockImplementation(ui.accept);
   await ui.env.decideShopifyEdit('o1', true);
   expect(ui.env.api).toHaveBeenLastCalledWith('/shopify/orders/o1/edit-request/r1/approve', expect.objectContaining({ method: 'PATCH' }));
   await ui.env.decideShopifyEdit('o1', false);
@@ -190,7 +191,7 @@ it('submits approval only after the custom confirmation and rejection with its i
 
 it('blocks repeated clicks while an admin is deciding', async () => {
   const ui = decisionPreview(); let resolveDecision: any;
-  ui.env.showConfirm.mockImplementation(() => new Promise(resolve => { resolveDecision = resolve; }));
+  ui.env.showConfirm.mockImplementation((q, opts) => new Promise(resolve => { resolveDecision = resolve; }).then(() => ui.accept(q, opts)));
   const first = ui.env.decideShopifyEdit('o1', true);
   await ui.env.decideShopifyEdit('o1', true);
   expect(ui.env.showConfirm).toHaveBeenCalledTimes(1);

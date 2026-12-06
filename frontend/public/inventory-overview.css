@@ -132,6 +132,16 @@ body.dark-mode{
 .invo-pop-fact small{grid-column:2;color:var(--muted);font-size:.72rem}
 .invo-pop-action{margin-top:8px;width:100%}
 
+/* Pieces «available» under their code that the balance does not cover. */
+.invo-gap{display:inline-block;align-self:flex-start;margin-top:5px;padding:2px 8px;border:0;border-radius:999px;background:var(--invo-warn-bg);color:var(--invo-warn);font:inherit;font-size:.7rem;font-weight:600;line-height:1.5;white-space:nowrap;cursor:pointer}
+.invo-gap:hover,.invo-gap:focus-visible{text-decoration:underline}
+.invo-tab-gap .invo-tab-dot{display:inline-block;background:var(--invo-warn)}
+.invo-gap-figures{margin:0 0 8px;font-size:.78rem;color:var(--text)}
+.gs-unit-gap{margin-top:12px;padding:12px;border-radius:12px;background:var(--invo-warn-bg);font-size:.8rem}
+.gs-unit-gap>strong{display:block;margin-bottom:6px;color:var(--invo-warn);font-size:.88rem}
+.gs-unit-gap p.invo-pop-help,.gs-unit-gap p.invo-gap-figures{margin:0 0 8px;color:var(--text);font-size:.78rem}
+.gs-unit-gap .invo-pop-list button{margin-top:0;min-height:0}
+
 /* The table scrolls inside its card when the window is narrow; it must never widen the page. */
 #page-inventory,#inv-panel-list,#inv-panel-list .table-card{min-width:0;max-width:100%}
 #inv-panel-list .table-card>.overflow-x{max-width:100%;overflow-x:auto}

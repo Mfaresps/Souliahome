@@ -13,6 +13,9 @@ import {
   RS_COLLECTION, RS_IMAGES_COLLECTION, RS_IMAGE_PREFIX, RS_MAX_IMAGES_PER_LINE, RS_MAX_LINES,
   RS_MAX_QTY, RS_NOTE_MAX, RS_PERMS, RS_PERM_LIST, RS_REASON_CODES, RS_STATUS_CODES,
 } from './supplier-return-statement.constants';
+import { RsLabelInvoice, rsLabelItems, rsLinePurchase } from './supplier-return-statement-labels.util';
+import { purchaseDayOf } from '../supplier-returns/supplier-return-labels.util';
+import { LABEL_SIZES } from '../inventory-units/inventory-unit.constants';
 
 export interface RsActor { userId: string; username?: string; name?: string; role?: string; perms?: string[] }
 
@@ -215,6 +218,39 @@ export class SupplierReturnStatementsService implements OnModuleInit {
   async get(user: RsActor, id: string) {
     this.require(SupplierReturnStatementsService.canView(user));
     return this.present(await this.loadDoc(id), user);
+  }
+
+  /** Read only: what the printed «RTV / مرتجع» labels of this statement say (no prices). See supplier-return-labels.js. */
+  async labels(user: RsActor, id: string) {
+    this.require(SupplierReturnStatementsService.canView(user));
+    const doc: any = await this.loadDoc(id);
+    const ld = doc.linkedDoc?.id && ID_RE.test(String(doc.linkedDoc.id)) ? doc.linkedDoc : null;
+    let linkedInvoiceId = ld?.kind === 'purchase' ? String(ld.id) : '', notBefore = '';
+    if (ld?.kind === 'po') {
+      const po: any = await this.connection.collection('purchaseorders').findOne({ _id: new ObjectId(ld.id) }, { projection: { linkedTransactionId: 1, createdDate: 1 } });
+      linkedInvoiceId = String(po?.linkedTransactionId || '');
+      notBefore = String(po?.createdDate || ld.date || '').slice(0, 10);
+    }
+    const productIds = (doc.lines || []).map((l: any) => String(l.productId || '')).filter(Boolean);
+    const codes = (doc.lines || []).map((l: any) => String(l.code || '')).filter(Boolean);
+    const rows: any[] = await this.connection.collection('transactions').find({
+      type: 'مشتريات', cancelled: { $ne: true },
+      $and: [
+        // As elsewhere: by id, else (older invoices) by the supplier's name kept in `client`.
+        { $or: [{ supplierId: doc.supplierId }, { supplierId: { $in: [null, ''] }, client: doc.supplierName }] },
+        { $or: [{ 'items.productId': { $in: productIds } }, { 'items.code': { $in: codes } }] },
+      ],
+    }, { projection: { ref: 1, date: 1, transactionDate: 1, 'items.code': 1, 'items.productId': 1 } }).toArray();
+    const invoices: RsLabelInvoice[] = rows.map((t) => ({
+      id: String(t._id), ref: String(t.ref || ''), date: purchaseDayOf(t),
+      codes: (t.items || []).map((it: any) => String(it.code || '')), productIds: (t.items || []).map((it: any) => String(it.productId || '')),
+    }));
+    const ctx = { statementDate: String(doc.date || ''), linkedInvoiceId, linkedDate: String(ld?.date || ''), linkedRef: String(ld?.ref || ''), notBefore, invoices };
+    return {
+      id: String(doc._id), returnNumber: doc.number, supplierName: doc.supplierName, status: doc.status, reason: '', reasonDetails: '',
+      items: rsLabelItems(doc, (line) => rsLinePurchase(line, ctx)),
+      sizes: LABEL_SIZES.map(({ id: sizeId, widthMm, heightMm }) => ({ id: sizeId, widthMm, heightMm })),
+    };
   }
 
   // ── Validation ──────────────────────────────────────────────────────────

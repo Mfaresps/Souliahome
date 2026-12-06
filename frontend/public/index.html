@@ -17925,7 +17925,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <link rel="stylesheet" href="/abuse-guard.css?v=1">
 <link rel="stylesheet" href="/carrier-compensation.css?v=20261206">
 <link rel="stylesheet" href="/bundle-analytics.css?v=1">
-<link rel="stylesheet" href="/supplier-return-statements.css?v=3">
+<link rel="stylesheet" href="/supplier-return-statements.css?v=4">
 <link rel="stylesheet" href="/promotions.css?v=1">
 <link rel="stylesheet" href="/shopify-kpis.css?v=20261126-report-perms">
 <link rel="stylesheet" href="/shopify-confirm-deferral.css?v=20261125-unconfirmed">
@@ -19216,6 +19216,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
         <button class="fx-btn invo-tab invo-tab-ready" data-status="ready" onclick="setInvFilter('ready',this)"><span class="invo-tab-dot"></span><span data-i18n="invTabReady">صالح للبيع</span> <span class="fx-btn-count" id="inv-count-ready">0</span></button>
         <button class="fx-btn invo-tab invo-tab-reorder" data-status="reorder" onclick="setInvFilter('reorder',this)"><span class="invo-tab-dot"></span><span data-i18n="invTabReorder">يحتاج طلب شراء</span> <span class="fx-btn-count" id="inv-count-reorder">0</span></button>
         <button class="fx-btn invo-tab invo-tab-issue" data-status="issue" onclick="setInvFilter('issue',this)"><span class="invo-tab-dot"></span><span data-i18n="invTabIssue">يحتاج مراجعة</span> <span class="fx-btn-count" id="inv-count-issue">0</span></button>
+        <button class="fx-btn invo-tab invo-tab-gap" data-status="gap" onclick="setInvFilter('gap',this)" hidden><span class="invo-tab-dot"></span><span data-i18n="invTabGap">أكواد خارج الرصيد</span> <span class="fx-btn-count" id="inv-count-gap">0</span></button>
         <button class="fx-btn invo-tab invo-tab-negative" data-status="negative" onclick="setInvFilter('negative',this)"><span class="invo-tab-dot"></span><span data-i18n="invTabNegative">رصيد سالب</span> <span class="fx-btn-count" id="inv-count-negative">0</span></button>
         <button class="fx-btn invo-tab invo-tab-inactive" data-status="inactive" onclick="setInvFilter('inactive',this)"><span class="invo-tab-dot"></span><span data-i18n="invTabInactive">متوقف</span> <span class="fx-btn-count" id="inv-count-inactive">0</span></button>
       </div>
@@ -29915,7 +29916,7 @@ const TRANSLATIONS = {
   sortNameAsc:{ar:'الاسم: أ ← ي',en:'Name: A → Z'},
   sortReadyDesc:{ar:'الصالح للبيع أولًا',en:'Ready to sell first'},
   invTabReady:{ar:'صالح للبيع',en:'Ready to sell'},invTabReorder:{ar:'يحتاج طلب شراء',en:'Needs a purchase order'},
-  invTabIssue:{ar:'يحتاج مراجعة',en:'Needs attention'},invTabNegative:{ar:'رصيد سالب',en:'Negative balance'},invTabInactive:{ar:'متوقف',en:'Discontinued'},
+  invTabIssue:{ar:'يحتاج مراجعة',en:'Needs attention'},invTabGap:{ar:'أكواد خارج الرصيد',en:'Codes outside the balance'},invTabNegative:{ar:'رصيد سالب',en:'Negative balance'},invTabInactive:{ar:'متوقف',en:'Discontinued'},
   invColReady:{ar:'صالح للبيع',en:'Ready to sell'},invColReadyTip:{ar:'القطع التي يمكن بيعها الآن',en:'Pieces you can sell now'},
   invColReserved:{ar:'محجوز لطلبات',en:'Reserved for orders'},invColReservedTip:{ar:'مباعة في فواتير مؤكدة وتنتظر شركة الشحن',en:'Sold on confirmed invoices, waiting for the carrier'},
   invColIssue:{ar:'يحتاج مراجعة',en:'Needs attention'},invColIssueTip:{ar:'تالفة أو مفقودة أو بانتظار الفحص',en:'Damaged, lost or awaiting inspection'},
@@ -51898,7 +51899,8 @@ function _invAdjustmentReason() {
   return [preset, details].filter(Boolean).join(' — ');
 }
 
-function openInventoryAdjustModal() {
+/** `preset` {productId, qty, warehouse}: opened on one product with a proposed quantity (inventory-overview.js). */
+function openInventoryAdjustModal(preset) {
   if (!isAdmin()) { toast(t('errAdminOnlyAction'), true); return; }
   _iapRows = [];
   _iapActive = -1;
@@ -51944,14 +51946,26 @@ function openInventoryAdjustModal() {
   _iapRender('');
   const warehouseSelect = qs('#adj-warehouse');
   if (warehouseSelect) warehouseSelect.onchange = () => { _iapRender(qs('#inv-adj-search')?.value || ''); qs('#inv-adj-product').value = ''; qs('#inv-adj-selected').hidden = true; };
-  setTimeout(() => qs('#inv-adj-search')?.focus(), 80);
+  const applyPreset = () => {
+    if (!preset?.productId || !qs('#inv-adj-product')) return false;
+    const wanted = _iapSource().find(p => String(p._id) === String(preset.productId));
+    if (!wanted) return false;
+    qs('#inv-adj-search').value = wanted.code || wanted.name;
+    _iapRender(qs('#inv-adj-search').value);
+    _iapPick(_iapRows.findIndex(p => String(p._id) === String(preset.productId)));
+    qs('#inv-adj-qty').value = preset.qty;
+    qs('#inv-adj-reason-choice').value = 'invAdjReasonCount';
+    return true;
+  };
+  if (warehouseSelect && preset?.warehouse && [...warehouseSelect.options].some(o => o.value === preset.warehouse)) warehouseSelect.value = preset.warehouse;
+  if (!applyPreset()) setTimeout(() => qs('#inv-adj-search')?.focus(), 80);
   // المخزن قد لا يكون محمّلاً إن فُتحت النافذة قبل اكتمال تحميل الصفحة — يُجلب ثم تُعاد
   // الفلترة بما كتبه المستخدم فعلاً، لا بنص فارغ، حتى لا يُمحى بحثه أثناء الانتظار.
   if (!_iapSource().length) {
     api('/transactions/inventory')
       .then((data) => {
         inventoryCache = data;
-        if (qs('#inv-adj-list')) _iapRender(qs('#inv-adj-search')?.value || '');
+        if (qs('#inv-adj-list') && !applyPreset()) _iapRender(qs('#inv-adj-search')?.value || '');
       })
       .catch(() => {});
   }
@@ -53081,11 +53095,11 @@ function renderInventory() {
 
   // Tab counts
   const counts = IO ? IO.counts(inv) : { all: totalItems };
-  for (const key of ['all', 'ready', 'reorder', 'issue', 'negative', 'inactive']) {
+  for (const key of ['all', 'ready', 'reorder', 'issue', 'gap', 'negative', 'inactive']) {
     const el = qs('#inv-count-' + key); if (el) el.textContent = fmtN(counts[key] || 0);
     const tab = qs(`#inv-toolbar .fx-btn[data-status="${key}"]`);
     // An empty problem tab is hidden: there is nothing to look at there.
-    if (tab && ['negative', 'issue', 'inactive'].includes(key)) tab.hidden = !counts[key] && invFilter !== key;
+    if (tab && ['negative', 'issue', 'gap', 'inactive'].includes(key)) tab.hidden = !counts[key] && invFilter !== key;
   }
 
   const tokens = normalizeUiSearch(qs('#inv-search-input')?.value || '').split(/\s+/).filter(Boolean);
@@ -77331,6 +77345,7 @@ function renderSpSupplierReturnsPanel(list) {
         <button class="btn-icon btn-outline" title="${escHtml(t('supViewBtn'))}" onclick="showSupplierReturnDetail('${esc(r._id)}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
         ${canEdit ? `<button class="btn-icon btn-outline" title="${escHtml(t('edit'))}" onclick="openEditSupplierReturnModal('${esc(r._id)}')"${_lockRet}><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>` : ''}
         <button class="btn-icon btn-outline" title="${escHtml(t('supPoPrint'))}" onclick="printSupplierReturn('${esc(r._id)}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></button>
+        ${window.SupplierReturnLabels?.rowButton(r) || ''}
         ${canSubmit ? `<button class="btn btn-primary btn-sm" style="font-size:.72rem" onclick="submitSupplierReturn('${esc(r._id)}')"${_lockRet}>${t('supSrSubmitBtn')}</button>` : ''}
         ${canComplete ? `<button class="btn btn-primary btn-sm" style="font-size:.72rem;background:var(--green,#10b981)" onclick="completeSupplierReturn('${esc(r._id)}')"${_lockRet}>${t('supSrCompleteBtn')}</button>` : ''}
         ${canCancel ? `<button class="btn-icon btn-outline" style="color:var(--red);border-color:rgba(239,68,68,.4)" title="${escHtml(t('supSrCancelTitle'))}" onclick="cancelSupplierReturn('${esc(r._id)}')"${_lockRet}><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg></button>` : ''}
@@ -77350,7 +77365,7 @@ function renderSpSupplierReturnsPanel(list) {
           <th style="padding:7px 8px;text-align:right;width:90px">${t('supPoColItems')}</th>
           <th style="padding:7px 8px;text-align:center">${t('supSrColValue')}</th>
           <th style="padding:7px 8px;text-align:right;width:90px">${t('status')}</th>
-          <th style="padding:7px 8px;width:190px"></th>
+          <th style="padding:7px 8px;width:222px"></th>
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>
@@ -77853,6 +77868,7 @@ async function srwSubmit(asDraft) {
   });
   const btn = qs('#srw-next-btn');
   if (btn) btn.disabled = true;
+  let createdReturn = null;
   try {
     if (srWizard.editingId) {
       await api('/supplier-returns/' + srWizard.editingId, {
@@ -77865,7 +77881,7 @@ async function srwSubmit(asDraft) {
       });
       toast('تم حفظ التعديلات');
     } else {
-      const createdReturn = await api('/supplier-returns', {
+      createdReturn = await api('/supplier-returns', {
         method: 'POST',
         body: JSON.stringify({
           supplierId: srWizard.supplier._id, supplierName: srWizard.supplier.name,
@@ -77886,6 +77902,8 @@ async function srwSubmit(asDraft) {
     // renderSupplierProfile() would otherwise have to bounce the user off a tab it just selected.
     if (canSeeSupTab('sreturns')) _spActiveTab = 'sreturns';
     renderSupplierProfile();
+    // The pieces are in the operator's hands now: offer their «مرتجع / RETURN» labels.
+    if (!asDraft && createdReturn?._id) window.SupplierReturnLabels?.open(createdReturn._id, { created: true });
   } catch (e) {
     toast('خطأ: ' + e.message, true);
   } finally {
@@ -78198,6 +78216,7 @@ function showSupplierReturnDetail(id) {
     <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
       ${['مسودة','معلق'].includes(r.status) ? `<button class="btn btn-outline" onclick="closeModal();openEditSupplierReturnModal('${esc(r._id)}')">تعديل</button>` : ''}
       <button class="btn btn-outline" onclick="printSupplierReturn('${esc(r._id)}')">طباعة</button>
+      ${window.SupplierReturnLabels?.detailButton(r) || ''}
       ${r.status === 'مكتمل' && !r.reversal ? `<button class="btn btn-outline" style="color:var(--red);border-color:rgba(239,68,68,.4)" onclick="reverseSupplierReturn('${esc(r._id)}')"${supLockAttr(canManageSupReturns())}>عكس المرتجع</button>` : ''}
       <button class="btn btn-outline" onclick="closeModal()">إغلاق</button>
     </div>
@@ -125109,7 +125128,7 @@ function _spRenderHistoryTab() {
 <script src="/manager-otp.js?v=1"></script>
 <script src="/browse-access.js?v=3"></script>
 <script src="/abuse-guard.js?v=2"></script>
-<script src="/supplier-return-statements.js?v=6"></script>
+<script src="/supplier-return-statements.js?v=7"></script>
 <script src="/bundle-analytics.js?v=2"></script>
 <script src="/promotions.js?v=6"></script>
 <script src="/push-navigation.js"></script>
@@ -125127,6 +125146,8 @@ function _spRenderHistoryTab() {
 <link rel="stylesheet" href="/inventory-units.css?v=20261119-unregistered">
 <link rel="stylesheet" href="/supplier-return-pieces.css?v=20261020-1">
 <script src="/supplier-return-pieces.js?v=20261123-scan-input"></script>
+<link rel="stylesheet" href="/supplier-return-labels.css?v=20261206-1">
+<script src="/supplier-return-labels.js?v=20261206-2"></script>
 <link rel="stylesheet" href="/legacy-stock-labels.css?v=20261020-2">
 <link rel="stylesheet" href="/product-stocktake.css?v=20261027-1">
 <script src="/barcode-input.js?v=20261129-loud"></script>
@@ -125134,12 +125155,12 @@ function _spRenderHistoryTab() {
 <script src="/inventory-errors.js?v=20261020-pack-origin"></script>
 <link rel="stylesheet" href="/inventory-scanner.css?v=20261020-sreturn">
 <script src="/inventory-scanner.js?v=20261123-scanner-layout-2"></script>
-<link rel="stylesheet" href="/global-search-scanner.css?v=20261123-scanner-layout-2">
-<script src="/global-search-scanner.js?v=20261123-scanner-layout-2"></script>
+<link rel="stylesheet" href="/global-search-scanner.css?v=20261206-stock-gap">
+<script src="/global-search-scanner.js?v=20261206-stock-gap"></script>
 <link rel="stylesheet" href="/warehouses.css?v=20261103-neutral-surfaces">
 <script src="/warehouses.js?v=20261103-purchase-location"></script>
-<link rel="stylesheet" href="/inventory-overview.css?v=20261115-1">
-<script src="/inventory-overview.js?v=20261115-1"></script>
+<link rel="stylesheet" href="/inventory-overview.css?v=20261206-gap">
+<script src="/inventory-overview.js?v=20261206-gap"></script>
 <link rel="stylesheet" href="/inventory-stale-pieces.css?v=20261115-1">
 <script src="/inventory-stale-pieces.js?v=20261115-1"></script>
 <link rel="stylesheet" href="/warehouse-layout.css?v=20261103-neutral-surfaces">

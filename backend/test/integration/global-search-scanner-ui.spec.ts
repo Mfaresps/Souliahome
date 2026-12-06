@@ -18,7 +18,7 @@ describe('Global search shared unit scanner in Chromium', () => {
   function handleGlobalSearch(q){queries.push(q)}function debouncedGlobalSearch(q){handleGlobalSearch(q)}
   const shortcut=document.createElement('kbd');shortcut.className='shell-search-shortcut';shortcut.textContent='Ctrl K';document.querySelector('.search-wrap').append(shortcut);
   async function api(path,options={}){const r=await fetch('/api'+path,{...options,headers:{'Content-Type':'application/json'}});const d=await r.json();if(!r.ok){const e=new Error(d.message);e.status=r.status;throw e}return d}
-  </script><script src="/order-status.js"></script><script src="/barcode-input.js"></script><script src="/inventory-scanner.js"></script><script src="/global-search-scanner.js"></script></body></html>`;
+  </script><script src="/order-status.js"></script><script src="/barcode-input.js"></script><script src="/inventory-scanner.js"></script><script src="/inventory-overview.js"></script><script src="/global-search-scanner.js"></script></body></html>`;
   beforeAll(async () => {
     browser = await puppeteer.launch({ headless: true, timeout: 20000 });
     server = createServer(async (req, res) => {
@@ -47,10 +47,11 @@ describe('Global search shared unit scanner in Chromium', () => {
         const assignment = ['reserved','picking','prepared','shipped','delivered'].includes(status) ? {transactionId:'507f1f77bcf86cd799439040',lineId:'line-1'} : null;
         if (url.pathname === '/api/inventory-units/' + barcode) { res.end(JSON.stringify({unit:{_id:id,barcode,productId:'product-1',warehouseCode:'Main',status,displayStatus:mode==='order-delivered'?'delivered':status,assignment},purchaseInvoice:{transactionId:'507f1f77bcf86cd799439041',ref:'PUR-88',date:'2026-10-17',createdAt:'2026-10-17T10:00:00Z'},assignmentOrder:assignment && mode !== 'missing-order' ? {transactionId:assignment.transactionId,ref:'2773',client:'Fatma Hassan',pickupStatus:mode==='order-delivered'?'Delivered':'Preparing',date:'2026-10-20'} : null}));return; }
         if (url.pathname.startsWith('/api/products/')) { res.end(JSON.stringify({ _id: 'product-1', name: '<img src=x onerror=alert(1)> Basket', code: 'Code 02', sellPrice: 249.5, buyPrice: 50, size: 'Large', colors: ['Red'], ...(mode === 'slow-stock' ? {imageUrl:'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="30" height="30"/%3E'} : {}) })); return; }
-        if(url.pathname==='/api/transactions/inventory'){res.end(JSON.stringify([]));return;}
+        if(url.pathname==='/api/transactions/inventory'){res.end(JSON.stringify([{_id:'product-1',code:'Code 02',current:mode==='stock-gap'?0:3,minStock:1}]));return;}
+        if(url.pathname==='/api/transactions/inventory/breakdown'){res.end(JSON.stringify({'product-1':{byWarehouse:{MAIN:{reserved:1,reservedOrders:[],damaged:0,lost:0,inspection:0,coded:1}},incoming:0,incomingOrders:[],unscanned:[{id:'507f1f77bcf86cd799439042',ref:'3178',client:'Sara',qty:1,at:'2026-11-23T19:47:06Z'}]}}));return;}
         res.end(JSON.stringify({ total:3,units: [{ _id: id, barcode, productId: 'product-1', warehouseCode: 'Main', status: mode==='stale-search'?'available':status,assignment,product: { name: 'Basket', code: 'Code 02' } }] })); return;
       }
-      if (['/order-status.js', '/barcode-input.js', '/inventory-scanner.js', '/inventory-scanner.css', '/global-search-scanner.js', '/global-search-scanner.css', '/navigation-shell.css', '/vendor/zxing-browser-0.2.1.min.js'].includes(url.pathname)) {
+      if (['/order-status.js', '/inventory-overview.js', '/barcode-input.js', '/inventory-scanner.js', '/inventory-scanner.css', '/global-search-scanner.js', '/global-search-scanner.css', '/navigation-shell.css', '/vendor/zxing-browser-0.2.1.min.js'].includes(url.pathname)) {
         res.setHeader('Content-Type', url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript'); res.end(readFileSync(publicDir + url.pathname)); return;
       }
       res.statusCode = 404; res.end();
@@ -93,15 +94,26 @@ describe('Global search shared unit scanner in Chromium', () => {
     expect(await page.$eval('.gs-unit-available', el => el.textContent)).toContain('loading');
     await page.waitForFunction(() => {const image=document.querySelector<HTMLImageElement>('.gs-product-image');return image?.complete && image.naturalWidth>0;}, {timeout:1200});
     expect(await page.$eval('.gs-product-image', el => [(el as HTMLImageElement).loading,(el as HTMLImageElement).fetchPriority])).toEqual(['eager','high']);
-    expect(requests.filter(row => row.path === '/api/inventory-units' && !row.data)).toHaveLength(1);
-    await page.waitForFunction(() => document.querySelector('.gs-unit-available')?.textContent === 'Available to sell: 3');
+    expect(requests.filter(row => row.path === '/api/transactions/inventory')).toHaveLength(1);
+    await page.waitForFunction(() => document.querySelector('.gs-unit-available')?.textContent === 'Ready to sell: 3');
+  });
+  it('shows the inventory page figures and explains a code the balance does not cover', async () => {
+    mode='stock-gap'; await open(); await scan(); await result();
+    await page.waitForSelector('.gs-unit-gap');
+    expect(await page.$eval('.gs-unit-available', el => [el.textContent, el.classList.contains('is-zero')])).toEqual(['Ready to sell: 0', true]);
+    expect(await page.$eval('.gs-unit-stock', el => el.textContent)).toBe('In stock: 1'); // balance 0 + 1 reserved
+    const note = await page.$eval('.gs-unit-gap', el => el.textContent);
+    expect(note).toContain('#3178'); expect(note).toContain('Ask an admin');
+    mode=''; await page.reload(); await open(); await scan(); await result();
+    await page.waitForFunction(() => document.querySelector('.gs-unit-available')?.textContent === 'Ready to sell: 3');
+    expect(await page.$('.gs-unit-gap')).toBeNull();
   });
   it('keeps the identified product when stock fails and retries only stock without validating again', async () => {
     mode='failed-stock'; await open(); await scan(); await result();
     await page.waitForSelector('.gs-unit-available button');
     expect(await page.$eval('.gs-unit-price', el=>el.textContent)).toContain('249.50');
     mode=''; await page.click('.gs-unit-available button');
-    await page.waitForFunction(() => document.querySelector('.gs-unit-available')?.textContent === 'Available to sell: 3');
+    await page.waitForFunction(() => document.querySelector('.gs-unit-available')?.textContent === 'Ready to sell: 3');
     expect(scans()).toHaveLength(1);
   });
   it('preserves ordinary general search and requests no camera/scan on typing', async () => {

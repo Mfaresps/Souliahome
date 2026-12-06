@@ -115,6 +115,7 @@ describe('Shopify discount survives apply, redraw and reopening', () => {
       const _spOfferCtx=()=>({}), _offerSummaryOf=()=>null, _offerTagHtml=String, _shopifyEditItems=[]; // offers are covered by their own browser checks
       const _saleShipDisc=(o)=>Math.min(Math.max(0,Number(o&&o.shippingDiscount)||0),Math.max(0,Number(o&&o.shipCost)||0),Math.max(0,Number(o&&o.discount)||0)); // shipping-discount-mirror.spec checks the real one
       ${extractFn(src, '_spDepositOf')}
+      ${extractFn(src, '_spPaidMethodsText')}
       ${extractFn(src, '_spOrderMoney')}
       ${extractFn(src, '_spDiscSummaryHtml')}
       return _spDiscSummaryHtml(grand,0,0,0,_spOrderMoney({},grand,0,false));

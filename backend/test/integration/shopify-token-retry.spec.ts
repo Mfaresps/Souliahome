@@ -30,9 +30,15 @@ describe('Shopify API renewable token retry', () => {
     expect((await admin.listOrders()).success).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(2); expect(request).toHaveBeenCalledTimes(2);
   });
-  it('does not attempt token renewal for a permissions failure', async () => {
-    const { admin, fetch, request } = service([403]);
+  // Dec 4, 2026: a cached token issued before a scope was added answers 403 until it is renewed.
+  it('renews once after a permissions failure, so a scope added to the app takes effect', async () => {
+    const { admin, fetch, request } = service([403, 200]);
+    expect((await admin.listOrders()).success).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(2); expect(request).toHaveBeenCalledTimes(2);
+  });
+  it('a permission the app really lacks still fails, after that one renewal', async () => {
+    const { admin, fetch, request } = service([403, 403]);
     expect((await admin.listOrders()).success).toBe(false);
-    expect(fetch).toHaveBeenCalledTimes(1); expect(request).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2); expect(request).toHaveBeenCalledTimes(2);
   });
 });

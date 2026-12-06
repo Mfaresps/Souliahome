@@ -190,6 +190,47 @@ describe('Supplier return statements — supplier prices and photos', () => {
   });
 });
 
+describe('Supplier return statement labels', () => {
+  const dates = (r: any) => r.items.map((i: any) => [i.code, i.pieces.length, i.pieces[0].purchaseDate, i.pieces[0].purchaseRef]);
+
+  it('one label per piece with its line reason and purchase date, nothing written, no prices', async () => {
+    const before = await snapshot();
+    const doc: any = await service.create(admin, { supplierId: String(supplierId), date: '2026-11-13', lines: [
+      line(productA, { qty: 3, reason: 'other', reasonNote: 'لون باهت' }), line(productB, { qty: 1 }), line(productB, { qty: null, reason: '' })] });
+    const labels: any = await service.labels(viewerOnly, doc._id);
+    // productA was on the supplier's invoice of 11/11; productB on none; a line without a quantity prints nothing.
+    expect(dates(labels)).toEqual([['CUS-1', 3, '2026-11-11', '900020'], ['BAG-2', 1, '', '']]);
+    expect(labels.items.map((i: any) => [i.reason, i.reasonDetails])).toEqual([['أخرى', 'لون باهت'], ['عيب تصنيع', '']]);
+    expect(new Set(labels.items.flatMap((i: any) => i.pieces.map((p: any) => p.key))).size).toBe(4);
+    expect(labels.sizes.map((x: any) => x.id)).toContain('50x25');
+    expect(JSON.stringify(labels)).not.toMatch(/unitPrice|priceSource/);
+    await expect(service.labels(nobody, doc._id)).rejects.toThrow('صلاحية');
+    await service.remove(admin, doc._id);
+    await expect(service.labels(admin, doc._id)).rejects.toThrow('غير موجود');
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it('an invoice later than the statement, cancelled, or of another supplier is never its purchase date', async () => {
+    const extra = [
+      { _id: oid(), type: 'مشتريات', supplierId: String(supplierId), client: 'مصنع النور', ref: 'late', date: '2026-11-20', items: [{ code: 'CUS-1' }] },
+      { _id: oid(), type: 'مشتريات', supplierId: String(supplierId), client: 'مصنع النور', ref: 'void', date: '2026-11-12', cancelled: true, items: [{ code: 'CUS-1' }] },
+      { _id: oid(), type: 'مشتريات', supplierId: String(otherSupplierId), client: 'مصنع النور', ref: 'other', date: '2026-11-12', items: [{ code: 'CUS-1' }] },
+    ];
+    await connection.collection('transactions').insertMany(extra as any);
+    try {
+      const of = async (date: string, linkedDoc: any, product = productA) => {
+        const d: any = await service.create(admin, { supplierId: String(supplierId), date, linkedDoc, lines: [line(product)] });
+        return dates(await service.labels(admin, d._id))[0].slice(2);
+      };
+      expect(await of('2026-11-13', null)).toEqual(['2026-11-11', '900020']);
+      expect(await of('2026-11-25', null)).toEqual(['2026-11-20', 'late']);
+      expect(await of('2026-11-25', { kind: 'purchase', id: String(purchaseId) })).toEqual(['2026-11-11', '900020']);   // the chosen invoice wins
+      expect(await of('2026-11-13', { kind: 'po', id: String(poId) })).toEqual(['2026-11-11', '900020']);               // the order's delivery
+      expect(await of('2026-11-13', { kind: 'po', id: String(poId) }, productB)).toEqual(['2026-11-10', 'PO-0007']);    // not invoiced yet: the order's own date
+    } finally { await connection.collection('transactions').deleteMany({ _id: { $in: extra.map((x) => x._id) } as any }); }
+  });
+});
+
 describe('Supplier return statement helpers', () => {
   it('formats numbers, cleans text and reports the first incomplete line', () => {
     expect(formatRsNumber(1)).toBe('SR 00001');

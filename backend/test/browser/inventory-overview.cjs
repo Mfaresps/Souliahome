@@ -14,12 +14,14 @@ const stock = [
   row('p-issue', 'ISS-1', 'Has damage', 5),                             // 1 damaged + 1 lost + 1 inspection → ready 2 → low
   row('p-out', 'OUT-1', 'Sold out', 0),                                 // incoming 10 → out, covered
   row('p-reorder', 'RO-1', 'Needs buying', 1),                          // low, nothing incoming → reorder
+  row('p-gap', 'GAP-1', 'Coded but zero', 0),                           // 1 available code, balance 0 (order left unscanned)
   row('p-neg', 'NEG-1', 'Negative', -19, { isActive: false }),
   row('p-inact', 'IN-1', 'Old stock', 3, { isActive: false }),
 ];
 const breakdown = {
   'p-res': { byWarehouse: { MAIN: { reserved: 2, reservedOrders: [{ id: 'aaaaaaaaaaaaaaaaaaaaaaaa', ref: '3150', client: 'Mona', qty: 2, stage: 'Preparing' }], damaged: 0, lost: 0, inspection: 0 } }, incoming: 0, incomingOrders: [] },
   'p-issue': { byWarehouse: { MAIN: { reserved: 0, reservedOrders: [], damaged: 1, lost: 1, inspection: 1 } }, incoming: 0, incomingOrders: [] },
+  'p-gap': { byWarehouse: { MAIN: { reserved: 0, reservedOrders: [], damaged: 0, lost: 0, inspection: 0, coded: 1 } }, incoming: 0, incomingOrders: [], unscanned: [{ id: 'bbbbbbbbbbbbbbbbbbbbbbbb', ref: '3178', client: 'Sara', qty: 1, at: '2026-11-23T19:47:06Z' }] },
   'p-out': { byWarehouse: {}, incoming: 10, incomingOrders: [{ id: 'po1', poNumber: 'PO-2026-013', supplier: 'Talla Home', qty: 10, status: 'معلق', expected: '2026-11-20' }] },
 };
 (async () => {
@@ -33,7 +35,8 @@ const breakdown = {
     await page.setViewport({ width: 1440, height: 900 });
     await page.evaluateOnNewDocument(() => {
       localStorage.setItem('token', 'inventory-overview-test');
-      localStorage.setItem('user', JSON.stringify({ name: 'Owner', role: 'admin', perms: [] }));
+      for (const id of ['', 'undefined', 'u1']) localStorage.setItem('soulia-push-prompt:' + id, 'dismissed');
+      localStorage.setItem('user', JSON.stringify({ _id: 'u1', name: 'Owner', role: 'admin', perms: [] }));
     });
     await page.setRequestInterception(true);
     page.on('request', request => {
@@ -42,7 +45,7 @@ const breakdown = {
       const respond = data => request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
       if (pathname === '/api/transactions/inventory') return respond(stock);
       if (pathname === '/api/transactions/inventory/breakdown') return respond(breakdown);
-      if (pathname === '/api/auth/me') return respond({ name: 'Owner', role: 'admin', perms: [] });
+      if (pathname === '/api/auth/me') return respond({ _id: 'u1', name: 'Owner', role: 'admin', perms: [] });
       if (pathname === '/api/settings') return respond({ lang: 'ar' });
       if (pathname === '/api/notifications' || pathname === '/api/notifications/preferences') return respond({ preferences: { enabled: false }, subscriptions: [] });
       if (pathname === '/api/products') return respond(stock);
@@ -53,7 +56,7 @@ const breakdown = {
     });
     await page.goto(origin + '/#inventory', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => typeof currentPage !== 'undefined' && currentPage === 'inventory' && !document.querySelector('#splash-screen'));
-    await page.waitForFunction(() => window.InvOverview?.loaded() && document.querySelectorAll('#inv-tbody .inv-row').length === 7);
+    await page.waitForFunction(() => window.InvOverview?.loaded() && document.querySelectorAll('#inv-tbody .inv-row').length === 8);
     await new Promise(r => setTimeout(r, 300));
 
     const read = () => page.evaluate(() => [...document.querySelectorAll('#inv-tbody .inv-row')].map(tr => ({
@@ -75,7 +78,7 @@ const breakdown = {
     ok(by['OK-1'].label.includes('متوفر'), 'plenty in stock');
 
     // Ready-to-sell first: active rows by ready desc, discontinued last.
-    ok(JSON.stringify(rows.map(r => r.key)) === JSON.stringify(['OK-1', 'RES-1', 'ISS-1', 'RO-1', 'OUT-1', 'IN-1', 'NEG-1']), 'default sort: ready to sell first, discontinued last: ' + rows.map(r => r.key));
+    ok(JSON.stringify(rows.map(r => r.key)) === JSON.stringify(['OK-1', 'RES-1', 'ISS-1', 'RO-1', 'GAP-1', 'OUT-1', 'IN-1', 'NEG-1']), 'default sort: ready to sell first, discontinued last: ' + rows.map(r => r.key));
 
     // Summary cards.
     const cards = await page.$$eval('#inv-summary-cards .invo-card:not(.is-money)', els => els.map(el => el.querySelector('.invo-card-val').textContent.trim()));
@@ -83,9 +86,9 @@ const breakdown = {
 
     // Tabs.
     const counts = await page.$$eval('#inv-toolbar .invo-tab', els => Object.fromEntries(els.map(el => [el.dataset.status, el.hidden ? 'hidden' : el.querySelector('.fx-btn-count').textContent.trim()])));
-    ok(counts.all === '7' && counts.ready === '4' && counts.reorder === '2' && counts.issue === '1' && counts.negative === '1' && counts.inactive === '2', 'tab counts ' + JSON.stringify(counts));
+    ok(counts.all === '8' && counts.ready === '4' && counts.reorder === '3' && counts.issue === '1' && counts.negative === '1' && counts.inactive === '2', 'tab counts ' + JSON.stringify(counts));
     await page.click('#inv-toolbar [data-status="reorder"]');
-    ok(JSON.stringify((await read()).map(r => r.key)) === '["ISS-1","RO-1"]', 'reorder tab: low with nothing incoming (the sold-out one is covered by a PO)');
+    ok(JSON.stringify((await read()).map(r => r.key)) === '["ISS-1","RO-1","GAP-1"]', 'reorder tab: low with nothing incoming (the sold-out one is covered by a PO)');
     await page.evaluate(() => setInvFilter('low', null));
     ok(await page.$eval('#inv-toolbar [data-status="reorder"]', el => el.classList.contains('active')), 'old «low» link opens the reorder tab');
     await page.evaluate(() => window.InvOverview.setFilter('reserved'));
@@ -102,6 +105,25 @@ const breakdown = {
     await page.click('#inv-tbody tr[data-key="OUT-1"] [data-invo-open="incoming"]');
     ok(/PO-2026-013/.test(await page.$eval('.invo-pop', el => el.textContent)), 'incoming popover lists the purchase order');
     await page.keyboard.press('Escape');
+
+    // Available codes the balance does not cover: named on the row, explained, fixed from the adjustment window.
+    ok(/1 بكود خارج الرصيد/.test(await page.$eval('#inv-tbody tr[data-key="GAP-1"] .invo-gap', el => el.textContent)), 'row names the code outside the balance');
+    ok((await page.$$('#inv-tbody .invo-gap')).length === 1, 'only the mismatched product is marked');
+    ok(await page.$eval('#inv-toolbar [data-status="gap"]', el => !el.hidden && el.querySelector('.fx-btn-count').textContent === '1'), 'its tab counts it');
+    await page.click('#inv-toolbar [data-status="gap"]');
+    ok(JSON.stringify((await read()).map(r => r.key)) === '["GAP-1"]', 'the tab lists only it');
+    await new Promise(r => setTimeout(r, 500));
+    await page.click('#inv-tbody tr[data-key="GAP-1"] .invo-gap');
+    const gapText = await page.$eval('.invo-pop', el => el.textContent.replace(/\s+/g, ' '));
+    ok(/الأكواد المتاحة 1/.test(gapText) && /الرصيد يغطي 0/.test(gapText) && /#3178/.test(gapText), 'popover: figures and the unscanned order: ' + gapText);
+    await page.screenshot({ path: path.join(output, 'gap-ar.png') });
+    await page.click('.invo-pop .invo-pop-action');
+    await page.waitForSelector('#inv-adj-form');
+    ok(await page.evaluate(() => document.querySelector('#inv-adj-product').value === 'p-gap' && document.querySelector('#inv-adj-qty').value === '1' && document.querySelector('#inv-adj-reason-choice').value === 'invAdjReasonCount'), 'adjustment window filled with the product, +1 and the count reason');
+    await page.screenshot({ path: path.join(output, 'gap-adjust-ar.png') });
+    await page.evaluate(() => { closeModal(); openInventoryAdjustModal(); });
+    ok(await page.evaluate(() => !document.querySelector('#inv-adj-product').value && !document.querySelector('#inv-adj-qty').value), 'the ordinary adjustment window still opens empty');
+    await page.evaluate(() => { closeModal(); setInvFilter('all', null); });
 
     // Global search states the same figures as the inventory page.
     const searchLine = await page.evaluate(() => {
@@ -154,7 +176,7 @@ const breakdown = {
     await page.setViewport({ width: 390, height: 844 });
     await page.evaluate(() => { currentLang = 'ar'; document.documentElement.dir = 'rtl'; applyLang(); document.body.classList.remove('dark-mode'); renderInventory(); });
     await new Promise(r => setTimeout(r, 300));
-    ok(await page.$$eval('#inv-mobile-list .invo-card-row', els => els.length === 7), 'phone cards');
+    ok(await page.$$eval('#inv-mobile-list .invo-card-row', els => els.length === 8), 'phone cards');
     ok(await page.$eval('#inv-mobile-list .invo-card-row.is-low', el => /يحتاج مراجعة 3/.test(el.textContent)), 'phone card names what needs attention');
     ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll at 390');
     ok(await page.$$eval('#inv-mobile-list .invo-card-row', cards => cards.every(card => {

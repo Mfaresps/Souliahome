@@ -18,7 +18,7 @@ function fixture(rows: any[] = [], filters: Record<string, string> = {}) {
     followUps: rows, qs: (selector: string) => elements[selector],
     t: (key: string) => key, _fuStatusLabel: (s: string) => s,
     esc: (s: string) => s, fmtN: (n: number) => String(n),
-    initFilterSelects: () => {}, fselSyncAll: () => {}, document: {},
+    initFilterSelects: () => {}, fselSyncAll: () => {}, fselSync: () => {}, document: {},
     _fuIsSettled: (f: any) => f.cancelled || ['تم حل المشكلة', 'تمت المتابعة', 'تمت عملية التأكيد', 'العميل ألغى الطلب'].includes(f.status),
   };
   runInNewContext(html.slice(start, end) + '\n' + html.slice(renderStart, renderEnd) + '\n}', context);

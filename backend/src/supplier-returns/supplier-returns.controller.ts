@@ -69,6 +69,10 @@ export class SupplierReturnsController {
     return this.supplierReturnsService.backfillInvoiceOffsets(body || {}, req.user.name || req.user.username);
   }
 
+  /** Content of the printed «مرتجع / RETURN» piece labels (read only). */
+  @Get(':id/labels')
+  labels(@Param('id') id: string) { return this.supplierReturnsService.labels(id); }
+
   @Get(':id')
   async findOne(@Param('id') id: string) {
     return this.supplierReturnsService.findById(id);

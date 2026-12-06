@@ -227,6 +227,40 @@ routes `/paymob/*`, registered inside ShopifyModule); frontend `paymob.js/.css` 
   Mongo; revert-checked: dropping the receipt-id guard, the shipping-kept rule or the overpayment limit each fails),
   `test/browser/paymob.cjs` (80, ar/en, dark, 390; #3354 quick view + deposit-log window; header controls neither overlap nor spill; settings card, key save/refuse; wordmark never white-on-white). **Not deployed; not run against a live order end to end.**
 
+## Supplier Return Labels — «ملصقات المرتجع», RTV (Dec 6, 2026)
+
+Owner's request: after a supplier return, print a label per returned piece. `frontend/public/supplier-return-labels.js/.css`
+(`window.SupplierReturnLabels.open(id)`, classes `srl-*`), read-only `GET /supplier-returns/:id/labels`, rules in
+`supplier-returns/supplier-return-labels.util.ts`. Prints only; records nothing, moves nothing.
+- Label (owner's order): **RTV** (Return To Vendor) in letters as large as the room allows, under it «مرتجع», product name,
+  «السبب», «تاريخ الشراء». Sizes = `LABEL_SIZES` of the QR printing (default 50×25, last one remembered per device).
+- ⚠ The date is the piece's OWN purchase invoice (`inventoryunits.origin`), not the invoice the cost was charged to (FIFO may
+  charge an older one: SR-2026-0005). The cost allocation is the fallback for a piece with no known invoice.
+- Window: per product a −/+ count and a button per piece (code + date); all chosen at first. Opens by itself after a return is
+  created (not a draft); later from the returns list (tag icon) or the return's details. None for rejected / cancelled / reversed.
+- ⚠ `fit()`: the text is laid out first (shrinks, then 2-line cut + a note), RTV takes what is left, never under ~30%.
+- Tests: `test/unit/supplier-return-labels.spec.ts` (5), `test/browser/supplier-return-labels.cjs` (131; every size, ar/en dark/390,
+  real PDF page size). **Not tried on a label printer.**
+- **Same labels for «بيان مرتجع» (owner, same day)**: `open(id, {source:'statement', onClose})` → `GET /supplier-return-statements/:id/labels`
+  (any statement perm, no prices; `supplier-return-statement-labels.util.ts`). Reason = each line's own. No piece identities, so the
+  date per line = the linked invoice (or the one the linked order became) if it holds the product → the supplier's newest invoice of it up to the
+  statement's date → the linked document's own date (a PO not invoiced yet) → «غير مسجّل». Opens after a NEW statement is saved (draft included — every statement
+  starts as one), then shows the statement; also from its details («ملصقات المرتجع») and a list button. Identical pieces (no code, one
+  date) are chosen by count only. ⚠ `fit()` measures equal labels once. Tests: 2 cases in `supplier-return-statements.service.spec.ts`,
+  `test/browser/supplier-return-statement-labels.cjs` (36).
+
+## «أكواد خارج الرصيد» — a Piece Scans «متاحة» While Stock Is 0 (Dec 6, 2026)
+
+Code 12: the scan card said «متاح للبيع: 1 / الرصيد: 0». #3178 was prepared «بدون مسح»: the sale left the balance, but no
+piece was linked, so its code stayed «available». Local copy: 16 products. The balance is still computed from transactions only.
+- The scan card (global-search-scanner.js) now shows `InvOverview.facts` («صالح للبيع» / «في المخزن»), never the count of available pieces.
+- Breakdown: `byWarehouse.*.coded` (available pieces) and `unscanned` (live orders prepared without a scan since the product's oldest
+  available piece was registered). `facts().gap` = coded − (balance − needs attention). Row chip, tab «أكواد خارج الرصيد», and a notice in
+  the scan card: figures, the orders, «تصحيح الرصيد» (admin → `openInventoryAdjustModal({productId, qty, warehouse})`, filled, not saved).
+- ⚠ Display only. A missing piece must NOT be added (it left with the unscanned order); marking it «مفقودة» subtracts it twice from ready.
+- Not done: linking a left-behind code to its unscanned order; stopping «بدون مسح» when every piece has a code. No data was changed.
+- Tests: 1 case each in `inventory-breakdown.spec.ts`, `global-search-scanner-ui.spec.ts`; `inventory-overview.cjs` (43).
+
 ## Complaints: an Employee Chooses «خطة الحل», a Manager Approves the Request (Dec 6, 2026)
 
 Owner's request. «خطة الحل» was admin-only. New staff permission **`complaints-plan`** (Roles page ← خدمة العملاء, implies

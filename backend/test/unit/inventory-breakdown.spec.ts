@@ -43,6 +43,21 @@ describe('inventory breakdown', () => {
     expect(out.p2.incomingOrders.map(o => o.poNumber)).toEqual(['PO-1', 'PO-2']);
   });
 
+  it('names the unscanned orders that left an available code behind (Code 12 / #3178)', () => {
+    const skip = (at: string, extra: any = {}) => ({ active: true, sku: 'A', quantity: 1, at, ...extra });
+    const out = buildInventoryBreakdown({ ...base,
+      coded: [{ productId: 'p1', warehouseCode: 'main', count: 1, since: new Date('2026-11-23T13:21:59Z') }],
+      unscannedSales: [
+        { _id: 'old', ref: '3122', pickingExceptions: [skip('2026-11-13T19:00:00Z')] },          // before the piece existed
+        { _id: 'hit', ref: '3178', client: 'X', pickingExceptions: [skip('2026-11-23T19:47:06Z'), skip('2026-11-23T19:48:06Z'), skip('2026-11-23T19:49:00Z', { active: false })] },
+        { _id: 'gone', ref: '3200', cancelled: true, pickingExceptions: [skip('2026-11-24T10:00:00Z')] },
+        { _id: 'other', ref: '3201', pickingExceptions: [skip('2026-11-24T10:00:00Z', { sku: 'B' })] },  // B has no coded piece
+      ] });
+    expect(out.p1.byWarehouse.MAIN.coded).toBe(1);
+    expect(out.p1.unscanned).toEqual([{ id: 'hit', ref: '3178', client: 'X', qty: 2, at: '2026-11-23T19:48:06Z' }]);
+    expect(out.p2).toBeUndefined();
+  });
+
   it('treats an after-sales shipment as dispatched', () => {
     expect(saleAwaitingDispatch(sale({ afterSalesBundle: { shipment: { at: 'x' } } }))).toBe(false);
     expect(saleAwaitingDispatch(sale({ pickupStatus: 'Ready' }))).toBe(true);

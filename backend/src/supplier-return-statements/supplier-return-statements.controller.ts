@@ -28,6 +28,10 @@ export class SupplierReturnStatementsController {
   @Get(':id')
   get(@Req() req: any, @Param('id') id: string) { return this.service.get(req.user, id); }
 
+  /** Content of the printed «RTV / مرتجع» piece labels (read only). */
+  @Get(':id/labels')
+  labels(@Req() req: any, @Param('id') id: string) { return this.service.labels(req.user, id); }
+
   @Patch(':id')
   update(@Req() req: any, @Param('id') id: string, @Body() body: any) { return this.service.update(req.user, id, body); }
 

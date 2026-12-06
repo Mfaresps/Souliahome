@@ -25,6 +25,7 @@ function build(data: {
   const txs = data.transactions || [];
   const db = {
     collection: (name: string) => ({
+      aggregate: () => chain([]),
       find: () => chain(({
         transactions: txs.filter(t => t.type === 'مبيعات' && !t.cancelled),
         products: data.products,

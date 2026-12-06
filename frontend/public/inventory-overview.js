@@ -7,6 +7,8 @@
  *   Needs attention (يحتاج مراجعة) = damaged + lost + awaiting inspection still inside the balance
  *   Ready to sell (صالح للبيع)   = max(0, balance − needs attention)
  *   Incoming  (وارد)            = purchase orders not received yet
+ *   Codes outside the balance (أكواد خارج الرصيد) = pieces «available» under their code that the balance
+ *     does not cover — an order left without its piece being scanned.
  * Unconfirmed Shopify orders are not counted anywhere (owner's decision).
  * Display only: the balance itself (`current`) is unchanged.
  */
@@ -27,6 +29,7 @@
     lost: ['Lost', 'مفقودة'],
     inspection: ['Awaiting inspection', 'بانتظار الفحص'],
     incoming: ['Incoming', 'وارد'],
+    gap: ['Codes outside the balance', 'أكواد خارج الرصيد'],
   };
   const term = key => tr(...TERMS[key]);
 
@@ -45,6 +48,7 @@
     ready: ['Ready to sell', 'صالح للبيع'],
     reorder: ['Needs a purchase order', 'يحتاج طلب شراء'],
     issue: ['Needs attention', 'يحتاج مراجعة'],
+    gap: ['Codes outside the balance', 'أكواد خارج الرصيد'],
     negative: ['Negative balance', 'رصيد سالب'],
     inactive: ['Discontinued', 'متوقف'],
     reserved: ['Reserved for orders', 'محجوز لطلبات'],
@@ -55,15 +59,15 @@
 
   function slice(row, allWarehouses) {
     const entry = state.data?.[String(row._id)];
-    const out = { reserved: 0, damaged: 0, lost: 0, inspection: 0, orders: [] };
-    if (!entry) return { ...out, incoming: 0, pos: [] };
+    const out = { reserved: 0, damaged: 0, lost: 0, inspection: 0, coded: 0, orders: [] };
+    if (!entry) return { ...out, incoming: 0, pos: [], unscanned: [] };
     const where = allWarehouses ? '' : location();
     for (const [code, w] of Object.entries(entry.byWarehouse || {})) {
       if (where && code !== where) continue;
-      out.reserved += w.reserved || 0; out.damaged += w.damaged || 0; out.lost += w.lost || 0; out.inspection += w.inspection || 0;
+      out.reserved += w.reserved || 0; out.damaged += w.damaged || 0; out.lost += w.lost || 0; out.inspection += w.inspection || 0; out.coded += w.coded || 0;
       out.orders.push(...(w.reservedOrders || []));
     }
-    return { ...out, incoming: entry.incoming || 0, pos: entry.incomingOrders || [] };
+    return { ...out, incoming: entry.incoming || 0, pos: entry.incomingOrders || [], unscanned: entry.unscanned || [] };
   }
 
   /** Every figure the page shows for one inventory row (already scoped to the chosen warehouse). */
@@ -73,6 +77,7 @@
     const issue = s.damaged + s.lost + s.inspection;
     const ready = Math.max(0, balance - issue);
     const onHand = balance + s.reserved;
+    const gap = s.coded ? Math.max(0, s.coded - (balance - issue)) : 0;
     const min = Number(row.minStock) || 0;
     const active = row.isActive !== false;
     let key;
@@ -82,7 +87,7 @@
     else if (ready <= min) key = 'low';
     else key = 'ok';
     const reorder = active && balance >= 0 && ready <= min && ready + s.incoming <= min;
-    return { balance, ready, onHand, issue, reorder, active, min, state: key, ...s };
+    return { balance, ready, onHand, issue, gap, reorder, active, min, state: key, ...s };
   }
 
   function matches(filter, f) {
@@ -90,6 +95,7 @@
       case 'ready': return f.active && f.ready > 0;
       case 'reorder': return f.reorder;
       case 'issue': return f.issue > 0;
+      case 'gap': return f.gap > 0;
       case 'negative': return f.balance < 0;
       case 'inactive': return !f.active;
       case 'reserved': return f.reserved > 0;
@@ -116,10 +122,26 @@
     return `<span class="invo-state is-${s.tone}"><span class="invo-dot"></span>${e(tr(...s.label))}</span>${extra}`;
   }
 
+  function gapChip(f, key) {
+    return f.gap ? `<button type="button" class="invo-gap" data-invo-open="gap" data-invo-key="${e(key)}" onclick="event.stopPropagation();window.InvOverview.open(this)">${e(tr(`${f.gap} coded, outside the balance`, `${n(f.gap)} بكود خارج الرصيد`))}</button>` : '';
+  }
+  /** Why more pieces are «available» than the balance covers, and what to do about it. */
+  function gapHtml(productId, f, warehouse) {
+    const orders = f.unscanned.length
+      ? `<p class="invo-pop-help">${e(tr('Orders prepared without scanning: each one was deducted from the balance while its piece code stayed «available».', 'طلبات جُهّزت بدون مسح: خُصمت من الرصيد وبقيت أكواد القطع «متاحة».'))}</p><ul class="invo-pop-list">${f.unscanned.map(o =>
+        `<li><button type="button" onclick="window.InvOverview.openOrder('${e(o.id)}')"><bdi dir="ltr">#${e(o.ref)}</bdi><span>${e(o.client)}</span><b>× ${n(o.qty)}</b></button></li>`).join('')}</ul>`
+      : `<p class="invo-pop-help">${e(tr('No order prepared without scanning was found; the difference comes from an older movement.', 'لا يوجد طلب مُجهّز بدون مسح؛ الفرق من حركة أقدم.'))}</p>`;
+    const admin = typeof isAdmin === 'function' && isAdmin();
+    return `<p class="invo-gap-figures">${e(tr('Available codes', 'الأكواد المتاحة'))} <b>${n(f.coded)}</b> · ${e(tr('The balance covers', 'الرصيد يغطي'))} <b><bdi dir="ltr">${n(f.balance - f.issue)}</bdi></b> · ${e(tr('Difference', 'الفرق'))} <b>${n(f.gap)}</b></p>${orders}
+      <p class="invo-pop-help">${e(tr('Count the pieces. If all are here, correct the balance. If some are missing, they left with an unscanned order: do not add them.', 'عُدّ القطع فعليًا. إن كانت كلها موجودة فصحّح الرصيد، وإن نقص منها شيء فقد خرج مع طلب لم يُمسح، فلا تُضفه.'))}</p>
+      ${admin ? `<button type="button" class="btn btn-outline btn-sm invo-pop-action" onclick="window.InvOverview.fixBalance('${e(productId)}',${f.gap},'${e(warehouse || '')}')">${e(tr('Correct the balance', 'تصحيح الرصيد'))}</button>`
+        : `<p class="invo-pop-help"><b>${e(tr('Ask an admin to correct the balance.', 'اطلب من مدير النظام تصحيح الرصيد.'))}</b></p>`}`;
+  }
+
   /** Ready to sell, with one bar split into ready / reserved / needs attention. */
   function readyHtml(f, key) {
     if (f.balance < 0) {
-      return `<div class="invo-ready is-negative"><strong dir="ltr">${n(f.balance)}</strong><small>${e(tr('Balance below zero', 'الرصيد أقل من صفر'))}</small></div>`;
+      return `<div class="invo-ready is-negative"><strong dir="ltr">${n(f.balance)}</strong><small>${e(tr('Balance below zero', 'الرصيد أقل من صفر'))}</small>${gapChip(f, key)}</div>`;
     }
     if (!loaded() && state.status !== 'failed') return `<div class="invo-ready"><strong>${skeleton}</strong></div>`;
     const total = Math.max(1, f.ready + f.reserved + f.issue);
@@ -131,7 +153,7 @@
     const tip = `${term('onHand')} ${f.onHand}` + (parts.length ? ' — ' + parts.map(([l, v]) => `${l} ${v}`).join(' · ') : '');
     return `<div class="invo-ready${f.ready <= 0 && f.active ? ' is-zero' : ''}" title="${e(tip)}">
       <div class="invo-ready-line"><strong>${n(f.ready)}</strong><small class="invo-ready-of">${e(tr('of', 'من'))} <bdi>${n(f.onHand)}</bdi> ${e(tr('in stock', 'في المخزن'))}</small></div>
-      <span class="invo-bar" role="img" aria-label="${e(tip)}">${seg('is-ready', f.ready)}${seg('is-reserved', f.reserved)}${seg('is-issue', f.issue)}</span>
+      <span class="invo-bar" role="img" aria-label="${e(tip)}">${seg('is-ready', f.ready)}${seg('is-reserved', f.reserved)}${seg('is-issue', f.issue)}</span>${gapChip(f, key)}
     </div>`;
   }
 
@@ -255,6 +277,8 @@
     if (kind === 'reserved') {
       body = `<p class="invo-pop-help">${e(tr('Sold on confirmed invoices and still in the warehouse until the carrier collects them.', 'مباعة في فواتير مؤكدة وما زالت في المخزن حتى تستلمها شركة الشحن.'))}</p><ul class="invo-pop-list">${f.orders.map(o =>
         `<li><button type="button" onclick="window.InvOverview.openOrder('${e(o.id)}')"><bdi dir="ltr">#${e(o.ref)}</bdi><span>${e(o.client)}</span><em>${e(tr(...(STAGES[o.stage] || [o.stage, o.stage])))}</em><b>× ${n(o.qty)}</b></button></li>`).join('')}</ul>`;
+    } else if (kind === 'gap') {
+      body = gapHtml(String(row._id), f, location());
     } else if (kind === 'issue') {
       const line = (k, v, help) => v > 0 ? `<li class="invo-pop-fact"><b>${n(v)}</b><span>${e(term(k))}</span><small>${e(help)}</small></li>` : '';
       body = `<p class="invo-pop-help">${e(tr('Inside the balance but not sellable until reviewed.', 'داخل الرصيد لكنها غير صالحة للبيع حتى تُراجع.'))}</p><ul class="invo-pop-list">
@@ -269,7 +293,7 @@
     const pop = document.createElement('div');
     pop.className = 'invo-pop'; pop.dataset.for = kind + anchor.dataset.invoKey; pop.setAttribute('role', 'dialog');
     pop.dir = document.documentElement.dir || 'rtl';
-    pop.innerHTML = `<header><strong>${e(kind === 'issue' ? term('issue') : kind === 'reserved' ? term('reserved') : term('incoming'))}</strong><span>${e(row.name)}</span></header>${body}`;
+    pop.innerHTML = `<header><strong>${e(term(kind))}</strong><span>${e(row.name)}</span></header>${body}`;
     document.body.appendChild(pop);
     const r = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
     const left = Math.min(Math.max(8, (pop.dir === 'rtl' ? r.right - w : r.left)), innerWidth - w - 8);
@@ -311,7 +335,7 @@
 
   window.InvOverview = {
     facts, matches, compareReady, stateHtml, readyHtml, countHtml, compactHtml, summaryHtml, counts, filterLabel,
-    setFilter, open, closePop, actionsHtml, openMenu, load, refreshSoon, loaded, term, FILTERS,
+    gapHtml, setFilter, open, closePop, actionsHtml, openMenu, load, refreshSoon, loaded, term, FILTERS,
     /** For other screens (global search): the figures across every warehouse, loading them once if needed. */
     productFacts(productId) {
       const row = (inventoryCache || []).find(r => String(r._id) === String(productId));
@@ -319,7 +343,12 @@
       if (state.status === 'idle') load();
       return { ...facts(row, { allWarehouses: true }), known: loaded() };
     },
-    openOrder(id) { closePop(); if (typeof openOrderView === 'function') openOrderView(id); },
+    /** The stock-adjustment window (admins) filled with the difference; nothing is saved until confirmed there. */
+    fixBalance(productId, qty, warehouse) {
+      closePop(); document.getElementById('global-unit-scan-dialog')?.close();
+      if (typeof openInventoryAdjustModal === 'function') openInventoryAdjustModal({ productId, qty, warehouse });
+    },
+    openOrder(id) { document.getElementById('global-unit-scan-dialog')?.close(); closePop(); if (typeof openOrderView === 'function') openOrderView(id); },
     openPo(id) { closePop(); if (typeof openPoDetailModal === 'function') openPoDetailModal(id); },
     openPieces(productId) { closePop(); window.InventoryUnitLabels?.openStockUnits({ productId, warehouseCode: location() || undefined }); },
   };

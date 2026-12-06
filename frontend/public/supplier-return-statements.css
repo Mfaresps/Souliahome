@@ -23,7 +23,7 @@
 .rs-table tbody tr:last-child td{border-bottom:none}
 .rs-row{cursor:pointer;transition:background .12s}
 .rs-row:hover,.rs-row:focus-visible{background:var(--bg-alt);outline:none}
-.rs-c-no{width:110px}.rs-c-date{width:104px}.rs-c-items{width:150px}.rs-c-status{width:150px}.rs-c-by{width:120px}
+.rs-c-no{width:110px}.rs-c-date{width:104px}.rs-c-items{width:150px}.rs-c-status{width:150px}.rs-c-by{width:120px}.rs-c-act{width:58px;text-align:end!important}
 .rs-num{font-weight:600;font-variant-numeric:tabular-nums;unicode-bidi:isolate}
 .rs-muted{color:var(--muted)}
 .rs-count{margin:0;font-size:.74rem;color:var(--muted)}
@@ -159,6 +159,8 @@ body.dark-mode .rs-pill.is-resolved{background:rgba(16,185,129,.15);color:#6ee7b
   .rs-table .rs-c-doc{grid-column:1;grid-row:3;font-size:.76rem;color:var(--muted)}
   .rs-table .rs-c-date{grid-column:2;grid-row:3;justify-self:end;font-size:.76rem;color:var(--muted)}
   .rs-table .rs-c-by{display:none}
+  .rs-table .rs-c-act{grid-column:1/-1;grid-row:4;justify-self:end}
+  .rs-table .rs-c-act:empty{display:none}
 }
 
 /* Round 2 (Nov 13): product photo per line, highlighted reason, supplier prices. */

@@ -121,10 +121,10 @@
         ? new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(product.sellPrice) + tr(' EGP', ' ج.م') : tr('Unavailable', 'غير متاح');
       price.append(priceLabel, amount); details.append(price);
       const qty = document.createElement('p'); qty.className = 'gs-unit-available';
-      qty.textContent = tr('Available to sell: loading…', 'متاح للبيع: جارٍ التحميل…');
+      qty.textContent = tr('Ready to sell: loading…', 'صالح للبيع: جارٍ التحميل…');
       details.append(qty);
       const onHand = document.createElement('p'); onHand.className = 'gs-unit-stock';
-      onHand.textContent = tr('Stock on hand: loading…', 'إجمالي رصيد المخزن: جارٍ التحميل…'); details.append(onHand);
+      onHand.textContent = tr('In stock: loading…', 'في المخزن: جارٍ التحميل…'); details.append(onHand);
       if (window.ProductStocktake && hasPerm('inventory-units-view')) {
         const stocktake = document.createElement('button'); stocktake.type = 'button'; stocktake.className = 'btn btn-outline';
         stocktake.textContent = tr('Product stocktake', 'جرد المنتج');
@@ -132,30 +132,37 @@
         details.append(stocktake);
       }
       card.append(details); resultHost.append(card);
-      // Stock calculation must never hold up the product/photo. Each figure
-      // refreshes independently; a failed request leaves the identified card usable.
+      // Stock calculation must never hold up the product/photo; a failed request leaves the identified
+      // card usable. The figures are the inventory page's own (InvOverview.facts): counting the pieces
+      // marked «available» said «1» beside a balance of 0 when an order had left without a scan.
       const current = () => request === generation && dialog.open && actorId() === openingActor && allowed();
-      const refresh = (element, path, label, value) => {
-        const load = async () => {
+      const labels = [[qty, tr('Ready to sell: ', 'صالح للبيع: ')], [onHand, tr('In stock: ', 'في المخزن: ')]];
+      async function loadStock() {
+        if (!current()) return;
+        for (const [element, label] of labels) element.textContent = label + tr('loading…', 'جارٍ التحميل…');
+        details.querySelector('.gs-unit-gap')?.remove();
+        try {
+          const [stock] = await Promise.all([
+            api('/transactions/inventory', { signal: AbortSignal.timeout(10000), background: true }), window.InvOverview.load()]);
           if (!current()) return;
-          element.textContent = label + tr('loading…', 'جارٍ التحميل…');
-          try {
-            const response = await api(path, { signal: AbortSignal.timeout(10000), background: true });
-            if (!current()) return;
-            const number = value(response);
-            element.textContent = label + (number !== null && number !== undefined && Number.isFinite(Number(number))
-              ? Number(number) : tr('Unavailable', 'غير متاح'));
-          } catch {
-            if (!current()) return;
-            element.textContent = label + tr('Unavailable ', 'غير متاح ');
-            const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'btn btn-outline';
-            retry.textContent = tr('Retry', 'إعادة المحاولة'); retry.onclick = load; element.append(retry);
-          }
-        };
-        void load();
-      };
-      refresh(qty, '/inventory-units?productId=' + encodeURIComponent(row.productId) + '&status=available&limit=1', tr('Available to sell: ', 'متاح للبيع: '), response => response.total);
-      refresh(onHand, '/transactions/inventory', tr('Stock on hand: ', 'إجمالي رصيد المخزن: '), response => response.find(item => String(item._id) === String(row.productId) || item.code === product.code)?.current);
+          const item = stock.find(entry => String(entry._id) === String(row.productId));
+          if (!item || !window.InvOverview.loaded()) throw new Error('stock');
+          const f = window.InvOverview.facts(item, { allWarehouses: true });
+          qty.textContent = labels[0][1] + f.ready; qty.classList.toggle('is-zero', f.ready <= 0);
+          onHand.textContent = labels[1][1] + f.onHand;
+          if (!f.gap) return;
+          const note = document.createElement('div'); note.className = 'gs-unit-gap'; note.setAttribute('role', 'note');
+          note.innerHTML = '<strong></strong>' + window.InvOverview.gapHtml(String(row.productId), f, row.warehouseCode);
+          note.firstChild.textContent = tr('This product has codes outside the balance', 'لهذا الصنف أكواد خارج الرصيد');
+          onHand.after(note);
+        } catch {
+          if (!current()) return;
+          for (const [element, label] of labels) element.textContent = label + tr('Unavailable ', 'غير متاح ');
+          const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'btn btn-outline';
+          retry.textContent = tr('Retry', 'إعادة المحاولة'); retry.onclick = loadStock; qty.append(retry);
+        }
+      }
+      void loadStock();
     } catch (error) {
       if (request !== generation || !dialog.open || actorId() !== openingActor) return;
       resultHost.textContent = tr('Unit was validated, but product details could not load. ', 'تم التحقق من الوحدة، لكن تعذر تحميل تفاصيل المنتج. ') + error.message;
