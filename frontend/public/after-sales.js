@@ -112,9 +112,37 @@
   const itemIssueHint = type => type === 'changed_mind' ? tr('ما الذي جعل العميل يغيّر رأيه؟', 'Why did the customer change their mind?')
     : (type && window.ComplaintFlow?.issueHint?.(type)) || tr('اشرح المشكلة في هذا المنتج والنتيجة المطلوبة.', 'Describe the issue with this product and the expected result.');
   // The request reason follows the first issue picked, until the employee chooses a reason themselves.
-  const ISSUE_REASON = { changed_mind: 'customer-choice', damaged: 'defect', quality: 'defect', wrong_item: 'wrong-item' };
+  const ISSUE_REASON = { changed_mind: 'customer-choice', damaged: 'defect', quality: 'defect', wrong_item: 'wrong-item', wrong_color: 'wrong-item', wrong_size: 'wrong-item', missing: 'wrong-item' };
+  /** The request reason that the complaint's product issues mean; a defect leads when there are several. */
+  const complaintReason = items => { const found = (items || []).map(i => ISSUE_REASON[i.issueType]); return ['defect', 'wrong-item'].find(r => found.includes(r)) || ''; };
+  /** The complaint behind a request: its number, category and photos (the photos stay in the complaint). */
+  function complaintCard(c) {
+    if (!c) return '';
+    const label = v => v ? (typeof _cmpCategoryLabel === 'function' ? _cmpCategoryLabel(v) : v) : '', photos = c.attachments || [];
+    const what = [label(c.categoryGroup), label(c.category)].filter(Boolean).join(' · ');
+    return `<section class="as-cmp" data-as-cmp="${esc(c._id || c.complaintId)}"><div class="as-cmp-head">${formIcon('note')}<strong>${tr('من الشكوى','From complaint')} <bdi dir="ltr">${esc(c.complaintNo || '')}</bdi></strong>${what ? `<span>${esc(what)}</span>` : ''}</div>${photos.length ? `<div class="as-cmp-photos">${photos.map((p, i) => `<button type="button" data-as-cmp-photo="${i}" aria-label="${esc(tr('صورة الشكوى', 'Complaint photo') + ' ' + (i + 1))}"><img alt="" hidden></button>`).join('')}</div>` : ''}</section>`;
+  }
+  function bindComplaintCard(c) {
+    const box = c && dialog?.querySelector(`[data-as-cmp="${CSS.escape(String(c._id || c.complaintId))}"]`); if (!box) return;
+    const row = { _id: c._id || c.complaintId, complaintNo: c.complaintNo };
+    box.querySelectorAll('[data-as-cmp-photo]').forEach(button => {
+      const photo = c.attachments[Number(button.dataset.asCmpPhoto)], read = window.ComplaintFlow?.photo?.(row, photo);
+      // Someone who may not open complaints sees the request without the complaint's photos.
+      if (!read) { button.remove(); return; }
+      read.then(r => { if (!button.isConnected) return; const img = button.querySelector('img'); img.src = r.data; img.hidden = false; }, () => button.remove());
+      button.onclick = () => window.ComplaintFlow.previewPhoto(row, c.attachments, Number(button.dataset.asCmpPhoto), button);
+    });
+  }
   const OUR_PHOTO = /\/api\/invoice-images\/[a-f0-9]{64}\.jpg$/;
   /** What the employee recorded for one returned piece — shown to the manager (decision window, case file). */
+  /* The replacement drawn like the returned items above: piece · quantity · value (owner, Dec 6, 2026 —
+     it was a list of «× 1» chips with no price). A line with several pieces states the piece price under
+     its value; the total closes the table. Values are the case's stored lines (price × qty = total). */
+  function replacementTable(items){
+    const lineTotal=i=>Number(i.total)||(Number(i.price)||0)*(Number(i.qty)||0);
+    const sum=items.reduce((s,i)=>s+lineTotal(i),0);
+    return `<div class="as-table-wrap as-rep-table"><table class="as-table"><thead><tr><th>${tr('القطعة البديلة','Replacement item')}</th><th>${tr('الكمية','Qty')}</th><th>${tr('القيمة','Value')}</th></tr></thead><tbody>${items.map(i=>`<tr><td>${productCard(i)}</td><td>${Number(i.qty)||0}</td><td>${amount(lineTotal(i))}${Number(i.qty)>1&&Number(i.price)>0?`<small class="as-muted as-unit-price">${tr('سعر القطعة','Per piece')} ${amount(i.price)}</small>`:''}</td></tr>`).join('')}</tbody><tfoot><tr><td>${tr('إجمالي البديل','Replacement total')}</td><td>${items.reduce((s,i)=>s+(Number(i.qty)||0),0)}</td><td>${amount(sum)}</td></tr></tfoot></table></div>`;
+  }
   function itemIssueHtml(item) {
     const photos = (item?.photos || []).filter(u => OUR_PHOTO.test(u));
     if (!item?.issueType && !item?.issueDescription && !photos.length) return '';
@@ -348,15 +376,16 @@
     if(document.querySelector('#page-complaint-detail.active')||document.querySelector('.cf-dialog[open]')){closeDialog();suspendedView.serial=serial;}
     return task;
   }
-  function fromComplaint(origin){
+  const suspendedFor=origin=>!!suspendedView&&suspendedView.owner===navigationOwner()&&suspendedView.key===originKey(origin)&&suspendedView.serial===serial&&dialog===pageSurface.host&&!!dialog?.querySelector('form');
+  function fromComplaint(origin,draft=null){
     if(busy)return;
     const next={...origin,owner:navigationOwner()},key=originKey(next);
-    const resume=suspendedView&&suspendedView.owner===next.owner&&suspendedView.key===key&&suspendedView.serial===serial&&dialog?.querySelector('form');
+    const resume=suspendedView&&suspendedView.owner===next.owner&&suspendedView.key===key&&suspendedView.serial===serial&&(surface==='page')===(dialog===pageSurface.host)&&dialog?.querySelector('form');
     complaintOrigin=next;
-    if(resume){const top=suspendedView.top;suspendedView=null;showComplaintNavigation();if(!dialog.open)dialog.showModal();enterDialog();(el('.as-create-content')||el('.as-body')).scrollTop=top;el('[data-as-back-complaint]')?.focus({preventScroll:true});return;}
+    if(resume){const top=suspendedView.top;suspendedView=null;showComplaintNavigation();if(surface==='page'){pageSurface.onShow?.();if(draftKeeper)draftKeeper.schedule();}if(!dialog.open)dialog.showModal();enterDialog();(el('.as-create-content')||el('.as-body')).scrollTop=top;el('[data-as-back-complaint]')?.focus({preventScroll:true});return;}
     if(suspendedView?.key===key)caseReturn={id:String(origin.caseId),top:suspendedView.top};
     suspendedView=null;
-    return origin.caseId?open(origin.caseId,true):create(origin.invoiceId,origin.kind,origin);
+    return origin.caseId?open(origin.caseId,true):create(origin.invoiceId,origin.kind,origin,null,draft);
   }
   function show(title, subtitle, html) {
     serial++;
@@ -980,10 +1009,12 @@
     f.addressMode.onchange=()=>{const manual=f.addressMode.value==='manual';el('[data-as-address-fields]').hidden=!manual;for(const name of ['customerCityId','customerDistrictId','customerFirstLine','customerName','customerPhone'])f[name].disabled=!manual;for(const combo of combos){combo.input.disabled=!manual;combo.close();}};
     el('[data-as-address-retry]').onclick=cities;void cities();
   }
+  /** A complaint's request also opens for «complaints-plan». ⚠ Mirrors AfterSalesService.permitRequest. */
+  const mayRequest = fromComplaint => allowed('transaction') || fromComplaint && allowed('complaints-plan');
   /** May this user change the request? Only before approval: a manager, or the employee who recorded it.
    *  ⚠ Mirrors AfterSalesService.mayEditRequest (rows written before `requestedById` match by name). */
   function canEditCase(row) {
-    const w=row?.workflow; if(!w||w.stage!=='requested'||w.approvedAt||!allowed('transaction'))return false;
+    const w=row?.workflow; if(!w||w.stage!=='requested'||w.approvedAt||!mayRequest(!!w.complaintIds?.length))return false;
     if(admin())return true;
     const me=typeof currentUser!=='undefined'?currentUser:null;
     return w.requestedById?String(w.requestedById)===String(me?._id||me?.userId||''):!!row.requestedBy&&row.requestedBy===(me?.name||me?.username);
@@ -999,9 +1030,11 @@
     }catch(error){message(error.message);}
   }
   async function create(invoiceId, kind = 'return', complaint = null, editRow = null, draft = null) {
-    if (!allowed('transaction')) return;
+    if (!mayRequest(!!complaint || !!editRow?.workflow?.complaintIds?.length)) return;
     void flushDraft(); draftKeeper = null;
-    if (draft && (editRow || complaint)) draft = null;
+    if (draft && editRow) draft = null;
+    // A complaint's request: the products, quantities, issues and kind are the complaint's own.
+    const locked = !!complaint || !!editRow?.workflow?.complaintIds?.length;
     if (draft) kind = draft.kind === 'exchange' ? 'exchange' : 'return';
     editingId = editRow ? String(editRow._id) : ''; activeCase = null;
     if(!complaint||complaintOrigin?.complaintId!==complaint.complaintId){complaintOrigin=complaint?{...complaint,invoiceId,kind,owner:navigationOwner()}:null;suspendedView=null;}
@@ -1034,7 +1067,7 @@
       const issueBlockHtml = () => `<div class="as-line-issue" data-as-issue><div class="as-line-issue-fields"><label class="as-field">${tr('مشكلة هذا المنتج','Issue with this product')} <span class="as-req" aria-hidden="true">*</span><select data-as-issue-type aria-label="${tr('مشكلة هذا المنتج','Issue with this product')}"><option value="">${tr('اختر مشكلة المنتج','Choose the issue')}</option>${Object.entries(itemIssueTypes()).map(([code,label])=>`<option value="${code}">${esc(label)}</option>`).join('')}</select></label><label class="as-field">${tr('وصف المشكلة لهذا المنتج','Describe the issue')} <span class="as-req" aria-hidden="true">*</span><textarea data-as-issue-text rows="2" maxlength="500" placeholder="${esc(itemIssueHint(''))}"></textarea></label></div><div class="as-issue-photos"><div class="as-issue-photo-list" data-as-issue-photos></div><button type="button" class="btn btn-outline btn-sm" data-as-issue-photo>${formIcon('plus')}${tr('إرفاق صورة','Attach a photo')}</button><small class="as-muted">${tr('اختياري — صور توضح العيب أو حالة المنتج، حتى 4 صور.','Optional — photos of the defect or condition, up to 4.')}</small></div></div>`;
       const priorBanner = blocked ? `<div class="as-banner as-error as-prior-banner" role="alert"><strong>${tr('يوجد بالفعل طلب مفتوح على هذه الفاتورة','An open request already exists on this invoice')}</strong><div>${tr('لا يمكن تسجيل طلب جديد على القطع نفسها. افتح الطلب الحالي وأكمله، أو ألغِه أولًا ثم أنشئ طلبًا جديدًا.','A new request cannot be recorded for the same items. Open the existing request and continue it, or cancel it first and then create a new one.')}</div>${blockingCases.map(priorHtml).join('')}</div>` : '';
       show(editRow?tr('تعديل الطلب','Edit request'):tr('طلب استرجاع أو استبدال','After-sales request'), '#' + tx.ref + ' · ' + tx.client + (editRow ? ' · ' + (editRow.workflow?.ref || '') : ''),
-        `<form data-as-create><div class="as-create-content">${priorBanner}<p class="as-request-hint" data-as-path-description></p><section class="as-request-controls"><div class="as-request-fields">${requestSelect('kind',tr('نوع الطلب','Request type'),{return:tr('استرجاع','Return'),exchange:tr('استبدال','Exchange')})}${requestSelect('reason',tr('سبب الطلب','Request reason'),{'customer-choice':tr('رغبة العميل','Customer preference'),defect:tr('عيب في المنتج','Product defect'),'wrong-item':tr('منتج مُرسل بالخطأ','Wrong item sent')})}${requestSelect('fulfillmentChannel',tr('طريقة التنفيذ','Fulfillment method'),{bosta:tr('شحن عبر بوسطة','Ship via Bosta'),direct:tr('تسليم في المخزن','Warehouse handover')})}</div><div class="as-request-policy"><span>${tr('لا رسوم على العميل عند عيب المنتج أو خطأ الإرسال.','No customer fee for defects or wrong items.')}</span>${tx.deliveredAt?`<span class="as-request-date">${formIcon('calendar')}${tr('تم التسليم','Delivered')} <time datetime="${esc(tx.deliveredAt)}" title="${esc(date(tx.deliveredAt))}">${esc(new Intl.DateTimeFormat(tr('ar-EG','en-GB'),{day:'numeric',month:'short',year:'numeric',timeZone:'Africa/Cairo'}).format(new Date(tx.deliveredAt)))}</time></span>`:''}</div></section><div class="as-grid as-request-grid"><div class="as-request-products">
+        `<form data-as-create><div class="as-create-content">${priorBanner}${complaint?complaintCard(complaint):''}<p class="as-request-hint" data-as-path-description></p><section class="as-request-controls"><div class="as-request-fields">${requestSelect('kind',tr('نوع الطلب','Request type'),{return:tr('استرجاع','Return'),exchange:tr('استبدال','Exchange')})}${requestSelect('reason',tr('سبب الطلب','Request reason'),{'customer-choice':tr('رغبة العميل','Customer preference'),defect:tr('عيب في المنتج','Product defect'),'wrong-item':tr('منتج مُرسل بالخطأ','Wrong item sent')})}${requestSelect('fulfillmentChannel',tr('طريقة التنفيذ','Fulfillment method'),{bosta:tr('شحن عبر بوسطة','Ship via Bosta'),direct:tr('تسليم في المخزن','Warehouse handover')})}</div><div class="as-request-policy"><span>${tr('لا رسوم على العميل عند عيب المنتج أو خطأ الإرسال.','No customer fee for defects or wrong items.')}</span>${tx.deliveredAt?`<span class="as-request-date">${formIcon('calendar')}${tr('تم التسليم','Delivered')} <time datetime="${esc(tx.deliveredAt)}" title="${esc(date(tx.deliveredAt))}">${esc(new Intl.DateTimeFormat(tr('ar-EG','en-GB'),{day:'numeric',month:'short',year:'numeric',timeZone:'Africa/Cairo'}).format(new Date(tx.deliveredAt)))}</time></span>`:''}</div></section><div class="as-grid as-request-grid"><div class="as-request-products">
         <section class="as-card"><h3>${formIcon('return')}${tr('القطع المرتجعة','Returned items')}</h3><div class="as-return-lines">${tx.items.map((line,i) => {
           const available = lineAvailable(line,i), linePrior = available < Number(line.qty) ? priorFor(line,i) : [];
           const ids = data.identities.lines.find(l => line.lineId ? l.lineId === line.lineId : l.sku === line.code)?.current || [];
@@ -1095,8 +1128,15 @@
       }
       form.querySelectorAll('[data-as-open-prior]').forEach(button => button.onclick = () => open(button.dataset.asOpenPrior));
       if (blocked) { const submit = form.querySelector('button[type=submit]'); submit.disabled = true; submit.title = tr('يوجد بالفعل طلب مفتوح على هذه القطع','An open request already exists for these items'); }
+      if (locked) field('kind').disabled = true;
+      if (editRow && locked) form.querySelectorAll('[data-as-qty]').forEach(qty => { qty.readOnly = true; });
       if (complaint) {
-        field('kind').disabled = true;
+        bindComplaintCard(complaint);
+        if (!draft) {
+          const reason = complaintReason(complaint.items);
+          if (reason) field('reason').value = reason;
+          if (complaint.note) field('note').value = String(complaint.note).slice(0, 1000);
+        }
         for (const row of form.querySelectorAll('[data-as-line]')) {
           const item = complaint.items.find(i => i.lineIndex === Number(row.dataset.asLine));
           row.querySelector('[data-as-qty]').value = blocked ? 0 : item?.qty || 0;
@@ -1127,12 +1167,14 @@
         });
         const source = editRow ? (editRow.items || []).find(i => Number(i.lineIndex) === Number(row.dataset.asLine)) : complaint ? (complaint.items || []).find(i => Number(i.lineIndex) === Number(row.dataset.asLine)) : draft ? (draft.items || []).find(i => Number(i.lineIndex) === Number(row.dataset.asLine)) : null;
         if (source) {
+          const known = source.issueType && (window.ComplaintFlow?.issueTypes?.()[source.issueType] || source.issueLabel);
+          if (locked && known && ![...type.options].some(o => o.value === source.issueType)) type.add(new Option(known, source.issueType));
           if (source.issueType && [...type.options].some(o => o.value === source.issueType)) type.value = source.issueType;
           text.value = source.issueDescription || ''; text.placeholder = itemIssueHint(type.value);
           (source.photos || []).filter(u => OUR_PHOTO.test(u)).forEach(addPhoto);
         }
         // From a complaint the issue is the complaint's own, recorded there.
-        if (complaint) { type.disabled = true; text.readOnly = true; row.querySelector('.as-issue-photos').hidden = true; }
+        if (locked) { row.querySelector('[data-as-issue]').classList.add('is-locked'); type.disabled = true; text.readOnly = true; row.querySelector('.as-issue-photos').hidden = true; if (!source?.issueType) row.querySelector('[data-as-issue]').style.display = 'none'; }
       }
       // ── Choosing a returned product (owner, Dec 6, 2026): tap → check + quantity → its issue slides open → (exchange) the
       //    replacement search opens by itself. Height animations only, never under reduced motion.
@@ -1175,7 +1217,7 @@
         row.querySelector('[data-as-qty-plus]').onclick = () => step(1);
         // Issue chosen → the description is next.
         const type = row.querySelector('[data-as-issue-type]'), text = row.querySelector('[data-as-issue-text]');
-        if (type && text && !complaint) {
+        if (type && text && !locked) {
           type.addEventListener('change', () => { if (type.value && !text.value.trim()) setTimeout(() => text.focus({ preventScroll: false }), 0); else maybeOpenPicker(); });
           text.addEventListener('change', () => maybeOpenPicker());
         }
@@ -1391,7 +1433,8 @@
       function payload() {
         return { ...(complaint ? { complaintId:complaint.complaintId, expectedComplaintRevision:complaint.expectedComplaintRevision } : {}), fulfillmentChannel:field('fulfillmentChannel').value, originalTransactionId:invoiceId, kind:field('kind').value, reason:field('reason').value,
           items:[...form.querySelectorAll('[data-as-line]')].filter(row => Number(row.querySelector('[data-as-qty]').value) > 0).map(row => ({ lineIndex:Number(row.dataset.asLine), qty:Number(row.querySelector('[data-as-qty]').value), unitIds:[...row.querySelectorAll('[data-as-unit]:checked')].map(input=>input.value),
-            issueType:row.querySelector('[data-as-issue-type]')?.value||'', issueDescription:(row.querySelector('[data-as-issue-text]')?.value||'').trim(), photos:[...row.querySelectorAll('[data-as-issue-photos] input[type=url]')].map(input=>input.value).filter(url=>OUR_PHOTO.test(url)) })),
+            // The server reads a complaint's issues from the complaint itself.
+            issueType:locked?'':row.querySelector('[data-as-issue-type]')?.value||'', issueDescription:locked?'':(row.querySelector('[data-as-issue-text]')?.value||'').trim(), photos:[...row.querySelectorAll('[data-as-issue-photos] input[type=url]')].map(input=>input.value).filter(url=>OUR_PHOTO.test(url)) })),
           exchangeItems:field('kind').value==='exchange'?[...selected.values()].map(({product,qty})=>({productId:product._id,qty})):[],
           customerFee:Number(field('customerFee').value), feeBasis:field('feeBasis').value.trim(), upgradeAccepted:field('kind').value==='exchange'&&field('upgradeAccepted').checked, note:field('note').value.trim(),
           ...(field('kind').value==='exchange'&&(disc.codes.size||Number(disc.value)>0) ? { discount:{ codeIds:[...disc.codes], manualType:disc.type, manualValue:Number(disc.value)||0, ...(disc.otpId?{otpId:disc.otpId}:{}) } } : {}),
@@ -1454,7 +1497,7 @@
           return;
         }
         if(window.InvoiceImageUpload?.busy('form[data-as-create]')){message(tr('انتظر حتى يكتمل رفع الصور.','Wait until the photos finish uploading.'));return;}
-        if(!complaint)for(const row of issueRows){if(!(Number(row.querySelector('[data-as-qty]').value)>0))continue;const type=row.querySelector('[data-as-issue-type]'),text=row.querySelector('[data-as-issue-text]'),name=row.querySelector('.as-product-info strong')?.textContent||'';
+        if(!locked)for(const row of issueRows){if(!(Number(row.querySelector('[data-as-qty]').value)>0))continue;const type=row.querySelector('[data-as-issue-type]'),text=row.querySelector('[data-as-issue-text]'),name=row.querySelector('.as-product-info strong')?.textContent||'';
           if(!type.value){row.scrollIntoView({block:'center'});(type.closest('.pm-sel')?.querySelector('.pm-sel-btn')||type).focus();message(tr(`حدد مشكلة المنتج «${name}».`,`Choose the issue for «${name}».`));return;}
           if(text.value.trim().length<3){row.scrollIntoView({block:'center'});text.focus();message(tr(`اكتب وصف المشكلة للمنتج «${name}».`,`Describe the issue for «${name}».`));return;}}
         const typedFee=field('customerFee').disabled?0:Number(field('customerFee').value)||0,usual=field('customerFee').disabled?null:feeAboveUsual(typedFee,data.policy,field('kind').value),feeKey=field('kind').value+':'+typedFee;
@@ -1480,14 +1523,14 @@
           // Recorded: the draft has done its job.
           if(myKeeper)void myKeeper.discard();
           // From a complaint the case window continues the complaint flow; otherwise the employee sees the success screen.
-          if(complaint){ await savedStep(result,result._id,['returns']); void window.ComplaintFlow?.changed(); message(tr('تم تسجيل الطلب وإحالته للموافقة.','The request was submitted for approval.'),false); }
+          if(complaint){ await savedStep(result,result._id,['returns']); pageSurface.onChanged?.(String(result._id)); void window.ComplaintFlow?.changed(); message(tr('تم تسجيل الطلب وإحالته للموافقة.','The request was submitted for approval.'),false); }
           else { submitted(result); }
         } catch(error){message(error.message);} finally{setBusy(false);} };
       if(typeof _pmEnhanceSelects==='function')_pmEnhanceSelects(form);
       el('.as-fee-details').open=!!data.policy.customerFeesEnabled&&Number(field('customerFee').value)>0;
-      // ── The draft (owner, Dec 6, 2026): a new request only — never an edit, a complaint's request or a blocked invoice.
-      if(!editRow&&!complaint&&!blocked){
-        const snapOf=()=>({ v:1, ref:tx.ref||'', client:tx.client||'', kind:field('kind').value, reason:field('reason').value, fulfillmentChannel:field('fulfillmentChannel').value,
+      // ── The draft (owner, Dec 6, 2026): a new request only — never an edit or a blocked invoice.
+      if(!editRow&&!blocked){
+        const snapOf=()=>({ v:1, ...(complaint?{complaintId:String(complaint.complaintId),complaintNo:complaint.complaintNo||''}:{}), ref:tx.ref||'', client:tx.client||'', kind:field('kind').value, reason:field('reason').value, fulfillmentChannel:field('fulfillmentChannel').value,
           note:field('note').value, feeBasis:field('feeBasis').value, manualFee:manualFees.has(field('kind').value)?manualFees.get(field('kind').value):null, upgradeAccepted:!!field('upgradeAccepted').checked,
           items:[...form.querySelectorAll('[data-as-line]')].map(row=>({ lineIndex:Number(row.dataset.asLine), qty:Number(row.querySelector('[data-as-qty]')?.value)||0,
             name:row.querySelector('.as-product-info strong')?.textContent?.trim()||'', unitIds:[...row.querySelectorAll('[data-as-unit]:checked')].map(i=>i.value),
@@ -1503,6 +1546,7 @@
         const paintDraft=(state,at)=>{ const n=stateNode(); if(!n)return; n.hidden=!state; n.dataset.state=state||'';
           n.textContent=state==='saving'?tr('جارٍ حفظ المسودة…','Saving the draft…'):state==='saved'?tr(`حُفظت كمسودة · ${clock(at||Date.now())}`,`Saved as a draft · ${clock(at||Date.now())}`):state==='error'?tr('تعذّر حفظ المسودة','Could not save the draft'):''; };
         const keeper={ done:false, timer:0, sent:'', saved:!!draft, id:draft?.draftId||'', task:Promise.resolve(),
+          baseline:()=>JSON.stringify({snap:snapOf()}),
           schedule(){ if(keeper.done)return; clearTimeout(keeper.timer); keeper.timer=setTimeout(()=>{ void keeper.flush(); },1500); },
           flush({keepalive=false}={}){
             if(keeper.done)return keeper.task; clearTimeout(keeper.timer);
@@ -1523,6 +1567,8 @@
         if(draftNotes.length)message(draftNotes.join(' '),false);
       }
       await calculate();
+      // A complaint's form opens already filled: it becomes a draft only once the employee changes something.
+      if(complaint&&!draft&&myKeeper)myKeeper.sent=myKeeper.sent||myKeeper.baseline();
     } catch(error) { message(error.message); }
   }
   /** After an employee submits a request: the success screen with its number and kind. */
@@ -1541,7 +1587,7 @@
     void refresh(['returns'],caseTransactionIds(result));
   }
   function links(row) {
-    const complaintLinks = (row.workflow.complaintIds || []).map(id=>`<button class="as-link" type="button" data-as-complaint="${esc(id)}">${tr('ملف الشكوى','Complaint workspace')}</button>`).join('');
+    const complaintLinks = (row.workflow.complaintIds || []).map(id=>`<button class="as-link" type="button" data-as-complaint="${esc(id)}">${tr('ملف الشكوى','Complaint workspace')}${(c=>c?.complaintNo?` <bdi dir="ltr">${esc(c.complaintNo)}</bdi>`:'')((row.complaints||[]).find(c=>String(c._id)===String(id)))}</button>`).join('');
     return complaintLinks + [{ id:row.originalTransactionId, label:tr('الفاتورة الأصلية','Original invoice')+' #'+row.originalRef },
       { id:row.workflow.replacementTxId,label:tr('فاتورة البديل','Replacement invoice')+' #'+(row.workflow.replacementRef||'') },
       { id:row.returnTxId,label:tr('فاتورة المرتجع','Return invoice')+' #'+(row.returnTxRef||'') }].filter(x=>x.id).map(x=>`<button class="as-link" type="button" data-as-invoice="${esc(x.id)}">${esc(x.label)}</button>`).join('');
@@ -1556,7 +1602,7 @@
     if(cached){if(surface==='page')pageSurface.onShow?.();showComplaintNavigation();if(!dialog.open)dialog.showModal();if(restorePosition&&caseReturn?.id===String(id))el('.as-body').scrollTop=caseReturn.top;}
     try {
       const row=String(committedRow?._id)===String(id)&&committedRow?.workflow&&(committedRow.described||committedRow.accounting) ? committedRow : await api('/after-sales/'+encodeURIComponent(id)); if(version!==serial||!dialog.open||owner!==navigationOwner())return; activeCase=row;activeCaseOwner=owner;
-      if(!complaintOrigin&&row.workflow?.complaintIds?.length===1){const complaintId=row.workflow.complaintIds[0],source=(typeof complaints!=='undefined'?complaints:[]).find(c=>c._id===complaintId);complaintOrigin={complaintId,complaintNo:source?.complaintNo||'',caseId:id,owner:navigationOwner()};}
+      if(!complaintOrigin&&row.workflow?.complaintIds?.length===1){const complaintId=row.workflow.complaintIds[0],source=row.complaints?.[0]||(typeof complaints!=='undefined'?complaints:[]).find(c=>c._id===complaintId);complaintOrigin={complaintId,complaintNo:source?.complaintNo||'',caseId:id,owner:navigationOwner()};}
       const w=row.workflow, closed=['closed','cancelled'].includes(w.stage), actions=[];
       if(!closed){
         if(admin()&&row.rollback?.available)actions.push(['rollback',tr('رجوع للخطوة السابقة','Undo previous step')]);
@@ -1575,9 +1621,9 @@
       const next=nextAction(row,actions);
       show((row.requestKind==='exchange'?tr('استبدال','Exchange'):tr('استرجاع','Return'))+' · #'+row.originalRef,row.client+' · '+w.ref,
         `${caseFacts(row)}${flowSteps(row)}${next.html}
-        ${carrierExceptionBanner(w)}
+        ${carrierExceptionBanner(w)}${(row.complaints||[]).map(complaintCard).join('')}
         ${admin()&&!closed&&row.rollback&&!row.rollback.available&&row.rollback.reason?`<p class="as-muted as-flow-note">${tr('الرجوع للخطوة السابقة: ','Undo previous step: ')}${esc(row.rollback.reason)}</p>`:''}
-        <div class="as-grid"><div><section class="as-card" data-as-section="status" tabindex="-1"><div class="as-row"><h3>${tr('حالة الطلب','Case status')}</h3>${stageChip(row,'as-badge')}</div><div class="as-actions">${links(row)}</div>${row.requestKind==='exchange'&&w.replacementTxId?`<div class="as-banner">${tr('حالة طلب البديل','Replacement order status')}: ${SouliaOrderStatus.badge(SouliaOrderStatus.resolve({pickupStatus:w.replacementPickupStatus||'Pending',bostaOrderId:w.shipment?.deliveryId,bostaStatus:w.shipment?.carrierStatus,afterSales:{caseId:String(row._id),kind:row.requestKind,received:!!row.workflow?.receivedAt}},'transaction',tr('ar','en')))}${w.shipment?'':`<button type="button" class="btn btn-outline" data-as-orders>${tr('فتح الطلبات والتجهيز','Open orders and preparation')}</button>`}</div>`:''}<p class="as-muted">${tr('سبب الطلب','Reason')}: ${esc(reasonLabel(row.reason))}${row.reasonDetails?' · '+esc(row.reasonDetails):''}</p><div class="as-table-wrap"><table class="as-table"><thead><tr><th>${tr('القطعة المرتجعة','Returned item')}</th><th>${tr('الكمية','Qty')}</th><th>${tr('القيمة','Value')}</th></tr></thead><tbody>${row.items.map(i=>`<tr><td>${productCard(i)}<small class="as-muted"> ${esc(i.condition||'')}</small>${itemIssueHtml(i)}</td><td>${i.qty}</td><td>${amount(i.total)}</td></tr>`).join('')}</tbody></table></div>${row.requestKind==='exchange'&&row.exchangeItems?.length?`<p class="as-muted">${tr('البديل','Replacement')}: ${row.exchangeItems.map(i=>productCard(i)+'<span class="as-badge">× '+i.qty+'</span>').join('')}</p>`:''}</section>
+        <div class="as-grid"><div><section class="as-card" data-as-section="status" tabindex="-1"><div class="as-row"><h3>${tr('حالة الطلب','Case status')}</h3>${stageChip(row,'as-badge')}</div><div class="as-actions">${links(row)}</div>${row.requestKind==='exchange'&&w.replacementTxId?`<div class="as-banner">${tr('حالة طلب البديل','Replacement order status')}: ${SouliaOrderStatus.badge(SouliaOrderStatus.resolve({pickupStatus:w.replacementPickupStatus||'Pending',bostaOrderId:w.shipment?.deliveryId,bostaStatus:w.shipment?.carrierStatus,afterSales:{caseId:String(row._id),kind:row.requestKind,received:!!row.workflow?.receivedAt}},'transaction',tr('ar','en')))}${w.shipment?'':`<button type="button" class="btn btn-outline" data-as-orders>${tr('فتح الطلبات والتجهيز','Open orders and preparation')}</button>`}</div>`:''}<p class="as-muted">${tr('سبب الطلب','Reason')}: ${esc(reasonLabel(row.reason))}${row.reasonDetails?' · '+esc(row.reasonDetails):''}</p><div class="as-table-wrap"><table class="as-table"><thead><tr><th>${tr('القطعة المرتجعة','Returned item')}</th><th>${tr('الكمية','Qty')}</th><th>${tr('القيمة','Value')}</th></tr></thead><tbody>${row.items.map(i=>`<tr><td>${productCard(i)}<small class="as-muted"> ${esc(i.condition||'')}</small>${itemIssueHtml(i)}</td><td>${i.qty}</td><td>${amount(i.total)}</td></tr>`).join('')}</tbody></table></div>${row.requestKind==='exchange'&&row.exchangeItems?.length?replacementTable(row.exchangeItems):''}</section>
         <section class="as-card" data-as-section="shipment" tabindex="-1"><h3>${tr('الشحن والاستلام','Shipment and receipt')}</h3><p>${esc(w.shipment?.trackingNumber||tr('لم تُنشأ بوليصة بعد','No waybill yet'))} ${w.shipment?.carrierLabel||w.shipment?.status?`<span class="as-badge">${esc(w.shipment.carrierLabel||w.shipment.status)}</span>`:''}</p><p class="as-muted">${tr('استلام المخزن','Warehouse receipt')}: ${date(w.receivedAt)}${row.requestKind==='exchange'?`<br>${tr('تسليم البديل','Replacement delivery')}: ${date(w.replacementDeliveredAt)}` : ''}</p>${w.shipment?.trackingNumber?`<a class="as-link" href="https://bosta.co/ar-eg/tracking-shipments?shipment-number=${encodeURIComponent(w.shipment.trackingNumber)}" target="_blank" rel="noopener">${tr('تتبع بوسطة','Track Bosta')}</a>`:''}</section>${bundleSection(row)}${caseActionsHtml(actions,next.used)}</div>
         <aside><section class="as-card" data-as-section="financial" tabindex="-1"><h3>${tr('التسوية المالية','Financial settlement')}</h3>${caseStatement(row)}</section><section class="as-card"><h3>${tr('سجل الطلب','Case history')}</h3>${historyHtml(row)}</section></aside></div>`);
       if(el('[data-as-orders]'))el('[data-as-orders]').onclick=()=>{closeDialog();navigateTo('pickup-orders');};
@@ -1593,7 +1639,7 @@
         catch(error){message(error.message);}finally{setBusy(false);}
       };
       if(restorePosition&&caseReturn?.id===String(row._id))el('.as-body').scrollTop=caseReturn.top;
-      bindLinks(); dialog.querySelectorAll('[data-as-action]').forEach(button=>button.onclick=()=>{
+      bindLinks();(row.complaints||[]).forEach(bindComplaintCard); dialog.querySelectorAll('[data-as-action]').forEach(button=>button.onclick=()=>{
         caseReturn={id:String(row._id),top:el('.as-body').scrollTop};
         action(row,button.dataset.asAction);
       });
@@ -2094,7 +2140,7 @@
     if(!busy&&dialog?.open&&activeCase?._id===id&&el('[data-as-print]'))void open(id);
     pageSurface.onChanged?.(id);
   }
-  // Called from anywhere but the page (invoice, approvals, complaint, timeline links): always the window.
+  // Called from anywhere but the page (invoice, approvals, timeline links): always the window.
   const inWindow=fn=>(...args)=>{surface='dialog';return fn(...args);};
   /* The page's own entry points (after-sales-page.js). `attach` hands over the host element; `isActive`
      tells whether the page is on screen, which is what `open` means for a host that is not a <dialog>. */
@@ -2107,6 +2153,10 @@
     create:(invoiceId,kind,draft)=>{surface='page';complaintOrigin=null;suspendedView=null;return create(invoiceId,kind,null,null,draft||null);},
     /** The draft save in flight (the list waits for it, so a draft just left is listed). */
     draftSaving:()=>draftKeeper?.task||Promise.resolve(),
+    /** A complaint's request, drawn on the page (after-sales-page.js reads the complaint and any saved draft). */
+    fromComplaint:(origin,draft)=>{surface='page';return fromComplaint(origin,draft||null);},
+    suspended:suspendedFor,
+    complaintId:()=>complaintOrigin&&!complaintOrigin.caseId?String(complaintOrigin.complaintId):'',
     open:id=>{surface='page';complaintOrigin=null;suspendedView=null;return open(id);},
     report:()=>{surface='page';complaintOrigin=null;return report();},
     policy:()=>{surface='page';complaintOrigin=null;return policy();},
@@ -2125,6 +2175,9 @@
     if (typeof closeInvoiceDetail === 'function' && document.getElementById('inv-detail-overlay')?.classList.contains('active')) { try { closeInvoiceDetail(); } catch (_) { /* modal already gone */ } }
     window.AfterSalesPage.go('new', ref);
   }
-  window.AfterSales={stageLabel:stage,stageChip,reasonLabel,infoTip,fromInvoice,create:inWindow(create),open:inWindow(open),fromComplaint:inWindow(fromComplaint),list:inWindow(list),report:inWindow(report),policy:inWindow(policy),invoiceNotes,invoiceActions,timeline,ledgerDetails,orderBadge,preparationDetails,loadPreparationDetails,refreshPreparationDetails,printOrderCase,shippingBadges,changed,selectIcon,decide:inWindow(decide),edit:inWindow(edit),canEdit:canEditCase,page:pageApi,amount,date,esc};
+  // «خطة الحل» of a complaint (owner, Dec 6, 2026): an exchange / return is recorded and followed on the after-sales page,
+  // like any other request. Without access to the page the window stays as before.
+  const complaintEntry=origin=>window.AfterSalesPage?.fromComplaint&&(typeof hasPerm!=='function'||hasPerm('after-sales'))?window.AfterSalesPage.fromComplaint(origin):inWindow(fromComplaint)(origin);
+  window.AfterSales={stageLabel:stage,stageChip,reasonLabel,infoTip,fromInvoice,create:inWindow(create),open:inWindow(open),fromComplaint:complaintEntry,list:inWindow(list),report:inWindow(report),policy:inWindow(policy),invoiceNotes,invoiceActions,timeline,ledgerDetails,orderBadge,preparationDetails,loadPreparationDetails,refreshPreparationDetails,printOrderCase,shippingBadges,changed,selectIcon,decide:inWindow(decide),edit:inWindow(edit),canEdit:canEditCase,page:pageApi,amount,date,esc};
   document.addEventListener('DOMContentLoaded',()=>{mountLaunchers();let queued=false;new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;mountLaunchers();});}).observe(document.getElementById('main')||document.body,{childList:true,subtree:true});});
 })();

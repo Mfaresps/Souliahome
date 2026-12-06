@@ -4,6 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <title>Soulia - Business Management</title>
+<!-- Link preview (WhatsApp, Slack, iMessage). Read without a session, so fixed words only — never an order,
+     customer or amount. Per-page titles: frontend/scripts/share-pages.cjs. -->
+<meta property="og:title" content="Soulia - Orders" />
+<meta property="og:description" content="Order follow-up and after-sales board" />
+<meta property="og:image" content="https://admin.soulia.store/og.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:url" content="https://admin.soulia.store/" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary_large_image" />
+<!-- First script: turns an old /#after-sales link into /after-sales before anything reads the address. -->
+<script src="/route-path.js?v=20261206-paths"></script>
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="shortcut icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/favicon.png">
@@ -17898,7 +17910,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <link rel="stylesheet" href="/roles-permissions.css?v=20261113-roles1">
 <link rel="stylesheet" href="/announcements.css?v=4">
 <link rel="stylesheet" href="/shopify-abandoned.css?v=32">
-<link rel="stylesheet" href="/paymob.css?v=19">
+<link rel="stylesheet" href="/paymob.css?v=20">
 <link rel="stylesheet" href="/user-sessions.css?v=6">
 <link rel="stylesheet" href="/password-policy.css?v=2">
 <link rel="stylesheet" href="/users-page.css?v=8">
@@ -18309,7 +18321,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <div class="dd-menu" style="display:none">
 <button type="button" class="dd-item" onclick="goCreateTransaction('مبيعات')"><span class="dd-icon"><svg viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;flex-shrink:0;width:1em;height:1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg></span><span class="dd-label" data-i18n="txSales">مبيعات</span></button>
 <button type="button" class="dd-item" onclick="goCreateTransaction('مشتريات')"><span class="dd-icon"><svg viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;flex-shrink:0;width:1em;height:1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5"/><path d="M12 13v9"/></svg></span><span class="dd-label" data-i18n="txPurchases">مشتريات</span></button>
-<button type="button" class="dd-item" onclick="goCreateTransaction('مرتجع')"><span class="dd-icon"><svg viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;flex-shrink:0;width:1em;height:1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg></span><span class="dd-label" data-i18n="txReturns">مرتجعات</span></button>
+<button type="button" class="dd-item" onclick="goCreateAfterSales()"><span class="dd-icon"><svg viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;flex-shrink:0;width:1em;height:1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg></span><span class="dd-label" data-i18n="dashCreateAfterSales">مرتجعات واستبدالات</span></button>
 </div>
 </div>
 <!-- زر «آخر تحديث» — يُملأ من renderDashRefreshBtn(): النص كله من t()، والوقت
@@ -18417,7 +18429,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
       <span id="dash-myfu-count" style="margin-right:6px;font-size:.75rem;background:#f59e0b;color:#fff;border-radius:99px;padding:1px 8px"></span>
     </h4>
     <div id="dash-myfu-list" class="ds-ship-list"></div>
-    <div class="ds-card-foot"><a class="ds-link" href="#followups" onclick="event.preventDefault();navigateTo('followups')" data-i18n="dsViewAll">عرض الكل ›</a></div>
+    <div class="ds-card-foot"><a class="ds-link" href="/followups" onclick="event.preventDefault();navigateTo('followups')" data-i18n="dsViewAll">عرض الكل ›</a></div>
   </div>
 </div>
 
@@ -18529,7 +18541,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
         <tbody></tbody>
       </table>
     </div>
-    <div class="ds-card-foot"><a class="ds-link" href="#transactions" onclick="event.preventDefault();navigateTo('movements')" data-i18n="dsViewAll">عرض الكل ›</a></div>
+    <div class="ds-card-foot"><a class="ds-link" href="/transactions" onclick="event.preventDefault();navigateTo('movements')" data-i18n="dsViewAll">عرض الكل ›</a></div>
   </div>
   <div class="ds-card">
     <h4 class="ds-section-title">
@@ -18546,7 +18558,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
         <tbody></tbody>
       </table>
     </div>
-    <div class="ds-card-foot"><a class="ds-link" href="#inventory" onclick="event.preventDefault();navigateTo('inventory')" data-i18n="dsViewAll">عرض الكل ›</a></div>
+    <div class="ds-card-foot"><a class="ds-link" href="/inventory" onclick="event.preventDefault();navigateTo('inventory')" data-i18n="dsViewAll">عرض الكل ›</a></div>
   </div>
 </div>
 
@@ -19538,7 +19550,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
             <th data-col="ref" style="text-align:right">
               <span style="display:flex;align-items:center;gap:5px">
                 <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg>
-                <span data-i18n="colRef">المرجع</span>
+                <span data-i18n="colOrderId">رقم الطلب</span>
               </span>
             </th>
             <th data-col="date">
@@ -19662,7 +19674,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
   <div style="background:var(--surface);border-radius:var(--radius);border:1px solid var(--border);overflow:hidden">
     <div class="overflow-x">
       <table id="archive-table">
-        <thead><tr><th data-i18n="date">التاريخ</th><th data-i18n="type">النوع</th><th data-i18n="colClientSupplierShort">العميل/المورد</th><th data-i18n="colRef">المرجع</th><th data-i18n="colEmployee">تم الإنشاء بواسطة</th><th data-i18n="total">الإجمالي</th><th data-i18n="colFrozenAt">تاريخ الأرشفة</th><th data-i18n="colBy">بواسطة</th><th data-i18n="colActions">إجراءات</th></tr></thead>
+        <thead><tr><th data-i18n="date">التاريخ</th><th data-i18n="type">النوع</th><th data-i18n="colClientSupplierShort">العميل/المورد</th><th data-i18n="colOrderId">رقم الطلب</th><th data-i18n="colEmployee">تم الإنشاء بواسطة</th><th data-i18n="total">الإجمالي</th><th data-i18n="colFrozenAt">تاريخ الأرشفة</th><th data-i18n="colBy">بواسطة</th><th data-i18n="colActions">إجراءات</th></tr></thead>
         <tbody id="archive-tbody"><tr><td colspan="9" class="empty-state" data-i18n="loading">جارٍ التحميل...</td></tr></tbody>
       </table>
     </div>
@@ -24885,12 +24897,12 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <script src="/invoice-unit-identities.js?v=20261206-expected"></script>
 <link rel="stylesheet" href="/cancellations-analytics.css?v=20261030-1">
 <script src="/cancellations-analytics.js?v=20261030-details"></script>
-<link rel="stylesheet" href="/after-sales.css?v=20261206-drafts">
-<script src="/after-sales.js?v=20261206-drafts"></script>
-<link rel="stylesheet" href="/after-sales-page.css?v=20261206-drafts">
-<script src="/after-sales-page.js?v=20261206-quiet"></script>
+<link rel="stylesheet" href="/after-sales.css?v=20261206-onepath2">
+<script src="/after-sales.js?v=20261206-onepath2"></script>
+<link rel="stylesheet" href="/after-sales-page.css?v=20261206-onepath">
+<script src="/after-sales-page.js?v=20261206-onepath"></script>
 <link rel="stylesheet" href="/complaint-flow.css?v=20261110-inline-solution">
-<script src="/complaint-flow.js?v=20261206-issues"></script>
+<script src="/complaint-flow.js?v=20261206-onepath"></script>
 <link rel="stylesheet" href="/customer-piece-return.css?v=20261206-expected">
 <script src="/customer-piece-return.js?v=20261206-expected"></script>
 <script src="/failed-delivery-identities.js?v=20261114-condition"></script>
@@ -26267,7 +26279,7 @@ let vaultUnlocked = false;
 let reportCharts = {};
 let currentLang = 'ar';
 
-const PERMS = ['dashboard','assistant','transaction','inventory','movements','clients','products','suppliers','expenses','complaints','approvals','reports','reports-kpis','reports-charts','reports-discounts','reports-orderaudit','reports-cancellations','reports-shipping','reports-export','carrier-import','vault','users','settings','shopify-orders','shopify-prepare-ship','shopify-reassign','shopify-cancel','shopify-cancel-request','shopify-deposit-upload','shopify-deposit-no-image','shopify-deposit-no-image-otp','shopify-edit-direct','shopify-bundle-discount-override','shopify-free-shipping','shopify-followup-board','shopify-abandoned','shopify-abandoned-convert','csp-view','csp-create','csp-edit','csp-delete','csp-manage-folders','csp-analytics','csp-export','csp-import','delivery-manual-confirm','delivery-view-audit','purchase-create','purchase-view','purchase-edit-price','categories-view','categories-create','categories-edit','categories-delete','categories-assign-products','categories-link-suppliers',
+const PERMS = ['dashboard','assistant','transaction','inventory','movements','clients','products','suppliers','expenses','complaints','complaints-plan','approvals','reports','reports-kpis','reports-charts','reports-discounts','reports-orderaudit','reports-cancellations','reports-shipping','reports-export','carrier-import','vault','users','settings','shopify-orders','shopify-prepare-ship','shopify-reassign','shopify-cancel','shopify-cancel-request','shopify-deposit-upload','shopify-deposit-no-image','shopify-deposit-no-image-otp','shopify-edit-direct','shopify-bundle-discount-override','shopify-free-shipping','shopify-followup-board','shopify-abandoned','shopify-abandoned-convert','csp-view','csp-create','csp-edit','csp-delete','csp-manage-folders','csp-analytics','csp-export','csp-import','delivery-manual-confirm','delivery-view-audit','purchase-create','purchase-view','purchase-edit-price','categories-view','categories-create','categories-edit','categories-delete','categories-assign-products','categories-link-suppliers',
   // Supplier account — six read tabs + six money actions. See supPerm() for the legacy alias rule.
   'products-supplier-view','products-analytics','products-specs-view','products-specs-manage','approvals-history','approvals-otp-log','data-export','clients-browse','movements-filters','sales-collect','movements-browse','movements-collections','inventory-log-browse','customers-phone-view','delivery-issues-follow','delivery-issues-close','products-cost-view','products-edit-otp','products-price-sell','categories-edit-otp','pickup-orders','pickup-orders-prepare','pickup-orders-move','pickup-orders-cancel','pickup-orders-bosta','pickup-orders-bosta-cancel',
   'suppliers-tab-invoices','suppliers-tab-pos','suppliers-tab-sreturns','suppliers-tab-payments','suppliers-tab-ledger','suppliers-tab-activity',
@@ -26281,7 +26293,7 @@ const PERMS = ['dashboard','assistant','transaction','inventory','movements','cl
   'suppliers-rs-view','suppliers-rs-create','suppliers-rs-edit','suppliers-rs-status','suppliers-rs-delete','suppliers-rs-export',
   // Shopify page reports (Nov 26, 2026) — the range keys decide how far back; see SHOPIFY_REPORT_RANGES.
   'shopify-reports-today','shopify-reports-3d','shopify-reports-7d','shopify-reports-30d','shopify-reports-all','shopify-reports-share'];
-const PERMS_AR = {dashboard:'الرئيسية',assistant:'مساعد SOULIA',transaction:'المعاملات',inventory:'المخزن',movements:'سجل المعاملات',clients:'العملاء',products:'الأصناف',suppliers:'الموردون',expenses:'المصاريف',complaints:'خدمة العملاء',approvals:'الموافقات',reports:'التقارير',
+const PERMS_AR = {dashboard:'الرئيسية',assistant:'مساعد SOULIA',transaction:'المعاملات',inventory:'المخزن',movements:'سجل المعاملات',clients:'العملاء',products:'الأصناف',suppliers:'الموردون',expenses:'المصاريف',complaints:'خدمة العملاء','complaints-plan':'الشكاوى - اختيار خطة الحل (بموافقة المدير)',approvals:'الموافقات',reports:'التقارير',
   'pickup-orders':'التجهيز والشحن - عرض الطلبات',
   'pickup-orders-prepare':'التجهيز والشحن - تحضير الطلبات',
   'pickup-orders-move':'التجهيز والشحن - نقل الكروت وتنظيمها',
@@ -27866,7 +27878,7 @@ const TRANSLATIONS = {
   vltBtnCancelTx:{ar:'إلغاء المعاملة',en:'Cancel entry'},
   vltBtnClose:{ar:'إغلاق',en:'Close'},
   vltTxNotFound:{ar:'المعاملة غير موجودة',en:'Entry not found'},
-  dashboardCreateBtn:{ar:'＋ إنشاء ▾',en:'＋ Create'},userOnlineStatus:{ar:'حالة المستخدمين',en:'User Status'},
+  dashboardCreateBtn:{ar:'＋ إنشاء ▾',en:'＋ Create'},dashCreateAfterSales:{ar:'مرتجعات واستبدالات',en:'Returns & exchanges'},dashCreateAfterSalesDenied:{ar:'لا تملك صلاحية تسجيل طلبات الاسترجاع والاستبدال',en:'You do not have permission to record returns and exchanges'},userOnlineStatus:{ar:'حالة المستخدمين',en:'User Status'},
   updating:{ar:'جاري التحديث',en:'Updating'},loadingUsers:{ar:'جاري تحميل المستخدمين...',en:'Loading users...'},
   treasuryPosition:{ar:'الوضع النقدي',en:'Treasury Position'},txSales:{ar:'مبيعات',en:'Sales'},
   txPurchases:{ar:'مشتريات',en:'Purchases'},txReturns:{ar:'مرتجعات',en:'Returns'},addProduct:{ar:'+ إضافة صنف',en:'+ Add product'},txAddItemBtn:{ar:'إضافة صنف',en:'Add item'},txUploadInvoicePhoto:{ar:'رفع صورة الفاتورة',en:'Upload invoice photo'},
@@ -28625,8 +28637,8 @@ const TRANSLATIONS = {
   sortAmountAsc:{ar:'الأقل قيمة',en:'Lowest amount'},
   sortClientAsc:{ar:'العميل: أ ← ي',en:'Client: A → Z'},
   sortClientDesc:{ar:'العميل: ي ← أ',en:'Client: Z → A'},
-  sortRefAsc:{ar:'رقم المعاملة: تصاعدي',en:'Ref #: ascending'},
-  sortRefDesc:{ar:'رقم المعاملة: تنازلي',en:'Ref #: descending'},
+  sortRefAsc:{ar:'رقم الطلب: تصاعدي',en:'#Order ID: ascending'},
+  sortRefDesc:{ar:'رقم الطلب: تنازلي',en:'#Order ID: descending'},
   dateFilterHeader:{ar:'فلتر التاريخ',en:'Date filter'},
   clearDateTitle:{ar:'مسح التاريخ',en:'Clear date'},
   clearDateX:{ar:'مسح ✕',en:'Clear ✕'},
@@ -30929,7 +30941,8 @@ const TRANSLATIONS = {
   spColumns:{ar:'الأعمدة',en:'Columns'},
 
   /* Table headers (SP_COLS uses its own ar/en pair; these mirror them for the <th> cells) */
-  spColRef:{ar:'رقم الطلب',en:'Order #'},
+  /* One name for the order / transaction number in the Shopify and Movements tables (owner, Dec 6, 2026). */
+  colOrderId:{ar:'رقم الطلب',en:'#Order ID'},
   spColTime:{ar:'الوقت',en:'Time'},
   spColClient:{ar:'العميل',en:'Client'},
   spColStatus:{ar:'الحالة',en:'Status'},
@@ -33668,7 +33681,7 @@ function backBtnHtml({ onclick = '', label = '', title = '', cls = '' } = {}) {
    الزر يعمل كما كان يعمل تماماً، ولا يختفي أبداً. */
 const _NAV_FALLBACK = {
   'invoice-view': () => ({ page: 'movements', label: _movementsNavLabel() }),
-  clients: () => /^#clients\/profile(?:\/|$)/.test(location.hash) ? ({ page: 'clients', label: t('clients') }) : null,
+  clients: () => /^#clients\/profile(?:\/|$)/.test((window.SouliaRoute?.hash ?? location.hash)) ? ({ page: 'clients', label: t('clients') }) : null,
   'supplier-profile': () => ({ page: 'suppliers', label: t('suppliers') }),
   'category-profile': () => ({ page: 'categories', label: t('categories') }),
   product: () => ({ page: 'products', label: _navPageLabel('products') }),
@@ -33696,7 +33709,7 @@ function _navPageLabel(page) {
 function _navSnapshot(page, url = location.href) {
   if (!currentUser) return null;
   const snap = { page, url, label: _navPageLabel(page), restore: null };
-  const parts = new URL(url, location.href).hash.slice(1).split('/');
+  const parts = (window.SouliaRoute?.hashOf(url) ?? new URL(url, location.href).hash).slice(1).split('/');
   const segment = n => { try { return decodeURIComponent(parts[n] || ''); } catch (_) { return ''; } };
   if (page === 'complaint-detail') { const id=segment(2)||window._complaintViewId; snap.restore=()=>{window._complaintViewId=id;}; }
   const active = qs('#page-' + (page === 'followups' ? 'complaints' : page === 'roles' ? 'users' : page));
@@ -33833,7 +33846,7 @@ function navBackTarget(forPage) {
     let label = named && previous.label ? previous.label : _navPageLabel(previous.page);
     if (previous.overlay && _canAccessPage('invoice-view')) label = t('ivInvoice') + (previous.overlay.ref ? ' ' + fmtRef(previous.overlay.ref) : '');
     else if (previous.page === 'invoice-view') {
-      const slug = _parseOrderViewHash(new URL(previous.url).hash.slice(1));
+      const slug = _parseOrderViewHash((window.SouliaRoute?.hashOf(previous.url) ?? new URL(previous.url).hash).slice(1));
       if (slug) label = t('ivInvoice') + ' ' + fmtRef(_resolveOrderViewSlug(slug));
     }
     return { ...previous, label };
@@ -35533,7 +35546,7 @@ function detectVaultPulse() {
 function isAdmin() { return currentUser && currentUser.role === 'admin'; }
 /* «خدمة ما بعد البيع» has no permission key of its own: the page opens for whoever the server lets read the
    case list (⚠ mirror of backend after-sales-access.guard.ts, handler `list`). */
-const AFTER_SALES_PAGE_PERMS = ['transaction', 'movements', 'reports', 'inventory-units-condition', 'shopify-prepare-ship'];
+const AFTER_SALES_PAGE_PERMS = ['transaction', 'complaints-plan', 'movements', 'reports', 'inventory-units-condition', 'shopify-prepare-ship'];
 function hasPerm(p) {
   if (isAdmin()) return true;
   if (p === 'after-sales') return AFTER_SALES_PAGE_PERMS.some(k => currentUser?.perms?.includes(k));
@@ -36434,9 +36447,9 @@ async function showApp() {
   updateHeader(); buildSidebar(); initMobileNav();
   if (typeof syncDepositDecisionButtons === 'function') syncDepositDecisionButtons();
   // Start with the collections needed to paint the requested route.
-  const warehouseHash = _canonicalWarehouseHash(location.hash);
-  if (warehouseHash !== location.hash) history.replaceState(null, '', warehouseHash);
-  const bootHash = location.hash.slice(1);
+  const warehouseHash = _canonicalWarehouseHash((window.SouliaRoute?.hash ?? location.hash));
+  if (warehouseHash !== (window.SouliaRoute?.hash ?? location.hash)) history.replaceState(null, '', warehouseHash);
+  const bootHash = (window.SouliaRoute?.hash ?? location.hash).slice(1);
   const bootRoute = _pageIdFromSlug(bootHash.split('/')[0]);
   const bootParams = new URLSearchParams(location.search);
   const invoicePermalink = ['sale', 'purchase', 'return', 'tx'].some(key => bootParams.has(key));
@@ -36507,7 +36520,7 @@ async function showApp() {
      كان بيضيف رحلة شبكة كاملة قبل أول رسم. */
   syncUsersStatus().catch(() => {});
 
-  const _rawHash = location.hash.slice(1);
+  const _rawHash = (window.SouliaRoute?.hash ?? location.hash).slice(1);
   const _hashPage = _pageIdFromSlug(_rawHash.split('/')[0]);
   const validPages = [...NAV_ITEMS.map(n => n.id), 'userhub', 'supplier-profile', 'collection-profile', 'category-profile', 'followups', 'product'];
   // If URL has ?sale= / ?purchase= / ?return= / ?tx= permalink, navigate to movements so invoice auto-opens
@@ -38307,13 +38320,13 @@ function buildSidebar() {
     const _navActive = currentPage === n.id || currentPage === _navTargetId || n.id === 'complaints' && (currentPage === 'complaint-detail' || currentPage === 'after-sales');
     if (n.id === 'complaints') {
       const open = _customerServiceNavOpen;
-      html += `<a class="nav-item nav-parent${_navActive?' active':''}${open?' is-open':''}" data-page="complaints" href="#complaints" role="button" aria-controls="nav-sub-complaints" aria-expanded="${open}" onclick="handleCustomerServiceNavClick(event)" onkeydown="if(event.key===' '){event.preventDefault();this.click()}"><span>${n.icon}</span><span>${esc(navLabel(n))}${badge}</span><svg class="nav-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></a>`;
+      html += `<a class="nav-item nav-parent${_navActive?' active':''}${open?' is-open':''}" data-page="complaints" href="/complaints" role="button" aria-controls="nav-sub-complaints" aria-expanded="${open}" onclick="handleCustomerServiceNavClick(event)" onkeydown="if(event.key===' '){event.preventDefault();this.click()}"><span>${n.icon}</span><span>${esc(navLabel(n))}${badge}</span><svg class="nav-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg></a>`;
       html += `<div class="nav-sub${open?' is-open':''}" id="nav-sub-complaints" ${open?'':'inert aria-hidden="true"'}><div class="nav-sub-inner">`+[
         ...(hasPerm('complaints') ? [['followups','csTabFollowups',NAV_ICONS.followups,fuUnseenCount],
           ['complaints','csTabComplaints',NAV_ICONS.customerComplaints,pendingCmpCount]] : []),
         // Returns and exchanges (Dec 6, 2026). Admins see how many requests wait for their decision.
         ...(hasPerm('after-sales') ? [['after-sales','csTabAfterSales',NAV_ICONS.afterSales,pendingReturnCount]] : []),
-      ].map(([page,label,icon,count])=>{const active=currentPage===page||page==='complaints'&&currentPage==='complaint-detail';return `<a class="nav-sub-item${active?' active':''}" data-cs-sub="${page}" href="#${page}" ${active?'aria-current="page"':''} onclick="handleNavClick(event,'${page}')"><span class="nav-sub-icon" aria-hidden="true">${icon}</span><span>${esc(t(label))}</span>${count>0?`<span class="nav-sub-badge">${count}</span>`:''}</a>`;}).join('')+'</div></div>';
+      ].map(([page,label,icon,count])=>{const active=currentPage===page||page==='complaints'&&currentPage==='complaint-detail';return `<a class="nav-sub-item${active?' active':''}" data-cs-sub="${page}" href="/${page}" ${active?'aria-current="page"':''} onclick="handleNavClick(event,'${page}')"><span class="nav-sub-icon" aria-hidden="true">${icon}</span><span>${esc(t(label))}</span>${count>0?`<span class="nav-sub-badge">${count}</span>`:''}</a>`;}).join('')+'</div></div>';
       return;
     }
     // التقارير: صف أب يفتح قائمة فرعية بتبويباته، كل تبويب برابط مستقل.
@@ -38323,22 +38336,22 @@ function buildSidebar() {
       const subTabs = REPORT_TABS.filter(t => canViewReportTab(t.id));
       if (subTabs.length) {
         const open = _reportsNavOpen;
-        html += `<a class="nav-item nav-parent${_navActive ? ' active' : ''}${open ? ' is-open' : ''}" data-page="${n.id}" href="#${_pageSlug(n.id)}" role="button" aria-controls="nav-sub-reports" aria-expanded="${open}" onclick="handleReportsNavClick(event)" onkeydown="if(event.key===' '){event.preventDefault();this.click()}"><span>${n.icon}</span><span>${esc(navLabel(n))}${badge}</span><svg class="nav-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></a>`;
+        html += `<a class="nav-item nav-parent${_navActive ? ' active' : ''}${open ? ' is-open' : ''}" data-page="${n.id}" href="/${_pageSlug(n.id)}" role="button" aria-controls="nav-sub-reports" aria-expanded="${open}" onclick="handleReportsNavClick(event)" onkeydown="if(event.key===' '){event.preventDefault();this.click()}"><span>${n.icon}</span><span>${esc(navLabel(n))}${badge}</span><svg class="nav-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></a>`;
         html += `<div class="nav-sub${open ? ' is-open' : ''}" id="nav-sub-reports" ${open?'':'inert aria-hidden="true"'}><div class="nav-sub-inner">`
           + subTabs.map(t => {
               const sub = t.id === REPORT_TABS[0].id ? 'reports' : 'reports/' + t.id;
               const act = _navActive && activeReportTab === t.id;
               const icon = qs(`#page-reports [data-rep-tab="${t.id}"] svg`)?.outerHTML || NAV_ICONS.reports;
-              return `<a class="nav-sub-item${act ? ' active' : ''}" data-rep-sub="${t.id}" href="#${sub}" onclick="handleReportSubNavClick(event,'${t.id}')"><span class="nav-sub-icon" aria-hidden="true">${icon}</span><span>${esc(reportTabLabel(t.id))}</span></a>`;
+              return `<a class="nav-sub-item${act ? ' active' : ''}" data-rep-sub="${t.id}" href="/${sub}" onclick="handleReportSubNavClick(event,'${t.id}')"><span class="nav-sub-icon" aria-hidden="true">${icon}</span><span>${esc(reportTabLabel(t.id))}</span></a>`;
             }).join('')
           + `</div></div>`;
         return;
       }
     }
-    html += `<a class="nav-item${_navActive ? ' active' : ''}" data-page="${n.id}" href="#${_pageSlug(_navTargetId)}" onclick="handleNavClick(event,'${_navTargetId}')"><span>${n.icon}</span><span>${esc(navLabel(n))}${badge}</span></a>`;
+    html += `<a class="nav-item${_navActive ? ' active' : ''}" data-page="${n.id}" href="/${_pageSlug(_navTargetId)}" onclick="handleNavClick(event,'${_navTargetId}')"><span>${n.icon}</span><span>${esc(navLabel(n))}${badge}</span></a>`;
   });
   if (!bottomOpened) html += `<div class="nav-bottom-group">`;
-  html += `<a class="nav-item" data-page="userhub" href="#userhub" onclick="handleNavClick(event,'userhub')"><span>${NAV_ICONS.profile}</span><span>UserHub</span></a></div>`;
+  html += `<a class="nav-item" data-page="userhub" href="/userhub" onclick="handleNavClick(event,'userhub')"><span>${NAV_ICONS.profile}</span><span>UserHub</span></a></div>`;
   if (typeof renderSidebarContent === 'function') renderSidebarContent(html);
   else sb.innerHTML = html;
   _syncMobileNavPermissions();
@@ -38405,7 +38418,7 @@ function handleReportSubNavClick(e, tab) {
     // Land on the requested tab directly: onPageEnter reads the hash, so setting
     // it first is what makes a submenu click and a pasted link take the same path.
     const hashVal = tab === REPORT_TABS[0].id ? 'reports' : 'reports/' + tab;
-    if (location.hash !== '#' + hashVal) history.pushState(null, '', '#' + hashVal);
+    if ((window.SouliaRoute?.hash ?? location.hash) !== '#' + hashVal) history.pushState(null, '', '#' + hashVal);
     _doNavigateTo('reports', false);
   } else {
     switchReportTab(tab, qs(`#page-reports .rep-sec-tab[data-rep-tab="${tab}"]`));
@@ -41444,7 +41457,7 @@ function _canonicalWarehouseHash(hash) {
   return hash;
 }
 // Check at the destination, including notification, mobile and direct-link entry points.
-function _canAccessPage(page, routeHash = location.hash) {
+function _canAccessPage(page, routeHash = (window.SouliaRoute?.hash ?? location.hash)) {
   if (!currentUser) return false;
   if (page === 'supplier-labels' && (!hasPerm('inventory-units-view') || !hasPerm('inventory-units-print'))) return false;
   if (page === 'barcodes' && /^#warehouse-management\/layout(?:\/|$)/.test(routeHash) && hasPerm('products')) return true;
@@ -41459,7 +41472,7 @@ function _canAccessPage(page, routeHash = location.hash) {
 }
 window.SouliaNavigation?.install({
   resolve(url) {
-    const parsed = new URL(url, location.href), parts = parsed.hash.slice(1).split('/');
+    const parsed = new URL(url, location.href), parts = (window.SouliaRoute?.hashOf(url) ?? parsed.hash).slice(1).split('/');
     let page = _pageIdFromSlug(parts[0]) || 'dashboard';
     if (!parts[0] && ['sale','purchase','return','tx'].some(key => parsed.searchParams.get(key))) page = 'movements';
     if (page === 'movements' && parts[1] === 'orders' && parts[2] === 'view') page = 'invoice-view';
@@ -41469,7 +41482,7 @@ window.SouliaNavigation?.install({
       || parts[0] === 'complaints' && (parts[1] === 'view' || parts[2] === 'view') };
   },
   snapshot: _navSnapshot,
-  allowed: (page, url) => _canAccessPage(page, new URL(url, location.href).hash),
+  allowed: (page, url) => _canAccessPage(page, (window.SouliaRoute?.hashOf(url) ?? new URL(url, location.href).hash)),
   safe: () => '#' + _pageSlug(findFirstAllowedPage()),
   dirty: page => currentPage === 'transaction' && txDirty && page !== 'transaction',
   confirm: _navConfirmTarget,
@@ -41552,8 +41565,8 @@ function navigateTo(page, updateHash = true) {
     return navigateTo('shopify-orders', false);
   }
   if (page === 'supplier-labels') page = 'barcodes';
-  const canonicalHash = _canonicalWarehouseHash(location.hash);
-  if (page === 'barcodes' && canonicalHash !== location.hash) {
+  const canonicalHash = _canonicalWarehouseHash((window.SouliaRoute?.hash ?? location.hash));
+  if (page === 'barcodes' && canonicalHash !== (window.SouliaRoute?.hash ?? location.hash)) {
     history.replaceState(null, '', canonicalHash);
     updateHash = false;
   }
@@ -41700,7 +41713,7 @@ function _doNavigateTo(page, updateHash = true) {
   try { _syncReportSubnav(); } catch (_) {}
   updateMobileNav(_domPage === 'complaint-detail' ? 'complaints' : _domPage);
   const _slug = _pageSlug(page);
-  if (updateHash && location.hash !== '#' + _slug) history.pushState(null, '', '#' + _slug);
+  if (updateHash && (window.SouliaRoute?.hash ?? location.hash) !== '#' + _slug) history.pushState(null, '', '#' + _slug);
   // Track requests started by this route. Fast pages never show the delayed bar.
   const endPageLoad = _headerRefresh.begin();
   try {
@@ -41768,7 +41781,7 @@ function _routeCurrentHash() {
   if (!currentUser) return;
   // Browser Back/Forward skips navigateTo(): the product page's unsaved-changes guard runs here.
   const _prdHashNow = '#product/' + (currentProductId ? encodeURIComponent(currentProductId) : 'new');
-  if (currentPage === 'product' && typeof _pmDirty !== 'undefined' && _pmDirty && location.hash !== _prdHashNow) {
+  if (currentPage === 'product' && typeof _pmDirty !== 'undefined' && _pmDirty && (window.SouliaRoute?.hash ?? location.hash) !== _prdHashNow) {
     const target = location.href;
     history.pushState(null, '', _prdHashNow);
     _prdConfirmDiscard().then(ok => { if (ok) { history.replaceState(null, '', target); _routeCurrentHash(); } });
@@ -41776,20 +41789,20 @@ function _routeCurrentHash() {
   }
   // Browser Back/Forward off Settings with edits in its save bar: same question.
   if (currentPage === 'settings' && typeof stgBarAnyDirty === 'function' && stgBarAnyDirty()
-      && location.hash.split('/')[0] !== '#settings') {
+      && (window.SouliaRoute?.hash ?? location.hash).split('/')[0] !== '#settings') {
     const target = location.href;
     history.pushState(null, '', '#settings');
     _stgConfirmLeave().then(ok => { if (ok) { history.replaceState(null, '', target); _routeCurrentHash(); } });
     return;
   }
-  const canonicalHash = _canonicalWarehouseHash(location.hash);
-  if (canonicalHash !== location.hash) history.replaceState(history.state, '', canonicalHash);
-  if (!location.hash || location.hash === '#') {
+  const canonicalHash = _canonicalWarehouseHash((window.SouliaRoute?.hash ?? location.hash));
+  if (canonicalHash !== (window.SouliaRoute?.hash ?? location.hash)) history.replaceState(history.state, '', canonicalHash);
+  if (!(window.SouliaRoute?.hash ?? location.hash) || (window.SouliaRoute?.hash ?? location.hash) === '#') {
     const params = new URLSearchParams(location.search);
     const page = ['sale','purchase','return','tx'].some(key => params.get(key)) ? 'movements' : findFirstAllowedPage();
     navigateTo(page, false); return;
   }
-  const _rawHash = location.hash.slice(1);
+  const _rawHash = (window.SouliaRoute?.hash ?? location.hash).slice(1);
   const _hashPage = _pageIdFromSlug(_rawHash.split('/')[0]);
   if (_hashPage === 'supplier-profile') {
     const _spId = _rawHash.split('/')[1];
@@ -41997,6 +42010,19 @@ window.addEventListener('pagehide', () => {
   }
 });
 
+/* «إنشاء ← مرتجعات واستبدالات» opens the new-request page of «خدمة ما بعد البيع» (#after-sales/new),
+   the same place the invoice's «طلب استرجاع / استبدال» leads — not the old return form. */
+function goCreateAfterSales() {
+  closeAllMenus();
+  if (!hasPerm('transaction') || !hasPerm('after-sales')) {
+    toast(t('dashCreateAfterSalesDenied'), true);
+    return;
+  }
+  closeSidebar();
+  if (window.AfterSalesPage) window.AfterSalesPage.go('new');
+  else { history.pushState(null, '', '#after-sales/new'); navigateTo('after-sales', false); }
+}
+
 function goCreateTransaction(txKind) {
   closeAllMenus();
   if (!hasPerm('transaction')) {
@@ -42037,7 +42063,7 @@ function onPageEnter(page) {
     case 'promotions': { window.Promotions?.enter(); break; }
     case 'inventory': {
       loadInventory().catch(e => toast('خطأ: ' + e.message, true));
-      const _invSubTab = location.hash.slice(1).split('/')[1] || 'list';
+      const _invSubTab = (window.SouliaRoute?.hash ?? location.hash).slice(1).split('/')[1] || 'list';
       const _validInvTabs = ['list', 'log'];
       const _activeInvTab = _validInvTabs.includes(_invSubTab) ? _invSubTab : 'list';
       switchInvTab(_activeInvTab, null, true);
@@ -42048,7 +42074,7 @@ function onPageEnter(page) {
     case 'movements': {
       if (!_movLegacyFallback) _transactionSummariesComplete = false;
       localStorage.setItem('mov_seen_count', String(_transactionActiveCount ?? transactions.filter(t => !t.cancelled).length));
-      const _movSubTab = location.hash.slice(1).split('/')[1] || 'list';
+      const _movSubTab = (window.SouliaRoute?.hash ?? location.hash).slice(1).split('/')[1] || 'list';
       const _validMovTabs = ['list', 'archive', 'collections'];
       const _activeTab = _validMovTabs.includes(_movSubTab) ? _movSubTab : 'list';
       switchMovTab(_activeTab, null, true);
@@ -42091,7 +42117,7 @@ function onPageEnter(page) {
       window.SouliaWarehouseLayout?.load().then(renderProducts).catch(() => {});
       _syncSpecPerms();
       if (_canViewSpecs()) loadSpecDrafts().catch(() => {});
-      const _prodSubTab = location.hash.slice(1).split('/')[1] || 'items';
+      const _prodSubTab = (window.SouliaRoute?.hash ?? location.hash).slice(1).split('/')[1] || 'items';
       const _validProdTabs = _canViewSpecs() ? ['items', 'drafts'] : ['items'];
       switchProductsTab(_validProdTabs.includes(_prodSubTab) ? _prodSubTab : 'items', true);
       break;
@@ -42117,7 +42143,7 @@ function onPageEnter(page) {
     case 'pickup-orders': loadPickupOrders({ navigation: true }).catch(e => toast('خطأ: ' + e.message, true)); break;
     case 'shopify-orders': {
       _initShopifySubnav();
-      const _spParts = location.hash.slice(1).split('?')[0].split('/');
+      const _spParts = (window.SouliaRoute?.hash ?? location.hash).slice(1).split('?')[0].split('/');
       const _spSubTab = _spParts[1] === 'deposits' && _spParts[2] === 'log' ? 'deposit-log' : (_spParts[1] || 'orders');
       const _spActiveTab = _spSubTab === 'follow-up' && canSeeShopifyFollowupBoard() ? 'follow-up' : _spSubTab === 'abandoned' && window.SouliaAbandoned?.can() ? 'abandoned' : ((_spSubTab === 'perf' || _spSubTab === 'deposits' || _spSubTab === 'deposit-log') && isAdmin()) ? _spSubTab : 'orders';
       _spSubnavTab = _spActiveTab;
@@ -42159,7 +42185,7 @@ function onPageEnter(page) {
       // is the active one by the time loadReports() picks which panel to render.
       // An unknown or forbidden tab falls back to the first tab this user may see
       // rather than 404-ing, so an old link never dead-ends.
-      const _repSubTab = location.hash.slice(1).split('/')[1] || '';
+      const _repSubTab = (window.SouliaRoute?.hash ?? location.hash).slice(1).split('/')[1] || '';
       const _repTab = (REPORT_TAB_IDS.includes(_repSubTab) && canViewReportTab(_repSubTab))
         ? _repSubTab : _firstAllowedReportTab();
       const _repBtn = qs(`#page-reports .rep-sec-tab[data-rep-tab="${_repTab}"]`);
@@ -59509,7 +59535,7 @@ async function doRequestCancelMovement(id) {
     transactions = await loadTransactionSummaries().catch(() => transactions);
     renderMovements(); buildSidebar(); buildNotifications();
     // تحديث Dashboard
-    if (window.location.hash === '#page-dashboard') loadDashboard().catch(e => console.error('Dashboard update failed:', e));
+    if ((window.SouliaRoute?.hash ?? location.hash) === '#page-dashboard') loadDashboard().catch(e => console.error('Dashboard update failed:', e));
   } catch (e) { toast((currentLang==='en'?'Error: ':'خطأ: ') + e.message, true); }
 }
 
@@ -59524,7 +59550,7 @@ async function doCancelMovement(id) {
     renderMovements(); buildSidebar(); buildNotifications();
     syncVaultState();
     // تحديث Dashboard و Reports
-    if (window.location.hash === '#page-dashboard') loadDashboard().catch(e => console.error('Dashboard update failed:', e));
+    if ((window.SouliaRoute?.hash ?? location.hash) === '#page-dashboard') loadDashboard().catch(e => console.error('Dashboard update failed:', e));
   } catch (e) { toast((currentLang==='en'?'Error: ':'خطأ: ') + e.message, true); }
 }
 
@@ -63705,7 +63731,7 @@ function switchMovTab(tab, btn, skipHash) {
   if (!skipHash) {
     const _movSlug = _pageSlug('movements');
     const hashVal = tab === 'list' ? _movSlug : `${_movSlug}/${tab}`;
-    if (location.hash !== '#' + hashVal) history.pushState(null, '', '#' + hashVal);
+    if ((window.SouliaRoute?.hash ?? location.hash) !== '#' + hashVal) history.pushState(null, '', '#' + hashVal);
   }
 }
 
@@ -63728,7 +63754,7 @@ function switchInvTab(tab, btn, skipHash) {
   if (tab === 'log') loadInventoryLog();
   if (!skipHash) {
     const hashVal = tab === 'list' ? 'inventory' : `inventory/${tab}`;
-    if (location.hash !== '#' + hashVal) history.pushState(null, '', '#' + hashVal);
+    if ((window.SouliaRoute?.hash ?? location.hash) !== '#' + hashVal) history.pushState(null, '', '#' + hashVal);
   }
 }
 
@@ -68489,7 +68515,7 @@ function renderInvoiceViewPage() {
     <div class="shell-page-breadcrumb" style="display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--muted);margin-bottom:10px;flex-wrap:wrap">
       <a href="#" onclick="event.preventDefault();navigateTo('dashboard')" style="color:var(--muted);text-decoration:none">${t('ivHome')}</a>
       <span>/</span>
-      <a href="#${_pageSlug('movements')}" onclick="event.preventDefault();navigateTo('movements')" style="color:var(--muted);text-decoration:none">${esc(_movementsNavLabel())}</a>
+      <a href="/${_pageSlug('movements')}" onclick="event.preventDefault();navigateTo('movements')" style="color:var(--muted);text-decoration:none">${esc(_movementsNavLabel())}</a>
       <span>/</span>
       <span style="color:var(--text);font-weight:600">${invNumber}</span>
     </div>
@@ -71340,7 +71366,7 @@ async function openProductPage(id, draft) {
   _prdDraft = id ? null : (draft || null);
   _prdActivityTab = 'history';
   const hash = '#product/' + (id ? encodeURIComponent(id) : 'new');
-  if (location.hash !== hash) history.pushState(null, '', hash);
+  if ((window.SouliaRoute?.hash ?? location.hash) !== hash) history.pushState(null, '', hash);
   navigateTo('product', false);
   // A product opens at its top, not at the list's scroll position (Back still restores that).
   window.scrollTo(0, 0);
@@ -73616,7 +73642,7 @@ function switchProductsTab(tab, skipHash) {
   if (isDrafts) loadSpecDrafts().then(renderSpecDrafts);
   if (!skipHash) {
     const hashVal = isDrafts ? 'products/drafts' : 'products';
-    if (location.hash !== '#' + hashVal) history.pushState(null, '', '#' + hashVal);
+    if ((window.SouliaRoute?.hash ?? location.hash) !== '#' + hashVal) history.pushState(null, '', '#' + hashVal);
   }
 }
 
@@ -86709,7 +86735,7 @@ function switchReportTab(tab, btn, skipHash) {
   //   break the browser back button.
   if (!skipHash) {
     const hashVal = tab === REPORT_TABS[0].id ? 'reports' : 'reports/' + tab;
-    if (location.hash !== '#' + hashVal) history.pushState(null, '', '#' + hashVal);
+    if ((window.SouliaRoute?.hash ?? location.hash) !== '#' + hashVal) history.pushState(null, '', '#' + hashVal);
   }
   // The sidebar submenu mirrors the active tab, so the two can never disagree
   // about where the user is.
@@ -89557,7 +89583,7 @@ function _clearColsPref(base) {
 const MOV_COLS_KEY = 'soulia_mov_cols_hidden_v2';
 const MOV_COLS_DEFAULT_HIDDEN = ['employee'];
 const MOV_COLS = [
-  { id:'ref',       i18n:'colRef',            ar:'المرجع',         en:'Ref.' },
+  { id:'ref',       i18n:'colOrderId',        ar:'رقم الطلب', en:'#Order ID' },
   { id:'date',      i18n:'date',              ar:'التاريخ',        en:'Date' },
   { id:'client',    i18n:'colClientSupplier', ar:'العميل/المورد',  en:'Client/supplier' },
   { id:'invoice',   i18n:'colInvoice',        ar:'الفاتورة',       en:'Invoice' },
@@ -101140,7 +101166,7 @@ function switchMainTab(tab, skipHash, deferLoad = false) {
     // render inside the same #page-complaints div (see _doNavigateTo's
     // 'followups' alias and the 'complaints'/'followups' router cases).
     const hashVal = tab === 'fu' ? 'followups' : 'complaints';
-    if (location.hash !== '#' + hashVal) history.pushState(null, '', '#' + hashVal);
+    if ((window.SouliaRoute?.hash ?? location.hash) !== '#' + hashVal) history.pushState(null, '', '#' + hashVal);
   }
 }
 
@@ -103932,7 +103958,7 @@ async function copyFuTicketLink(fuId) {
   if (!f) { toast(t('fuNotFound'), true); return; }
   const hash = _fuTicketHashFor(f);
   if (!hash) { toast(t('fuNoTicketNo'), true); return; }
-  const url = location.origin + location.pathname + '#' + hash;
+  const url = location.origin + (window.SouliaRoute?.href(hash) ?? location.pathname + '#' + hash);
   try {
     await navigator.clipboard.writeText(url);
     toast(t('fuTicketLinkCopied', { no: f.ticketNo || '' }));
@@ -113888,7 +113914,7 @@ function switchShopifySubnav(tab, skipHash) {
   if (tab === 'deposit-log') renderSpDepositHistory(!!skipHash);
   if (!skipHash) {
     const hashVal = tab === 'orders' ? 'shopify-orders' : tab === 'deposit-log' ? _depLogUrl().slice(1) : `shopify-orders/${tab}`;
-    if (location.hash !== '#' + hashVal) history.pushState(null, '', '#' + hashVal);
+    if ((window.SouliaRoute?.hash ?? location.hash) !== '#' + hashVal) history.pushState(null, '', '#' + hashVal);
   }
 }
 
@@ -114739,7 +114765,7 @@ function _spShowOrdersLoading() {
   const hidden = _getHiddenSpCols();
   const cols = SP_COLS.filter(col => SP_COL_W[col.id] && !hidden.has(col.id));
   const bar = (kind='') => `<i class="ss-skeleton sp-loading-bar ${kind}"></i>`;
-  const headerKeys = {ref:'spColRef',client:'spColClient',status:'spColStatus',items:'spColItems',ship:'spColShip',discount:'spColDiscount',total:'spColTotal',deposit:'spColDeposit',notes:'spColNotes',assigned:'spColAssigned',action:'spColAction',address:'spColAddress',source:'spColSource',tracking:'spColTracking'};
+  const headerKeys = {ref:'colOrderId',client:'spColClient',status:'spColStatus',items:'spColItems',ship:'spColShip',discount:'spColDiscount',total:'spColTotal',deposit:'spColDeposit',notes:'spColNotes',assigned:'spColAssigned',action:'spColAction',address:'spColAddress',source:'spColSource',tracking:'spColTracking'};
   const cells = cols.map(col => {
     let content;
     if (col.id === 'ref') content = `<div class="sp-loading-ref">${bar('is-star')}${bar('is-order-ref')}${bar('is-time')}</div>`;
@@ -115738,7 +115764,7 @@ function _renderShopifyDepositSummary(data) {
 const SP_COLS_KEY = 'soulia_sp_cols_hidden_v3';
 const SP_COLS_DEFAULT_HIDDEN = ['notes', 'tags', 'source', 'tracking', 'address', 'phone', 'thumbs'];
 const SP_COLS = [
-  { id:'ref',      ar:'رقم الطلب',        en:'Order #' },
+  { id:'ref',      ar:'رقم الطلب', en:'#Order ID' },
   { id:'client',   ar:'العميل',             en:'Client' },
   { id:'status',   ar:'الحالة',             en:'Status' },
   /* ⚠ ليس عموداً: سطر تحت اسم العميل. لا مدخل له في SP_COL_W عمداً — إخفاؤه لا
@@ -116352,7 +116378,7 @@ function _spRepeatBadgeHtml(order, idx) {
   if (!hasPerm('clients')) return `<span class="sp-repeat-badge" title="${escHtml(hint)}">${label}</span>`;
   const reference = 'order:shopify:' + String(order._id);
   const title = hint + ' · ' + (currentLang === 'en' ? 'View customer profile' : 'عرض بروفايل العميل');
-  return `<a class="sp-repeat-badge sp-repeat-link" href="#clients/profile/${encodeURIComponent(reference)}" data-cp-customer="${escHtml(reference)}" title="${escHtml(title)}" aria-label="${escHtml((order.client || '') + ' · ' + title)}" onclick="event.stopPropagation();if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();window.SouliaClients.open(this.dataset.cpCustomer)}">${label}</a>`;
+  return `<a class="sp-repeat-badge sp-repeat-link" href="/clients/profile/${encodeURIComponent(reference)}" data-cp-customer="${escHtml(reference)}" title="${escHtml(title)}" aria-label="${escHtml((order.client || '') + ' · ' + title)}" onclick="event.stopPropagation();if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();window.SouliaClients.open(this.dataset.cpCustomer)}">${label}</a>`;
 }
 
 /** Customer order counts open the customer profile. The adjacent box icon retains
@@ -118672,7 +118698,7 @@ function renderShopifyOrders() {
     <table class="data-table" style="min-width:${_spVisibleMinWidth()}px">
       <thead><tr>
         <th class="sp-c-check" style="width:${SP_COL_W_FIXED}px"><input type="checkbox" id="sp-select-all" onclick="_toggleSelectAllShopify(this)" ${_spVisibleSelectableIds.size && [..._spVisibleSelectableIds].every(id => _shopifySelectedIds.has(id)) ? 'checked' : ''} style="width:16px;height:16px;cursor:pointer;accent-color:var(--accent)"></th>
-        <th class="sp-c-ref" data-col="ref" style="width:${SP_COL_W.ref}px">${t('spColRef')}</th>
+        <th class="sp-c-ref" data-col="ref" style="width:${SP_COL_W.ref}px">${t('colOrderId')}</th>
         <th class="sp-c-client" data-col="client" style="width:${SP_COL_W.client}px">${t('spColClient')}</th>
         <th class="sp-c-status" data-col="status" style="width:${SP_COL_W.status}px">${_spStatusFilterHeaderHtml()}</th>
         <th class="sp-c-items" data-col="items" style="width:${SP_COL_W.items}px">${t('spColItems')}</th>
@@ -119747,7 +119773,7 @@ function renderSpDepositReview() {
      إيصالاً اعتُمد أو سُحب من مكان آخر (الفاتورة، لوحة الطلب). */
   const liveIds = new Set(rows.map(({r}) => r.id));
   for (const id of [..._spDepSelectedIds]) if (!liveIds.has(id)) _spDepSelectedIds.delete(id);
-  host.innerHTML = `<div class="spdep-review"><div class="sp-pk-sec-h"><span>${esc(t('spDepTab'))} (${rows.length})</span><div class="spdep-head-actions"><a class="btn btn-outline btn-sm" href="#shopify-orders/deposits/log" onclick="event.preventDefault();switchShopifySubnav('deposit-log')">${esc(t('spDepHistory'))}</a>${_spAutoApproveBtnHtml()}<button class="btn btn-outline btn-sm" onclick="withHeaderRefresh('shopify-orders', () => loadShopifyOrders())">${esc(t('spDepRefresh'))}</button></div></div>
+  host.innerHTML = `<div class="spdep-review"><div class="sp-pk-sec-h"><span>${esc(t('spDepTab'))} (${rows.length})</span><div class="spdep-head-actions"><a class="btn btn-outline btn-sm" href="/shopify-orders/deposits/log" onclick="event.preventDefault();switchShopifySubnav('deposit-log')">${esc(t('spDepHistory'))}</a>${_spAutoApproveBtnHtml()}<button class="btn btn-outline btn-sm" onclick="withHeaderRefresh('shopify-orders', () => loadShopifyOrders())">${esc(t('spDepRefresh'))}</button></div></div>
     <div id="spdep-auto-banner">${_spAutoApproveBannerHtml()}</div>
     ${_spReceiptLoadError ? `<div class="spdep-warning" role="alert">${esc(_spReceiptLoadError)}</div>` : ''}
     <div id="spdep-bulk-bar"></div>
@@ -125069,10 +125095,10 @@ function _spRenderHistoryTab() {
 <script src="/awb-preview.js?v=20261024"></script>
 <script src="/pickup-ready-return.js?v=20261129-void-awb"></script>
 <script src="/notification-settings.js?v=20261129-device-resync"></script>
-<script src="/roles-permissions.js?v=20261126-shopify-reports"></script>
+<script src="/roles-permissions.js?v=20261206-staffplan"></script>
 <script src="/announcements.js?v=4"></script>
 <script src="/shopify-abandoned.js?v=36"></script>
-<script src="/paymob.js?v=16"></script>
+<script src="/paymob.js?v=17"></script>
 <script src="/password-policy.js?v=2"></script>
 <script src="/user-sessions.js?v=10"></script>
 <script src="/account-email.js?v=3"></script>

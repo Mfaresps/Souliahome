@@ -175,7 +175,7 @@ function syncNavigationShell(incomingRows) {
     if (!sidebar.querySelector('.shell-brand')) {
       const brand = document.createElement('div');
       brand.className = 'shell-brand';
-      brand.innerHTML = '<a class="shell-brand-home" href="#dashboard" onclick="event.preventDefault();goHomeFromLogo();closeSidebar()"><img src="/soulia-logo.svg" alt="Soulia"><span class="shell-brand-name">Soulia<small>WORKSPACE</small></span></a><button class="shell-fold" type="button" onclick="toggleSidebar()">'+shellPanelIcon()+'</button>';
+      brand.innerHTML = '<a class="shell-brand-home" href="/dashboard" onclick="event.preventDefault();goHomeFromLogo();closeSidebar()"><img src="/soulia-logo.svg" alt="Soulia"><span class="shell-brand-name">Soulia<small>WORKSPACE</small></span></a><button class="shell-fold" type="button" onclick="toggleSidebar()">'+shellPanelIcon()+'</button>';
       sidebar.replaceChildren(brand);
       const expand = document.createElement('button');
       expand.className = 'shell-fold shell-expand'; expand.type = 'button'; expand.innerHTML = shellPanelIcon(); expand.addEventListener('click', toggleSidebar); sidebar.append(expand);
@@ -247,7 +247,7 @@ function syncNavigationShell(incomingRows) {
     };
     const label = currentPage === 'userhub' ? 'UserHub' : currentPage === 'profile' ? t('profile') : detailLabels[currentPage] || (entry ? (currentLang === 'en' ? entry.labelEn || entry.label : entry.label) : qs('.page.active .page-title')?.textContent || currentPage);
     const sep = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>';
-    let html = '<a class="shell-workspace" href="#dashboard" onclick="event.preventDefault();goHomeFromLogo()">'+esc(shellText('مساحة العمل','Workspace'))+'</a><span class="shell-root-sep">'+sep+'</span>';
+    let html = '<a class="shell-workspace" href="/dashboard" onclick="event.preventDefault();goHomeFromLogo()">'+esc(shellText('مساحة العمل','Workspace'))+'</a><span class="shell-root-sep">'+sep+'</span>';
     const sourcePath = currentPage === 'invoice-view' ? qs('#inv-view-content .shell-page-breadcrumb') : currentPage === 'category-profile' ? qs('#catp-breadcrumb') : currentPage === 'collection-profile' ? qs('#colp-breadcrumb') : currentPage === 'product' ? qs('#prd-breadcrumb') : null;
     if (sourcePath && sourcePath.children.length) {
       const children = [...sourcePath.children].slice(currentPage === 'invoice-view' ? 2 : 0);
@@ -255,7 +255,7 @@ function syncNavigationShell(incomingRows) {
         if (node.tagName === 'SPAN' && node.textContent.trim() === '/') return '<span class="shell-path-sep">'+sep+'</span>';
         const clone = node.cloneNode(true);
         clone.removeAttribute('style');
-        if (clone.tagName === 'A' && !clone.hasAttribute('href')) clone.setAttribute('href','#'+_pageSlug(currentPage === 'product' ? 'products' : 'categories'));
+        if (clone.tagName === 'A' && !clone.hasAttribute('href')) clone.setAttribute('href','/'+_pageSlug(currentPage === 'product' ? 'products' : 'categories'));
         if (clone.tagName === 'A') { const action = clone.getAttribute('onclick') || ''; if (!action.includes('preventDefault')) clone.setAttribute('onclick','event.preventDefault();'+action); }
         if (idx === children.length - 1) clone.setAttribute('aria-current','page');
         return clone.outerHTML;
@@ -265,16 +265,16 @@ function syncNavigationShell(incomingRows) {
       const tab = qs('#page-barcodes [data-iu-tab].active');
       const section = tab.childNodes[0]?.textContent.trim() || tab.textContent.trim();
       const step = tab.dataset.iuTab === 'supplier-labels' ? qs('#sl-title')?.textContent.trim() : '';
-      html += '<a href="#warehouse-management">'+esc(label)+'</a>'+sep;
-      if (step && step !== section) html += '<a href="#warehouse-management/supplier-labels">'+esc(section)+'</a>'+sep;
+      html += '<a href="/warehouse-management">'+esc(label)+'</a>'+sep;
+      if (step && step !== section) html += '<a href="/warehouse-management/supplier-labels">'+esc(section)+'</a>'+sep;
       html += '<strong aria-current="page">'+esc(step || section)+'</strong>';
     }
-    else if (currentPage === 'complaint-detail') html += '<a href="#complaints" onclick="handleNavClick(event,\'complaints\')">'+esc(shellText('الشكاوى','Complaints'))+'</a>'+sep+'<strong aria-current="page">'+esc(label)+'</strong>';
-    else if (['complaints','followups'].includes(currentPage)) html += '<a href="#complaints" onclick="handleCustomerServiceNavClick(event)">'+esc(shellText('خدمة العملاء','Customer Service'))+'</a>'+sep+'<strong aria-current="page">'+esc(label)+'</strong>';
-    else if (currentPage === 'reports' && typeof reportTabLabel === 'function' && activeReportTab) html += '<a href="#reports" onclick="handleReportsNavClick(event)">'+esc(label)+'</a>'+sep+'<strong aria-current="page">'+esc(reportTabLabel(activeReportTab))+'</strong>';
-    else if (currentPage === 'clients' && window.SouliaClients?.currentProfile()) html += '<a href="#clients">'+esc(t('clients'))+'</a>'+sep+'<strong aria-current="page">'+esc(window.SouliaClients.currentProfile().name)+'</strong>';
-    else if (currentPage === 'supplier-profile') html += '<a href="#suppliers" onclick="handleNavClick(event,\'suppliers\')">'+esc(t('suppliers'))+'</a>'+sep+'<strong aria-current="page">'+esc(label)+'</strong>';
-    else if (currentPage === 'roles') html += '<a href="#users" onclick="handleNavClick(event,\'users\')">'+esc(t('users'))+'</a>'+sep+'<strong aria-current="page">'+esc(label)+'</strong>';
+    else if (currentPage === 'complaint-detail') html += '<a href="/complaints" onclick="handleNavClick(event,\'complaints\')">'+esc(shellText('الشكاوى','Complaints'))+'</a>'+sep+'<strong aria-current="page">'+esc(label)+'</strong>';
+    else if (['complaints','followups'].includes(currentPage)) html += '<a href="/complaints" onclick="handleCustomerServiceNavClick(event)">'+esc(shellText('خدمة العملاء','Customer Service'))+'</a>'+sep+'<strong aria-current="page">'+esc(label)+'</strong>';
+    else if (currentPage === 'reports' && typeof reportTabLabel === 'function' && activeReportTab) html += '<a href="/reports" onclick="handleReportsNavClick(event)">'+esc(label)+'</a>'+sep+'<strong aria-current="page">'+esc(reportTabLabel(activeReportTab))+'</strong>';
+    else if (currentPage === 'clients' && window.SouliaClients?.currentProfile()) html += '<a href="/clients">'+esc(t('clients'))+'</a>'+sep+'<strong aria-current="page">'+esc(window.SouliaClients.currentProfile().name)+'</strong>';
+    else if (currentPage === 'supplier-profile') html += '<a href="/suppliers" onclick="handleNavClick(event,\'suppliers\')">'+esc(t('suppliers'))+'</a>'+sep+'<strong aria-current="page">'+esc(label)+'</strong>';
+    else if (currentPage === 'roles') html += '<a href="/users" onclick="handleNavClick(event,\'users\')">'+esc(t('users'))+'</a>'+sep+'<strong aria-current="page">'+esc(label)+'</strong>';
     else html += '<strong aria-current="page">'+esc(label)+'</strong>';
     // Repeated badge updates must not replace a focused breadcrumb link.
     const path = document.createElement('div');

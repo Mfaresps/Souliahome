@@ -76,12 +76,49 @@
 
   const SOURCE = (t) => (/wallet/i.test(t) ? text('محفظة إلكترونية', 'Mobile wallet') : /card/i.test(t) ? text('بطاقة', 'Card') : t ? escH(t) : text('دفع إلكتروني', 'Online payment'));
 
+  // ── how the customer paid, as a mark (like the Paymob dashboard): card scheme, wallet, valU, kiosk … ──
+  const tile = (bg, word, w, size, style = '') => `<rect x=".5" y=".5" width="35" height="21" rx="3.5" fill="${bg}"/><text x="18" y="15" text-anchor="middle" textLength="${w}" lengthAdjust="spacingAndGlyphs" font-family="Arial,Helvetica,sans-serif" font-size="${size}" font-weight="800" ${style} fill="#fff">${word}</text>`;
+  const line = (body) => `<g transform="translate(7)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</g>`;
+  const METHOD = {
+    mastercard: ['Mastercard', '<circle cx="13" cy="11" r="10" fill="#EB001B"/><circle cx="23" cy="11" r="10" fill="#F79E1B"/><path d="M18 2.34A10 10 0 0 1 18 19.66 10 10 0 0 1 18 2.34Z" fill="#FF5F00"/>'],
+    visa: ['Visa', tile('#1434CB', 'VISA', 25, 11, 'font-style="italic"')],
+    amex: ['American Express', tile('#006FCF', 'AMEX', 27, 10)],
+    meeza: ['Meeza', tile('#5B2A86', 'meeza', 28, 10)],
+    valu: ['valU', tile('#0B8F8C', 'valU', 23, 11)],
+    wallet: [null, line('<path d="M18.5 6V4.2A1.7 1.7 0 0 0 16.8 2.5H4.4a2.2 2.2 0 0 0 0 4.4h14.1a1.5 1.5 0 0 1 1.5 1.5v9.1a2 2 0 0 1-2 2H4.2a2 2 0 0 1-2-2V4.7"/><path d="M20 11h-4.2a2.1 2.1 0 0 0 0 4.2H20"/><path d="M15.9 13.1h.01"/>')],
+    kiosk: [null, line('<path d="M3 9.5V19h16V9.5"/><path d="M2 9l1.6-6h14.8L20 9z"/><path d="M8.5 19v-5h5v5"/>')],
+    installment: [null, line('<rect x="2.5" y="4" width="17" height="15" rx="2"/><path d="M2.5 9h17M7 2v4M15 2v4M8 14h6"/>')],
+    card: [null, line('<rect x="1.5" y="3.5" width="19" height="15" rx="2.2"/><path d="M1.5 8.5h19M5.5 14h4"/>')],
+  };
+  /** Which mark: the card's scheme, else the kind of payment. An unknown scheme is the plain card — never a guess. */
+  function methodKey(p) {
+    const src = String(p?.sourceType || ''); const brand = String(p?.cardBrand || '');
+    if (/wallet/i.test(src)) return 'wallet';
+    if (/valu/i.test(src)) return 'valu';
+    if (/kiosk|aman|masary|cash/i.test(src)) return 'kiosk';
+    if (/bnpl|installment/i.test(src)) return 'installment';
+    if (/card/i.test(src)) return /master/i.test(brand) ? 'mastercard' : /visa/i.test(brand) ? 'visa' : /amex|american/i.test(brand) ? 'amex' : /meeza/i.test(brand) ? 'meeza' : 'card';
+    return '';
+  }
+  const methodName = (p) => METHOD[methodKey(p)]?.[0] || String((/card/i.test(p?.sourceType || '') && p?.cardBrand) || '') || '';
+  function methodIcon(p, h = 16) {
+    const key = methodKey(p); if (!key) return '';
+    const name = methodName(p) || text({ wallet: 'محفظة إلكترونية', kiosk: 'منفذ دفع نقدي', installment: 'تقسيط', card: 'بطاقة' }[key], { wallet: 'Mobile wallet', kiosk: 'Cash payment point', installment: 'Installments', card: 'Card' }[key]);
+    return `<svg class="pmb-way is-${key}" viewBox="0 0 36 22" width="${Math.round(h * 36 / 22)}" height="${h}" role="img" aria-label="${escH(name)}"><title>${escH(name)}</title>${METHOD[key][1]}</svg>`;
+  }
+  /** Mark + number: «[Mastercard] •••• 1559», «[wallet] محفظة إلكترونية 010•••••575». A scheme's mark is its name; anything else keeps its words. */
+  function methodHtml(p, h) {
+    const key = methodKey(p); const named = METHOD[key]?.[0] && p?.masked;
+    const words = named ? '' : methodName(p) ? escH(methodName(p)) : SOURCE(p?.sourceType);
+    return `<span class="pmb-method">${methodIcon(p, h)}${words ? `<span>${words}</span>` : ''}${p?.masked ? `<bdi dir="ltr">${escH(p.masked)}</bdi>` : ''}</span>`;
+  }
+
   // ── receipt card (instead of a transfer image) ────────────────────────────────────────────
   function receiptTileHtml(r) {
     const p = r.paymob || {};
     const tip = `${text('دفع إلكتروني عبر Paymob', 'Paid online via Paymob')} · ${SOURCE(p.sourceType)} ${p.masked || ''} · ${text('عملية', 'Transaction')} ${p.transactionId || ''}`;
     const short = /wallet/i.test(p.sourceType) ? text('محفظة', 'Wallet') : /card/i.test(p.sourceType) ? text('بطاقة', 'Card') : '';
-    return `<div class="spdep-thumb pmb-thumb" role="img" title="${escH(tip)}" aria-label="${escH(tip)}">${mark(22)}${short ? `<small>${escH(short)}</small>` : ''}</div>`;
+    return `<div class="spdep-thumb pmb-thumb" role="img" title="${escH(tip)}" aria-label="${escH(tip)}">${mark(22)}${methodKey(p) ? methodIcon(p, 12) : short ? `<small>${escH(short)}</small>` : ''}</div>`;
   }
 
   /**
@@ -95,9 +132,7 @@
    */
   function paymobFactRows(p, r) {
     const hash = (v) => (v ? `<bdi class="pmb-id">#${escH(String(v).replace(/^#/, ''))}</bdi>` : '');
-    const method = /card/i.test(p.sourceType || '')
-      ? `${escH(p.cardBrand || text('بطاقة', 'Card'))} <bdi>${escH(p.masked || '')}</bdi>${p.issuerBank ? ` · ${escH(p.issuerBank)}` : ''}`
-      : `${SOURCE(p.sourceType)} <bdi>${escH(p.masked || '')}</bdi>`;
+    const method = `${methodHtml(p)}${/card/i.test(p.sourceType || '') && p.issuerBank ? ` · ${escH(p.issuerBank)}` : ''}`;
     const paid = Number(p.paidAmount) || Number(r.amount) || 0;
     const fee = Number(p.feeTotal) || 0;
     return [
@@ -144,7 +179,7 @@
     return `<article class="spdep-row pmb-rrow" data-push-receipt-id="${escH(rid)}">
       <div class="pmb-rmain"><span class="pmb-rlogo">${mark(28)}</span>
         <div class="pmb-rdata"><div class="pmb-rhead"><b>${typeof fmtJ === 'function' ? `<bdi>${fmtJ(r.amount || 0)}</bdi>` : money(r.amount)}</b>${chip}</div>
-          <span class="pmb-rsub">${SOURCE(p.sourceType)} <bdi>${escH(p.masked || '')}</bdi></span></div></div>
+          <span class="pmb-rsub">${methodHtml(p)}</span></div></div>
       ${r.refundReason ? `<small class="spdep-peek-reason">${escH(r.refundReason)}</small>` : ''}
       <div class="spdep-peek-footer">${details}<div class="spdep-actions">${refund}</div></div>
     </article>`;
@@ -169,7 +204,7 @@
       <header class="dep-transfer-header"><div><small>${escH(text('دفعة إلكترونية', 'Online payment'))}</small><h3 class="pmb-logwin-brand">${logo(20)}</h3></div><span class="pmb-chip is-${st[0]}">${escH(st[1])}</span></header>
       <div class="dep-transfer-amount"><bdi>${escH(typeof fmtN === 'function' ? fmtN(r.amount) : String(r.amount))}</bdi><span>${escH(text('جنيه مصري', 'EGP'))}</span></div>
       <div class="pmb-logwin-route">
-        <div><small>${escH(text('دفع العميل', 'The customer paid'))}</small><b>${SOURCE(p.sourceType)} <bdi>${escH(p.masked || '')}</bdi></b></div>
+        <div><small>${escH(text('دفع العميل', 'The customer paid'))}</small><b>${methodHtml(p, 18)}</b></div>
         <span class="pmb-logwin-arrow" aria-hidden="true">↓</span>
         <div><small>${escH(text('دخلت', 'Into'))}</small><b>${mark(18)} <span>${escH(text('قسم Paymob بالخزنة', 'The vault’s Paymob segment'))}</span></b></div>
       </div>
@@ -182,7 +217,7 @@
   /** One line under a Paymob receipt: «محفظة إلكترونية 010•••••575 · عملية 587541800». */
   function receiptLineHtml(r) {
     const p = r.paymob || {};
-    return `<span class="pmb-rline">${SOURCE(p.sourceType)} <bdi>${escH(p.masked || '')}</bdi> · ${text('عملية', 'Txn')} ${txLinkHtml(p.transactionId, p.paidAt, false)}</span>`;
+    return `<span class="pmb-rline">${methodHtml(p, 14)} · ${text('عملية', 'Txn')} ${txLinkHtml(p.transactionId, p.paidAt, false)}</span>`;
   }
 
   // ── order state in the quick view ─────────────────────────────────────────────────────────
@@ -369,7 +404,7 @@
     const rows = list.map((p) => `<tr>
       <td><span class="pmb-dt">${when(p.paidAt)}</span></td>
       <td>${p.ref ? `<a href="#" data-pmb-act="order" data-id="${escH(p.shopifyOrderId)}">#${escH(p.ref)}</a>` : '—'}<small class="pmb-sub" dir="auto">${escH(p.client || '')}</small></td>
-      <td>${SOURCE(p.sourceType)}<small class="pmb-sub"><bdi>${escH(p.masked || '')}</bdi> · ${txLinkHtml(p._id, p.paidAt, false)}</small></td>
+      <td>${methodHtml(p)}<small class="pmb-sub">${txLinkHtml(p._id, p.paidAt, false)}</small></td>
       <td class="pmb-n">${money(p.amount)}</td>
       <td class="pmb-n">${money(p.feeTotal)}</td>
       <td class="pmb-n">${p.paymobRefunded ? money(p.paymobRefunded) : '—'}</td>
@@ -660,12 +695,12 @@
   };
   const logFull = (iso) => { const d = new Date(iso); return Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat(english() ? 'en-GB' : 'ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'full', timeStyle: 'short' }).format(d) : ''; };
   const amt = (n) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
-  /** One event → { tone ok|info|warn|bad|neu, text (the sentence), note (stored reason / server text, shown small), by, ref, masked }. */
+  /** One event → { tone ok|info|warn|bad|neu, text (the sentence), note (stored reason / server text, shown small), by, ref, method (HTML) }. */
   function logLine(e) {
     const m = amt(e.amount); const vault = (String(e.note || '').match(/(SAL|CAN|DEP|MAN|TXN|PMO|PMF)-[\w-]+/) || [])[0] || e.ref || '';
     const noteAmt = amt((String(e.note || '').match(/([\d.,]+)\s*ج/) || [])[1]);
     switch (e.kind) {
-      case 'paid': return { tone: 'ok', text: text(`دفع العميل ${m} ج عبر Paymob — ${SOURCE(e.sourceType)}`, `The customer paid EGP ${m} via Paymob — ${SOURCE(e.sourceType)}`), masked: e.masked, ref: e.transactionId ? '#' + e.transactionId : '' };
+      case 'paid': return { tone: 'ok', text: text(`دفع العميل ${m} ج عبر Paymob`, `The customer paid EGP ${m} via Paymob`), method: methodHtml(e, 14), ref: e.transactionId ? '#' + e.transactionId : '' };
       case 'verified': return { tone: 'ok', text: text('تحققت Paymob من الدفعة', 'Paymob confirmed the payment') };
       case 'booked': return { tone: 'ok', text: /الفاتورة/.test(e.note) ? text('سُجّلت الدفعة على الفاتورة', 'Booked on the invoice') : text('سُجّلت الدفعة في خزنة Paymob', 'Booked into the Paymob vault'), ref: vault };
       case 'review': return { tone: 'warn', text: text('تحتاج مراجعة', 'Needs review'), note: e.note };
@@ -688,7 +723,7 @@
     return `<ol class="pmb-plog">${ev.map((e) => {
       const l = logLine(e);
       const meta = [l.note ? `<bdi dir="auto">${escH(l.note)}</bdi>` : '', l.by ? `${escH(text('بواسطة', 'by'))} <bdi>${escH(l.by)}</bdi>` : '', l.ref ? `<span class="pmb-id">${iso(l.ref)}</span>` : ''].filter(Boolean).join(' · ');
-      return `<li class="is-${l.tone}"><time datetime="${escH(e.at)}" dir="ltr" title="${escH(logFull(e.at))}">${escH(logTime(e.at))}</time><span class="pmb-plog-dot" aria-hidden="true"></span><div class="pmb-plog-body"><span>${escH(l.text)}${l.masked ? ' ' + iso(l.masked) : ''}</span>${meta ? `<small>${meta}</small>` : ''}</div></li>`;
+      return `<li class="is-${l.tone}"><time datetime="${escH(e.at)}" dir="ltr" title="${escH(logFull(e.at))}">${escH(logTime(e.at))}</time><span class="pmb-plog-dot" aria-hidden="true"></span><div class="pmb-plog-body"><span>${escH(l.text)}${l.method ? ' ' + l.method : ''}</span>${meta ? `<small>${meta}</small>` : ''}</div></li>`;
     }).join('')}</ol>`;
   }
   /** Fills every «سجل الدفعة» placeholder under `root` once (data-pmb-log-order = Shopify order id, data-pmb-log-tx = sale id). */
@@ -713,7 +748,7 @@
     dashboardUrl, txLinkHtml,
     /** The method mark beside amounts (payMethodIcon): the wordmark, sized to the slot's height. */
     icon: (size = 16) => mark(size),
-    logo, receiptTileHtml, receiptRowHtml, logDetailsHtml, receiptLineHtml, orderBannerHtml, syncOrder, loadVault, renderSettings,
+    logo, methodIcon, methodHtml, receiptTileHtml, receiptRowHtml, logDetailsHtml, receiptLineHtml, orderBannerHtml, syncOrder, loadVault, renderSettings,
     onChanged() { if (vault.open()) { clearTimeout(V._t); V._t = setTimeout(() => loadVault(true), 800); } },
     relabel() { if (vault.open()) render(); if (S.data) drawSettings(); },
   };

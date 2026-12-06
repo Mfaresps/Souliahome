@@ -5,7 +5,7 @@
      «طلب استرجاع / استبدال جديد» — step 1 here (find the invoice), step 2 = the same form, on the page.
    Every flow is after-sales.js's own (AfterSales.page): this file only lays out the page, lists the cases
    and searches invoices. No amount, stock or approval rule lives here.
-   Routes: #after-sales · #after-sales/report · #after-sales/policy · #after-sales/new · #after-sales/case/<id> */
+   Routes: #after-sales · #after-sales/report · #after-sales/policy · #after-sales/new · #after-sales/case/<id> · #after-sales/complaint/<complaint id> */
 (function () {
   'use strict';
   const tr = (ar, en) => (typeof currentLang !== 'undefined' && currentLang === 'en' ? en : ar);
@@ -23,6 +23,7 @@
     filter: 'active', kind: 'all', q: '', page: 1, per: PAGE_SIZE, vopen: false,
     pickFor: '', pickQ: '', pickRows: null, pickLoading: false, pickError: '', pickSerial: 0,
     reloadTimer: 0,
+    origin: null, originSerial: 0, // a complaint's request on its way to the form
     drafts: null, draftSerial: 0, // requests left before «تسجيل» (owner, Dec 6, 2026)
   };
 
@@ -71,7 +72,7 @@
 
   function setHash(sub) {
     const want = '#after-sales' + (sub ? '/' + sub : '');
-    if (location.hash !== want) history.replaceState(history.state, '', want);
+    if ((window.SouliaRoute?.hash ?? location.hash) !== want) history.replaceState(history.state, '', want);
   }
 
   // ── Data ──────────────────────────────────────────────────────────────────────────────────
@@ -102,7 +103,7 @@
   }
   /** The drafts: the employee's own (a manager: everyone's). Read after the form's last save landed. */
   async function loadDrafts() {
-    if (!can('transaction')) { S.drafts = []; return; }
+    if (!can('transaction') && !can('complaints-plan')) { S.drafts = []; return; }
     const serial = ++S.draftSerial;
     try {
       await (AS()?.page?.draftSaving?.() || Promise.resolve());
@@ -126,6 +127,8 @@
   function resumeDraft(d) {
     if (!d) return;
     S.back = S.view === 'pick' ? 'pick' : 'list';
+    // A complaint's request goes back to its complaint's data (its state may have changed since).
+    if (d.snap?.complaintId) { void openComplaint(d.snap.complaintId, { draft: d }); return; }
     void AS().page.create(d.invoiceId, d.kind, { ...(d.snap || {}), draftId: d.draftId, updatedAt: d.updatedAt });
   }
   async function deleteDraft(d, ask = true) {
@@ -240,7 +243,8 @@
     }
     // A case, or a request being edited (its form keeps the case's address).
     const caseId = s.querySelector('[data-as-print],[data-as-create],[data-as-create-loading]') ? AS().page.caseId() : '';
-    setHash(caseId ? 'case/' + encodeURIComponent(caseId) : s.querySelector('[data-as-create],[data-as-create-loading]') ? 'new' : '');
+    const complaintId = AS().page.complaintId?.() || '';
+    setHash(caseId ? 'case/' + encodeURIComponent(caseId) : s.querySelector('[data-as-create],[data-as-create-loading]') ? (complaintId ? 'complaint/' + encodeURIComponent(complaintId) : 'new') : '');
   }
 
   // ── Navigation ────────────────────────────────────────────────────────────────────────────
@@ -257,12 +261,39 @@
     if (where === 'case') { S.back = S.view === 'work' ? S.back : (['report', 'policy', 'pick'].includes(S.view) ? S.view : 'list'); void AS().page.open(arg); }
   }
 
+  /** «خطة الحل» of a complaint → its exchange / return request, on this page (owner, Dec 6, 2026). The complaint gives the
+   *  products, quantities and issues; a draft the employee left is resumed; a request already recorded opens instead. */
+  async function openComplaint(id, { origin = null, draft = null } = {}) {
+    if (AS().page.busy()) return;
+    const serial = ++S.originSerial, here = () => serial === S.originSerial && pageActive();
+    S.back = 'list';
+    if (origin && AS().page.suspended(origin)) { void AS().page.fromComplaint(origin); return; }
+    showView('work'); setHash('complaint/' + encodeURIComponent(id));
+    surfaceEl().innerHTML = `<div class="as-request-loading" role="status">${tr('جارٍ تحميل الشكوى…', 'Loading the complaint…')}</div>`;
+    try {
+      // Always the complaint as it is now: a copy kept in the page may miss a request already recorded, or a changed plan.
+      origin = window.ComplaintFlow.origin(await api('/complaints/' + encodeURIComponent(id)));
+      if (!origin.caseId && !draft) { await loadDrafts(); draft = (S.drafts || []).find(d => d.mine && String(d.snap?.complaintId) === String(id)); }
+      if (!here()) return;
+      if (origin.caseId) { S.view = 'list'; go('case', origin.caseId); return; }
+      if (!['exchange', 'return'].includes(origin.kind)) { window.ComplaintFlow.open(id); return; }
+      if (draft && draft.kind !== origin.kind) draft = null;
+      S.view = 'list';
+      void AS().page.fromComplaint(origin, draft ? { ...(draft.snap || {}), draftId: draft.draftId, updatedAt: draft.updatedAt } : null);
+    } catch (e) {
+      if (!here()) return;
+      if (typeof toast === 'function') toast(e?.message || String(e), true);
+      go('list');
+    }
+  }
+
   function enter() {
     if (!host()) return;
     if (!host().querySelector('#asp-surface')) render();
-    const parts = location.hash.slice(1).split('/');
+    const parts = (window.SouliaRoute?.hash ?? location.hash).slice(1).split('/');
     const sub = parts[1] || '', arg = parts[2] ? decodeURIComponent(parts[2]) : '';
     if (sub === 'case' && arg) { if (!S.rows) void load({ quiet: true }); go('case', arg); return; }
+    if (sub === 'complaint' && arg) { if (!S.rows) void load({ quiet: true }); const origin = S.origin; S.origin = null; void openComplaint(arg, { origin: String(origin?.complaintId) === arg ? origin : null }); return; }
     if (sub === 'report') return go('report');
     if (sub === 'policy') return go('policy');
     if (sub === 'new') { const ref = arg || ''; if (ref !== S.pickFor) { S.pickFor = ref; if (ref) { S.pickQ = ref; S.pickRows = null; } } return go('new'); }
@@ -270,7 +301,7 @@
   }
 
   // ── Requests list ─────────────────────────────────────────────────────────────────────────
-  const matches = (r, q) => !q || [r.client, r.phone, r.originalRef, r.workflow?.ref, r.returnTxRef, r.workflow?.replacementRef, r.workflow?.shipment?.trackingNumber]
+  const matches = (r, q) => !q || [r.client, r.phone, r.originalRef, r.workflow?.ref, r.returnTxRef, r.workflow?.replacementRef, r.workflow?.shipment?.trackingNumber, ...(r.complaints || []).map(c => c.complaintNo)]
     .join(' ').toLowerCase().includes(q);
   const kindChip = r => `<span class="asp-kind is-${r.requestKind === 'exchange' ? 'exc' : 'ret'}">${r.requestKind === 'exchange' ? ICON.exc : ICON.ret}${r.requestKind === 'exchange' ? tr('استبدال', 'Exchange') : tr('استرجاع', 'Return')}</span>`;
   function whenText(iso) {
@@ -325,6 +356,8 @@
     box.querySelectorAll('[data-asp-draft-resume]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); resumeDraft(find(b.dataset.aspDraftResume)); }));
     box.querySelectorAll('[data-asp-draft-del]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); void deleteDraft(find(b.dataset.aspDraftDel)); }));
   }
+  /** The complaint a request came from. */
+  const complaintTag = r => (r.complaints || []).map(c => `<span class="asp-cmp">${tr('شكوى', 'Complaint')} <bdi dir="ltr">${esc(c.complaintNo || '')}</bdi></span>`).join('');
   function pendingHtml(rows) {
     if (!rows.length) return '';
     const decide = admin();
@@ -333,7 +366,7 @@
         </div>
       <div class="asp-pending-list">${rows.map(r => `<article class="asp-prow" data-asp-open="${esc(r._id)}" tabindex="0" aria-label="${esc((r.workflow?.ref || '') + ' ' + (r.client || ''))}">
         <div class="asp-prow-main">
-          <div class="asp-prow-line">${kindChip(r)}<strong><bdi>${esc(r.client || '')}</bdi></strong><span class="asp-muted">${tr('فاتورة', 'Invoice')} <bdi dir="ltr">#${esc(r.originalRef || '')}</bdi></span></div>
+          <div class="asp-prow-line">${kindChip(r)}<strong><bdi>${esc(r.client || '')}</bdi></strong><span class="asp-muted">${tr('فاتورة', 'Invoice')} <bdi dir="ltr">#${esc(r.originalRef || '')}</bdi></span>${complaintTag(r)}</div>
           <div class="asp-prow-meta"><bdi dir="ltr">${esc(r.workflow?.ref || '')}</bdi> · ${esc(AS().reasonLabel(r.reason))}${r.requestedBy ? ` · ${tr('بواسطة', 'by')} ${esc(r.requestedBy)}` : ''} · ${whenText(r.createdAt)}${r.workflow?.requiresReview ? ` · <span class="asp-flag">${tr('خارج مهلة السياسة', 'Outside the policy window')}</span>` : ''}</div>
         </div>
         <div class="asp-prow-money">${moneyLine(r)}</div>
@@ -389,7 +422,7 @@
           <thead><tr><th scope="col">${tr('الطلب', 'Request')}</th><th scope="col">${tr('العميل', 'Customer')}</th><th scope="col">${tr('المرحلة', 'Stage')}</th><th scope="col">${tr('الشحنة', 'Shipment')}</th><th scope="col" class="asp-num">${tr('المبلغ', 'Amount')}</th><th scope="col">${tr('التاريخ', 'Date')}</th><th scope="col" class="asp-go"><span class="asp-sr">${tr('فتح', 'Open')}</span></th></tr></thead>
           <tbody>${visible.map(r => `<tr data-asp-open="${esc(r._id)}" tabindex="0">
             <td data-l="${tr('الطلب', 'Request')}"><div class="asp-cell-req">${kindChip(r)}<bdi dir="ltr" class="asp-ref">${esc(r.workflow?.ref || '')}</bdi></div></td>
-            <td data-l="${tr('العميل', 'Customer')}"><div class="asp-cell-cust"><strong><bdi>${esc(r.client || '')}</bdi></strong><small>${tr('فاتورة', 'Invoice')} <bdi dir="ltr">#${esc(r.originalRef || '')}</bdi></small></div></td>
+            <td data-l="${tr('العميل', 'Customer')}"><div class="asp-cell-cust"><strong><bdi>${esc(r.client || '')}</bdi></strong><small>${tr('فاتورة', 'Invoice')} <bdi dir="ltr">#${esc(r.originalRef || '')}</bdi></small>${complaintTag(r)}</div></td>
             <td data-l="${tr('المرحلة', 'Stage')}">${stageHtml(r)}</td>
             <td data-l="${tr('الشحنة', 'Shipment')}"${r.workflow?.shipment?.trackingNumber || r.workflow?.fulfillmentChannel === 'direct' ? '' : ' class="is-empty"'}>${shipLine(r)}</td>
             <td data-l="${tr('المبلغ', 'Amount')}" class="asp-num">${moneyLine(r)}</td>
@@ -585,11 +618,13 @@
 
   window.AfterSalesPage = {
     enter, leave, relabel, pendingCount,
+    /** From a complaint: the recorded request, or its form. */
+    fromComplaint(origin) { if (origin.caseId) return this.go('case', origin.caseId); S.origin = origin; this.go('complaint', String(origin.complaintId)); },
     /** A background refresh (as after a change elsewhere): redraws only if the requests changed. */
     refresh: () => load({ quiet: true }),
     setPage(p) { S.page = Math.max(1, Number(p) || 1); paintList(); host()?.querySelector('.asp-files')?.scrollIntoView({ block: 'start', behavior: 'instant' }); },
     setPer(n) { S.per = Number(n) || PAGE_SIZE; S.page = 1; paintList(); },
     // go('report'|'policy'|'new'|'list') or go('case', id) — from other pages and links.
-    go(tab, arg) { if (typeof navigateTo !== 'function') return; const sub = tab === 'list' ? '' : tab === 'case' && arg ? 'case/' + encodeURIComponent(arg) : tab === 'new' ? 'new' + (arg ? '/' + encodeURIComponent(arg) : '') : tab; history.pushState(null, '', '#after-sales' + (sub ? '/' + sub : '')); navigateTo('after-sales', false); },
+    go(tab, arg) { if (typeof navigateTo !== 'function') return; const sub = tab === 'list' ? '' : tab === 'case' && arg ? 'case/' + encodeURIComponent(arg) : tab === 'complaint' && arg ? 'complaint/' + encodeURIComponent(arg) : tab === 'new' ? 'new' + (arg ? '/' + encodeURIComponent(arg) : '') : tab; history.pushState(null, '', '#after-sales' + (sub ? '/' + sub : '')); navigateTo('after-sales', false); },
   };
 })();

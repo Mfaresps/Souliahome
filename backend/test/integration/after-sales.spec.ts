@@ -123,6 +123,31 @@ describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
     complaint=await close();expect(complaint.workflow.stage).toBe('closed');expect(complaint.workflow.financialPending).toBe(true);
     expect(complaint.workflow.executionEvents.map((e:any)=>e.action)).toEqual(expect.arrayContaining(['requested','approved','received-and-inspected','settlement:refund']));
   });
+  it('an employee with «complaints-plan» alone records the request of a complaint, and approval decides it (owner, Dec 6, 2026)', async () => {
+    const Complaints = mongo.connection.models.Complaint || mongo.connection.model('Complaint',ComplaintSchema);
+    await Complaints.createCollection();
+    const complaints = new ComplaintsService(Complaints as any,vault), workerId = String(oid());
+    const worker = { userId: workerId, role: 'staff', perms: ['complaints','complaints-plan'] };
+    await mongo.connection.collection('users').insertOne({ _id: new Types.ObjectId(workerId), name: 'Hassan', role: 'staff', perms: worker.perms });
+    let complaint:any=await complaints.create({transactionId:saleId,phone:'01000000000',categoryGroup:'مشكلة في المنتج',description:'Defective piece',items:[{lineIndex:0,qty:1,issueType:'damaged',issueDescription:'The piece arrived broken'}],operationKey:String(oid())},'Hassan',workerId);
+    complaint=await complaints.workflow(String(complaint._id),{action:'plan',solution:'return',dueAt:new Date(Date.now()+86400000).toISOString(),operationKey:String(oid()),expectedRevision:0} as any,worker);
+    await expect(service.create(request('return','defect'),worker)).rejects.toThrow('transaction');
+    const row:any=await service.create({...request('return','defect'),complaintId:String(complaint._id),expectedComplaintRevision:complaint.workflow.revision},worker);
+    expect(row).toMatchObject({status:'معلق',requestedBy:'Hassan',workflow:{stage:'requested'}});
+    expect(await complaints.detail(String(complaint._id))).toMatchObject({status:'معلق',execution:{blockers:['approval']}});
+    // One set of data: the request carries the complaint's own issue, whatever the browser sent, and names the complaint.
+    const own={issueType:'damaged',issueLabel:'منتج تالف أو مكسور',issueDescription:'The piece arrived broken'};
+    expect(row.items[0]).toMatchObject(own);
+    expect((await service.get(String(row._id))).complaints).toMatchObject([{complaintNo:complaint.complaintNo}]);
+    expect((await service.list()).find((r:any)=>String(r._id)===String(row._id)).complaints).toHaveLength(1);
+    const other={...request('return','defect'),note:'x',items:[{lineIndex:0,qty:1,issueType:'changed_mind',issueDescription:'Something else entirely'}]};
+    expect((await service.edit(String(row._id),other,worker)).items[0]).toMatchObject(own);
+    await expect(service.edit(String(row._id),{...other,...op(),kind:'exchange',exchangeItems:[{productId,qty:1}]},worker)).rejects.toThrow('خطة حل الشكوى');
+    const edited:any=await service.edit(String(row._id),{...request('return','defect'),note:'Customer sent a photo'},worker);
+    expect(edited.reasonDetails).toBe('Customer sent a photo');
+    await service.approve(String(row._id),op(),actor);
+    expect(await complaints.detail(String(complaint._id))).toMatchObject({status:'مقبول',lifecycleStage:'execution'});
+  });
   it('does not ask which piece comes back when it cannot be known: the warehouse scans it at receipt (owner, Dec 6, 2026)', async () => {
     // One piece sold, two identities on the line (the screenshot case): nobody knows which one the customer returns.
     const other = await Unit.create({ productId, status: 'delivered', warehouseCode: 'MAIN', assignment: { transactionId: saleId, lineId: 'line1' },

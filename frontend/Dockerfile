@@ -1,7 +1,7 @@
 FROM node:22-alpine AS runtime-assets
 WORKDIR /app
 COPY public ./public
-COPY scripts/build-runtime.cjs ./scripts/build-runtime.cjs
+COPY scripts/build-runtime.cjs scripts/share-pages.cjs ./scripts/
 RUN node scripts/build-runtime.cjs
 
 FROM nginx:alpine

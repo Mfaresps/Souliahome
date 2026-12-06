@@ -137,7 +137,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       ok(nav[nav.length - 1] === 'after-sales' && nav.indexOf('complaints') === nav.length - 2, 'sidebar: «خدمة ما بعد البيع» is the last Customer Service child, after Complaints', nav);
       await page.evaluate(() => qs('#nav-sub-complaints [data-cs-sub="after-sales"]').click());
       await page.waitForSelector('#page-after-sales.active .asp-table, #page-after-sales.active .asp-pending');
-      ok(await page.evaluate(() => location.hash === '#after-sales'), 'the page has its own address #after-sales');
+      ok(await page.evaluate(() => (window.SouliaRoute?.hash ?? location.hash) === '#after-sales'), 'the page has its own address #after-sales');
       ok(await page.evaluate(() => !!qs('#page-movements [data-as-launcher]')) === false, 'no «متابعة الاسترجاع والاستبدال» button on Movements any more');
 
       // ── Pending decisions first ─────────────────────────────────────────────
@@ -235,13 +235,13 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       await page.click('.asp-table tbody tr');
       await page.waitForSelector('#asp-surface:not([hidden]) [data-as-print]');
       ok(await page.evaluate(() => !qs('dialog.as-dialog[open]')), 'the case opens on the page, not in a window');
-      ok(await page.evaluate(() => /^#after-sales\/case\//.test(location.hash)), 'the address names the case');
+      ok(await page.evaluate(() => /^#after-sales\/case\//.test((window.SouliaRoute?.hash ?? location.hash))), 'the address names the case');
       ok(await page.evaluate(() => qs('[data-asp-top]').hidden), 'the page head steps aside for the case');
       await page.screenshot({ path: path.join(shots, `case-${tag}.png`) });
       ok(await page.evaluate(() => { const v = qs('#asp-surface [data-as-section="status"] .as-issue-view'); return !!v?.querySelector('.as-issue-chip') && /الزاوية مكسورة/.test(v.textContent) && v.querySelectorAll('.as-issue-thumbs img').length === 1; }), 'the case file shows each piece’s issue, description and photos');
       await page.click('#asp-surface .as-page-back');
       await page.waitForSelector('[data-asp-view="list"]:not([hidden]) .asp-table');
-      ok(await page.evaluate(() => location.hash === '#after-sales' && qs('#asp-surface').hidden), '«الطلبات» returns to the list');
+      ok(await page.evaluate(() => (window.SouliaRoute?.hash ?? location.hash) === '#after-sales' && qs('#asp-surface').hidden), '«الطلبات» returns to the list');
 
       // ── «فتح الطلبات والتجهيز» only while the replacement still waits for preparation ─────────
       await page.evaluate(() => AfterSalesPage.go('case', 'case3'));
@@ -288,7 +288,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       }
       await page.click('#asp-surface .as-page-back');
       await page.waitForSelector('[data-asp-view="list"]:not([hidden]) .asp-table');
-      ok(await page.evaluate(() => location.hash === '#after-sales'), '«الطلبات» goes back to the requests page, even from a complaint-linked case');
+      ok(await page.evaluate(() => (window.SouliaRoute?.hash ?? location.hash) === '#after-sales'), '«الطلبات» goes back to the requests page, even from a complaint-linked case');
 
       // ── Decide from the page (admin) ────────────────────────────────────────
       if (role === 'admin') {
@@ -340,7 +340,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       await page.waitForSelector('[data-asp-view="pick"]:not([hidden]) .asp-inv');
       ok(await page.evaluate(() => calls.filter(c => c.url.startsWith('/after-sales/invoices')).every(c => /q=34$/.test(c.url))), 'the search sends what was typed');
       await wait(80);
-      const st1 = await page.evaluate(() => ({ hash: location.hash, focus: document.activeElement?.outerHTML?.slice(0, 80) }));
+      const st1 = await page.evaluate(() => ({ hash: (window.SouliaRoute?.hash ?? location.hash), focus: document.activeElement?.outerHTML?.slice(0, 80) }));
       ok(st1.hash === '#after-sales/new' && /data-asp-pick-q/.test(st1.focus), 'step 1 opens with the search focused', st1);
       const inv = await page.$$eval('.asp-inv', rows => rows.map(r => ({ off: r.classList.contains('is-off'), btns: r.querySelectorAll('[data-asp-pick]').length, text: r.textContent })));
       ok(inv[0].btns === 2 && !inv[0].off, 'a delivered invoice offers «استرجاع» and «استبدال»');
@@ -541,7 +541,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       // ── From an invoice: the page, that invoice, «ما نوع الطلب؟» first — no window (owner, Dec 6, 2026) ──
       await page.evaluate(() => AfterSales.fromInvoice('inv1', '3401'));
       await page.waitForSelector('#page-after-sales .asp-type');
-      const fi = await page.evaluate(() => ({ hash: location.hash, dialog: !!qs('dialog.as-dialog[open]'), search: qs('.asp-pick .asp-search').offsetParent === null, inv: qs('.asp-for-inv')?.textContent || '', kinds: [...document.querySelectorAll('.asp-type')].map(b => b.dataset.kind), step: qs('.asp-pick-head p').textContent, focus: document.activeElement?.classList.contains('asp-type') }));
+      const fi = await page.evaluate(() => ({ hash: (window.SouliaRoute?.hash ?? location.hash), dialog: !!qs('dialog.as-dialog[open]'), search: qs('.asp-pick .asp-search').offsetParent === null, inv: qs('.asp-for-inv')?.textContent || '', kinds: [...document.querySelectorAll('.asp-type')].map(b => b.dataset.kind), step: qs('.asp-pick-head p').textContent, focus: document.activeElement?.classList.contains('asp-type') }));
       ok(fi.hash === '#after-sales/new/3401' && !fi.dialog, 'the invoice button opens the page, not a window', fi);
       ok(fi.search && /3401/.test(fi.inv) && fi.kinds.join() === 'return,exchange' && /نوع الطلب|request type/.test(fi.step), 'it shows that invoice and asks the request type first', fi);
       await page.screenshot({ path: path.join(shots, `from-invoice-${tag}.png`) });
@@ -552,7 +552,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       await page.evaluate(() => qs('#asp-surface .as-page-back')?.click()); await page.waitForSelector('#page-after-sales .asp-type');
       ok(true, 'back from the form returns to the request type');
       await page.click('[data-asp-other]'); await page.waitForFunction(() => qs('.asp-pick .asp-search')?.offsetParent !== null);
-      ok(await page.evaluate(() => location.hash === '#after-sales/new' && !qs('.asp-type')), '«اختيار فاتورة أخرى» returns to the invoice search');
+      ok(await page.evaluate(() => (window.SouliaRoute?.hash ?? location.hash) === '#after-sales/new' && !qs('.asp-type')), '«اختيار فاتورة أخرى» returns to the invoice search');
       await page.evaluate(() => AfterSalesPage.go('list')); await page.waitForSelector('[data-asp-view="list"]:not([hidden])');
       await page.evaluate(() => AfterSalesPage.go('new')); await page.waitForSelector('[data-asp-view="pick"]:not([hidden])');
       await page.click('[data-asp-back]');
@@ -564,11 +564,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
         ok(tabs.join() === 'list,report,policy', 'admin tabs: requests · report · policy', tabs);
         await page.click('[data-asp-tab="report"]');
         await page.waitForSelector('#asp-surface.is-tab .as-kpi');
-        ok(await page.evaluate(() => location.hash === '#after-sales/report' && getComputedStyle(qs('#asp-surface > .as-head')).display === 'none' && !qs('[data-asp-top]').hidden), 'report: a tab of the page (no window head, tabs stay)');
+        ok(await page.evaluate(() => (window.SouliaRoute?.hash ?? location.hash) === '#after-sales/report' && getComputedStyle(qs('#asp-surface > .as-head')).display === 'none' && !qs('[data-asp-top]').hidden), 'report: a tab of the page (no window head, tabs stay)');
         await page.screenshot({ path: path.join(shots, `report-${tag}.png`) });
         await page.click('[data-asp-tab="policy"]');
         await page.waitForSelector('#asp-surface.is-tab [data-as-policy-form]');
-        ok(await page.evaluate(() => location.hash === '#after-sales/policy'), 'policy tab');
+        ok(await page.evaluate(() => (window.SouliaRoute?.hash ?? location.hash) === '#after-sales/policy'), 'policy tab');
         await page.screenshot({ path: path.join(shots, `policy-${tag}.png`) });
         // From another page the same case still opens in its window.
         await page.evaluate(() => navigateTo('dashboard'));
@@ -588,6 +588,69 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
         await page.waitForSelector('#asp-surface.is-tab .as-kpi');
         ok(true, '#after-sales/report opens the report tab');
       }
+      // ── A complaint's «خطة الحل» (owner, Dec 6, 2026): its request is recorded on THIS page, with the complaint's own data ──
+      const HASH = () => page.evaluate(() => window.SouliaRoute?.hash ?? location.hash);
+      await page.evaluate(() => {
+        window._draftStore = {}; calls.length = 0;
+        window.cmp9 = { _id: 'cmp9', complaintNo: 'CMP-261206-3401', transactionId: 'inv1', transactionRef: '3401', clientName: 'Salma Adel', phone: '01011112222', status: 'معلق', categoryGroup: 'مشكلة في المنتج', description: 'x', additionalDescription: 'العميلة تفضّل الاتصال مساءً',
+          createdAt: new Date().toISOString(), submittedBy: 'Rana', attachments: [{ id: 'b'.repeat(64), name: 'p.jpg' }], notes: [],
+          items: [{ lineIndex: 0, lineId: 'l1', code: 'C9', name: 'Ribbon Storage', qty: 1, unitIds: [], issueType: 'wrong_color', issueDescription: 'طلبت أبيض ووصل بيج' }],
+          workflow: { version: 2, revision: 2, cycle: 1, stage: 'planned', solution: 'exchange', planProposed: true, planNote: 'تريد اللون الأبيض', history: [], contacts: [] }, execution: { ready: false, stage: 'planned', blockers: ['case_required'] }, lifecycleStage: 'planned' };
+        complaints = [...complaints, cmp9];
+        const base = api;
+        api = async (url, opts = {}) => {
+          if (url === '/complaints') return [structuredClone(cmp9)];
+          if (url.startsWith('/complaints/cmp9/evidence/')) return { data: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' };
+          if (url.startsWith('/complaints/cmp9')) return { ...structuredClone(cmp9), customerMessage: { kind: 'update', language: 'ar', text: 'x' } };
+          return base(url, opts);
+        };
+        navigateTo('complaints');
+      });
+      await page.evaluate(() => ComplaintFlow.execution('cmp9'));
+      await page.waitForSelector('#page-after-sales.active #asp-surface form[data-as-create]');
+      await page.waitForFunction(() => qs('#asp-surface [data-as-cmp-photo] img')?.naturalWidth > 0);
+      ok(await HASH() === '#after-sales/complaint/cmp9' && !(await page.$('dialog[open]')), 'a complaint’s exchange opens on the after-sales page, not in a window', await HASH());
+      const cf = await page.evaluate(() => { const F = qs('#asp-surface form'), row = F.querySelector('[data-as-line="0"]'); return { kind: F.elements.kind.value, locked: F.elements.kind.disabled, reason: F.elements.reason.value, note: F.elements.note.value,
+        qty: row.querySelector('[data-as-qty]').value, type: row.querySelector('[data-as-issue-type]').value, typeOff: row.querySelector('[data-as-issue-type]').disabled, text: row.querySelector('[data-as-issue-text]').value, card: qs('#asp-surface [data-as-cmp]').textContent }; });
+      ok(cf.kind === 'exchange' && cf.locked && cf.qty === '1' && cf.type === 'wrong_color' && cf.typeOff && cf.text === 'طلبت أبيض ووصل بيج', 'the product, quantity and its issue are the complaint’s own', cf);
+      ok(cf.reason === 'wrong-item' && /اللون الأبيض/.test(cf.note) && /مساءً/.test(cf.note), 'the reason and the notes come across too', cf);
+      ok(/CMP-261206-3401/.test(cf.card), 'the form names the complaint and shows its photos', cf.card);
+      await page.screenshot({ path: path.join(shots, `complaint-form-${tag}.png`) });
+      await wait(1900);
+      ok(!(await page.evaluate(() => calls.some(c => c.method === 'PUT'))), 'opening the form alone keeps no draft');
+      await page.evaluate(() => { const n = qs('#asp-surface form').elements.note; n.value += ' — عاجل'; n.dispatchEvent(new Event('input', { bubbles: true })); });
+      await page.waitForFunction(() => calls.some(c => c.method === 'PUT' && c.body?.snap?.complaintId === 'cmp9'));
+      ok(true, 'a change is kept as a draft that knows its complaint');
+      await page.evaluate(() => qs('#asp-surface [data-as-back-complaint]').click());
+      await page.waitForSelector('#page-complaint-detail.active .cf-case-layout');
+      await page.evaluate(() => ComplaintFlow.execution('cmp9'));
+      await page.waitForFunction(() => document.querySelector('#page-after-sales.active #asp-surface form[data-as-create]')?.elements.note.value.endsWith('عاجل'));
+      ok(await HASH() === '#after-sales/complaint/cmp9', 'back to the complaint and in again: nothing typed is lost');
+      await page.evaluate(() => qs('#asp-surface .as-page-back').click());
+      await page.waitForSelector('[data-asp-draft-resume]');
+      ok(await HASH() === '#after-sales', '«الطلبات» leaves to the requests, where the draft waits');
+      await page.evaluate(() => qs('[data-asp-draft-resume]').click());
+      await page.waitForFunction(() => document.querySelector('#asp-surface form[data-as-create]')?.elements.note.value.endsWith('عاجل'));
+      ok(await HASH() === '#after-sales/complaint/cmp9' && await page.evaluate(() => qs('#asp-surface form').elements.kind.disabled), 'resuming it returns to the complaint’s request');
+      // The manager changed the plan to a return meanwhile: the link (or a refresh) opens that.
+      await page.evaluate(() => { qs('#asp-surface .as-page-back').click(); cmp9.workflow.solution = 'return'; cmp9.workflow.revision = 3; history.pushState(null, '', '#after-sales/complaint/cmp9'); navigateTo('after-sales', false); });
+      await page.waitForFunction(() => document.querySelector('#asp-surface form[data-as-create]')?.elements.kind.value === 'return');
+      await page.waitForFunction(() => calls.filter(c => c.url === '/after-sales/quote').length && !qs('#asp-surface [data-as-quote] .as-st-skel'));
+      await page.evaluate(() => { calls.length = 0; qs('#asp-surface form').requestSubmit(); });
+      await page.waitForFunction(() => calls.some(c => c.method === 'POST' && c.url === '/after-sales'));
+      const cmpSent = await page.evaluate(() => calls.find(c => c.method === 'POST' && c.url === '/after-sales').body);
+      ok(cmpSent.complaintId === 'cmp9' && cmpSent.expectedComplaintRevision === 3 && cmpSent.kind === 'return' && cmpSent.reason === 'wrong-item' && cmpSent.items.length === 1 && cmpSent.items[0].qty === 1 && !cmpSent.items[0].issueDescription, 'the request is sent for its complaint; the server reads the issue from the complaint', cmpSent);
+      await page.waitForFunction(() => /case\/caseNew/.test(window.SouliaRoute?.hash ?? location.hash));
+      ok(!(await page.$('dialog[open]')), 'recorded: its case file opens on the page');
+      // Once recorded, the complaint leads to the case — on the page.
+      await page.evaluate(() => { cmp9.workflow.caseId = 'case4'; cmp9.workflow.caseRef = 'AS-2026-000014'; cases.find(c => c._id === 'case4').complaints = [{ _id: 'cmp9', complaintNo: 'CMP-261206-3401', categoryGroup: 'مشكلة في المنتج', attachments: cmp9.attachments }]; navigateTo('complaints'); });
+      await page.evaluate(() => ComplaintFlow.execution('cmp9'));
+      await page.waitForFunction(() => /3304/.test(qs('#asp-surface #as-title')?.textContent || '') && qs('#asp-surface [data-as-cmp-photo] img')?.naturalWidth > 0);
+      ok(/case\/case4/.test(await HASH()) && !(await page.$('dialog[open]')), 'the complaint’s request opens on the page, with the complaint’s photos');
+      await page.screenshot({ path: path.join(shots, `complaint-case-${tag}.png`) });
+      await page.evaluate(() => { qs('#asp-surface .as-page-back').click(); return AfterSalesPage.refresh(); });
+      await page.waitForFunction(() => [...document.querySelectorAll('.asp-cmp')].some(n => /CMP-261206-3401/.test(n.textContent)));
+      ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'the requests list names the complaint, no sideways scroll');
       ok(!(await page.evaluate(() => calls.some(c => c.method === 'PUT' && /\/drafts\/after-sales\/tx1$/.test(c.url)))), 'editing a recorded request never keeps a draft');
       ok(errors.length === 0, 'no page errors', errors);
       await page.close();

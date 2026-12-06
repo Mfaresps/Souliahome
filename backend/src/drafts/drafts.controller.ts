@@ -7,9 +7,10 @@ import { DraftsService } from './drafts.service';
 import { JwtAuthGuard } from '../core/guards/jwt-auth.guard';
 
 type AuthReq = { user: { userId?: string; name?: string; username?: string; role?: string; perms?: string[] } };
-/** Writing a return / exchange request needs `transaction` (as `AfterSales.create`); the drafts follow it. */
+/** Writing a return / exchange request needs `transaction`, or `complaints-plan` for a complaint's request
+ *  (`AfterSalesService.permitRequest`); the drafts follow it. */
 function assertAfterSalesDrafts(u: AuthReq['user']) {
-  if (u?.role === 'admin' || (u?.perms || []).includes('transaction')) return;
+  if (u?.role === 'admin' || (u?.perms || []).some(p => p === 'transaction' || p === 'complaints-plan')) return;
   throw new ForbiddenException('ليست لديك صلاحية تسجيل طلبات الاسترجاع والاستبدال');
 }
 

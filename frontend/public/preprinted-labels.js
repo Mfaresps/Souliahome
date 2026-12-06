@@ -345,7 +345,7 @@
   }
   function openIssue() {
     if (hasPerm('inventory-units-print') && hasPerm('inventory-units-view')) {
-      if (location.hash !== '#warehouse-management/supplier-labels') history.pushState(null, '', '#warehouse-management/supplier-labels');
+      if ((window.SouliaRoute?.hash ?? location.hash) !== '#warehouse-management/supplier-labels') history.pushState(null, '', '#warehouse-management/supplier-labels');
       navigateTo('barcodes', false);
     }
   }

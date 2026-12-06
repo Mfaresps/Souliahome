@@ -5,12 +5,19 @@
   const uid=()=>crypto.randomUUID();
   const admin=()=>typeof isAdmin==='function'&&isAdmin();
   const canExecute=()=>admin()||typeof hasPerm==='function'&&hasPerm('transaction');
+  // «خطة الحل» by an employee: an exchange / return only, and its request waits for approval. ⚠ ≡ mayPlan / STAFF_SOLUTIONS (complaint-workflow.ts).
+  const planner=()=>typeof hasPerm==='function'&&hasPerm('complaints-plan');
+  const canPlan=row=>{const w=row?.workflow||{};return admin()||planner()&&(!w.solution||w.planProposed===true);};
+  const planChoices=()=>{const all=solutions();return admin()?all:{exchange:all.exchange,return:all.return};};
+  const canRequest=()=>canExecute()||planner();
+  const awaitsApproval=row=>!!row?.execution?.blockers?.includes('approval');
+  const approvalText=()=>tr('بانتظار الموافقة على الطلب','Awaiting request approval');
   const me=()=>currentUser?._id||currentUser?.userId||'';
   const time=v=>v?new Date(v).toLocaleString(currentLang==='en'?'en-GB':'ar-EG',{timeZone:'Africa/Cairo',numberingSystem:'latn'}):'—';
   const stages=()=>({review:tr('تحت المراجعة','In review'),planned:tr('حل محدد · ينتظر التنفيذ','Planned · awaiting execution'),execution:tr('قيد التنفيذ','In progress'),confirmation:tr('بانتظار تأكيد الحل','Confirm resolution'),waiting:tr('بانتظار المتابعة','Waiting'),blocked:tr('تنفيذ متعثر','Needs attention'),closed:tr('مغلقة','Closed')});
   const solutions=()=>({exchange:tr('استبدال','Exchange'),return:tr('استرجاع','Return'),support:tr('حل بالدعم والتوضيح','Support'),delivery:tr('معالجة مشكلة التوصيل','Delivery issue'),compensation:tr('تعويض مالي','Monetary compensation'),refund_without_return:tr('رد مبلغ دون استلام منتج','Refund without return')});
   const outcomes=()=>({resolved:tr('تم الحل','Resolved'),partial_agreement:tr('حل جزئي وافق عليه العميل','Agreed partial resolution'),rejected:tr('رفض مسبب','Rejected with reason'),withdrawn:tr('سحب العميل الشكوى','Withdrawn'),duplicate:tr('شكوى مكررة','Duplicate'),unreachable:tr('تعذر التواصل','Unable to reach customer')});
-  const blockers=()=>({case_required:tr('إنشاء أو ربط طلب التنفيذ','Create or link an execution case'),case_cancelled:tr('الطلب المرتبط ملغى؛ راجع خطة الحل','Linked case cancelled; review the plan'),receipt:tr('استلام وفحص القطع الراجعة','Receive and inspect returned items'),delivery:tr('إثبات تسليم البديل','Verify replacement delivery'),refund:tr('رد مستحق العميل','Pay customer refund'),collection:tr('تحصيل الفرق','Collect the difference'),exception:tr('معالجة تعثر التنفيذ','Resolve the execution issue'),payment:tr('تسجيل الدفع الفعلي','Record actual payment'),evidence:tr('توثيق تنفيذ الحل','Document the resolution')});
+  const blockers=()=>({approval:approvalText(),case_required:tr('إنشاء أو ربط طلب التنفيذ','Create or link an execution case'),case_cancelled:tr('الطلب المرتبط ملغى؛ راجع خطة الحل','Linked case cancelled; review the plan'),receipt:tr('استلام وفحص القطع الراجعة','Receive and inspect returned items'),delivery:tr('إثبات تسليم البديل','Verify replacement delivery'),refund:tr('رد مستحق العميل','Pay customer refund'),collection:tr('تحصيل الفرق','Collect the difference'),exception:tr('معالجة تعثر التنفيذ','Resolve the execution issue'),payment:tr('تسجيل الدفع الفعلي','Record actual payment'),evidence:tr('توثيق تنفيذ الحل','Document the resolution')});
   let dialog,surface,pageView,routeTask,routeIntent,active,serial=0,busy=false,queue='active',lastFocus,createDraft=null,draftOwner='';
   let listOpening;
   const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -157,6 +164,12 @@
   function leave(){serial++;imageObserver?.disconnect();photoDialog?.close();if(dialog?.open)void closeLayer(dialog);}
   function closeSelect(){if(typeof _pmSelOpen!=='undefined'&&_pmSelOpen?.wrap.closest('.cf-dialog')===dialog)_pmSelClose();}
   function closeCalendar(){if(typeof _sdpInput!=='undefined'&&_sdpInput?.closest('.cf-dialog')===dialog&&typeof closeDatePicker==='function')closeDatePicker();}
+  /** What a complaint hands to its exchange / return request: one set of data for both sections. */
+  function origin(row){
+    const w=row.workflow||{},items=row.items||[],note=[...new Set([w.planNote,items.some(i=>i.issueType)?row.additionalDescription:row.description].map(v=>String(v||'').trim()).filter(Boolean))].join('\n');
+    return {complaintId:row._id,complaintNo:row.complaintNo,invoiceId:row.transactionId,kind:w.solution,expectedComplaintRevision:w.revision,items,caseId:w.caseId||'',
+      categoryGroup:row.categoryGroup||'',category:row.category||'',note,attachments:(row.attachments||[]).map(a=>({id:a.id,name:a.name}))};
+  }
   function visitExecution(row,caseId=''){
     if(busy)return;
     checkOwner();
@@ -164,7 +177,7 @@
       positions.set(String(row._id),surface===pageView?window.scrollY:el('.cf-body').scrollTop);
       if(positions.size>50)positions.delete(positions.keys().next().value);
     }
-    const task=AfterSales.fromComplaint({complaintId:row._id,complaintNo:row.complaintNo,invoiceId:row.transactionId,kind:row.workflow?.solution,expectedComplaintRevision:row.workflow?.revision,items:row.items,caseId});
+    const task=AfterSales.fromComplaint({...origin(row),caseId});
     if(document.querySelector('.as-dialog[open]')){closeSelect();serial++;if(dialog?.open)void closeLayer(dialog);}
     return task;
   }
@@ -285,10 +298,10 @@
     const w=row.workflow||{},e=row.execution||{},closed=w.stage==='closed';
     const followUp=(!closed?button('contact')+button('assign')+button(w.stage==='waiting'?'resume':'wait'):'')+button('comment');
     const editable=!closed&&!w.caseId&&!w.payment&&!w.fulfillment;
-    const plan=editable&&admin()?button('plan',w.solution?tr('تغيير الحل','Change solution'):actionLabels().plan,true):'';
+    const plan=editable&&canPlan(row)?button('plan',w.solution?tr('تغيير الحل','Change solution'):actionLabels().plan,true):'';
     const products=editable?button('items',tr('المنتجات','Products')):'';
     const links=closed?'':(admin()&&['exchange','return'].includes(w.solution)&&!w.caseId?button('link',tr('ربط طلب','Link request')):'')+
-      (admin()&&e.blockers?.includes('case_cancelled')?button('unlink'):'');
+      ((admin()||canPlan(row)&&!e.caseApproved)&&e.blockers?.includes('case_cancelled')?button('unlink'):'');
     const management=admin()?(closed?button('reopen')+(!w.archivedAt?button('archive'):''):button('close'))+button('delete'):'';
     return `<section class="cf-card cf-action-panel"><div class="cf-actions-heading"><h3>${tr('الإجراءات','Actions')}</h3><button type="button" class="cf-help-toggle" data-cf-help="cf-actions-guide" aria-controls="cf-actions-guide" aria-expanded="false">${tr('شرح الإجراءات','Action guide')}</button></div><div class="cf-action-list">${plan?`<div class="cf-action-priority">${plan}</div>`:''}${products||links?`<div class="cf-action-key-links">${products}${links}</div>`:''}<div class="cf-action-tools">${followUp}${management}</div></div><dl id="cf-actions-guide" class="cf-action-guide" hidden></dl></section>`;
   }
@@ -369,7 +382,7 @@
       previous.onclick=()=>{offset=Math.max(0,offset-10);draw();};next.onclick=()=>{if(offset+10<all.length){offset+=10;draw();}};
     }};
   }
-  function badge(c){const stage=c.lifecycleStage||c.workflow?.stage||'review',label=stage==='planned'?tr('بانتظار التنفيذ','Awaiting execution'):stage==='closed'?outcomes()[c.workflow?.outcome]||stages().closed:stages()[stage]||stage;return `<button type="button" class="cf-badge ${stage==='closed'?'is-closed':''}" data-stage="${esc(stage)}" onclick="event.stopPropagation();ComplaintFlow.openFromList(this.dataset.id)" data-id="${esc(c._id)}"><span class="cf-stage-dot" aria-hidden="true"></span>${esc(label)}</button>`;}
+  function badge(c){const stage=c.lifecycleStage||c.workflow?.stage||'review',label=awaitsApproval(c)&&stage==='planned'?approvalText():stage==='planned'?tr('بانتظار التنفيذ','Awaiting execution'):stage==='closed'?outcomes()[c.workflow?.outcome]||stages().closed:stages()[stage]||stage;return `<button type="button" class="cf-badge ${stage==='closed'?'is-closed':''}" data-stage="${esc(stage)}" onclick="event.stopPropagation();ComplaintFlow.openFromList(this.dataset.id)" data-id="${esc(c._id)}"><span class="cf-stage-dot" aria-hidden="true"></span>${esc(label)}</button>`;}
   const menu=c=>`<button type="button" class="btn btn-outline btn-sm cf-open-case" data-id="${esc(c._id)}" aria-label="${esc(tr('فتح ملف الشكوى ','Open complaint ')+c.complaintNo)}" onclick="event.stopPropagation();ComplaintFlow.openFromList(this.dataset.id)">${tr('فتح','Open')}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h7v7m0-7L10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></svg></button>`;
   function chooseTicket(invoiceId){
     const tx=(transactions||[]).find(t=>t._id===invoiceId);if(!tx)return;
@@ -385,15 +398,15 @@
     if(w.stage==='waiting')return ['resume',tr('استئناف المتابعة','Resume follow-up')];
     if(e.ready)return admin()?['close',tr('تأكيد الحل وإغلاق الشكوى','Confirm resolution & close complaint')]:['contact',tr('تسجيل تأكيد العميل','Record customer confirmation')];
     if(w.caseId)return ['case',tr('متابعة طلب التنفيذ','Open execution case')];
-    if(['exchange','return'].includes(w.solution))return canExecute()?['create-case',w.solution==='exchange'?tr('إنشاء طلب استبدال','Create exchange request'):tr('إنشاء طلب استرجاع','Create return request')]:['contact',tr('متابعة اعتماد التنفيذ مع المسؤول','Follow up execution with the manager')];
+    if(['exchange','return'].includes(w.solution))return canRequest()?['create-case',w.solution==='exchange'?tr('إنشاء طلب استبدال','Create exchange request'):tr('إنشاء طلب استرجاع','Create return request')]:['contact',tr('متابعة اعتماد التنفيذ مع المسؤول','Follow up execution with the manager')];
     if(['compensation','refund_without_return'].includes(w.solution))return admin()?['payment',tr('تسجيل دفع مستحق العميل','Record customer payment')]:['contact',tr('متابعة الدفع مع المسؤول','Follow up payment with the manager')];
     if(w.solution)return ['fulfill',tr('توثيق الحل المنفذ','Document resolution')];
-    return [admin()?'plan':'contact',actionLabels()[admin()?'plan':'contact']];
+    const step=canPlan(row)?'plan':'contact';return [step,actionLabels()[step]];
   }
   function open(id,messageEvent='',savedRow=null){
     if(typeof _requirePageAccess==='function'&&!_requirePageAccess('complaint-detail'))return Promise.resolve();
     checkOwner();window._complaintViewId=String(id);
-    if(currentPage!=='complaint-detail'||location.hash!== '#complaints/view/'+encodeURIComponent(id)){
+    if(currentPage!=='complaint-detail'||(window.SouliaRoute?.hash ?? location.hash)!== '#complaints/view/'+encodeURIComponent(id)){
       routeIntent={id,messageEvent,savedRow};routeTask=null;navigateTo('complaint-detail');return routeTask||Promise.resolve();
     }
     return openDetail(id,messageEvent,savedRow);
@@ -410,12 +423,12 @@
     if(currentPage==='complaint-detail'&&String(window._complaintViewId)===String(id))return Promise.resolve();
     const source=document.getElementById('page-complaints');
     if(reduced()||currentPage!=='complaints'||!source?.classList.contains('active'))return window.ComplaintFlow.open(id);
-    const intent={owner:me(),hash:location.hash};listOpening=intent;
+    const intent={owner:me(),hash:(window.SouliaRoute?.hash ?? location.hash)};listOpening=intent;
     const exit=source.animate([{opacity:1},{opacity:.35}],{duration:90,easing:'ease-out',fill:'forwards'});
     intent.task=(async()=>{
       try{
         await exit.finished;
-        if(me()!==intent.owner||currentPage!=='complaints'||location.hash!==intent.hash)return;
+        if(me()!==intent.owner||currentPage!=='complaints'||(window.SouliaRoute?.hash ?? location.hash)!==intent.hash)return;
         // Start the route synchronously; the transition never waits for its network refresh.
         const read=window.ComplaintFlow.open(id);
         exit.cancel();
@@ -538,7 +551,7 @@
       <section class="cf-case-summary" aria-label="${tr('بيانات الملف','Case details')}">
         <dl><div><dt>${tr('الفاتورة','Invoice')}</dt><dd>${row.transactionId?`<button type="button" class="cf-link" data-cf-invoice="${esc(row.transactionId)}"><bdi>#${esc(row.transactionRef||'—')}</bdi></button>`:esc(row.transactionRef?'#'+row.transactionRef:tr('بدون فاتورة','No invoice'))}</dd></div>
         <div><dt>${tr('رقم التواصل','Phone')}</dt><dd><bdi>${esc(row.phone||'—')}</bdi></dd></div>
-        <div><dt>${tr('حالة المشكلة','Issue status')}</dt><dd class="${row.overdue&&!closed?'cf-due-overdue':''}">${esc(closed?outcomes()[w.outcome]||stages().closed:stages()[stage]||stage)}${row.overdue&&!closed?' · '+tr('متأخرة','Overdue'):''}</dd></div></dl>
+        <div><dt>${tr('حالة المشكلة','Issue status')}</dt><dd class="${row.overdue&&!closed?'cf-due-overdue':''}">${esc(closed?outcomes()[w.outcome]||stages().closed:awaitsApproval(row)&&stage==='planned'?approvalText():stages()[stage]||stage)}${row.overdue&&!closed?' · '+tr('متأخرة','Overdue'):''}</dd></div></dl>
       </section>
       ${w.legacy?`<div class="cf-notice">${tr('سجل سابق: راجع القرار والقطع واربط أي تنفيذ موجود قبل بدء إجراء جديد.','Legacy record: review the decision and items; link existing execution before creating a new case.')}</div>`:''}
       ${w.reviewRequired?`<div class="cf-notice">${tr('يوجد اعتراض أو تقييم منخفض يحتاج مراجعة المسؤول.','A dispute or low rating needs owner review.')}</div>`:''}
@@ -572,7 +585,7 @@
         <details class="cf-disclosure cf-history-details"><summary>${tr('سجل المشكلة','Issue timeline')}</summary><div class="cf-disclosure-body">${historyView.html}</div></details>
       </div>
       <div class="cf-resolution-actions">
-<section class="cf-card cf-next"><h3>${esc(closed?outcomes()[w.outcome]||stages().closed:stages()[stage])}</h3><p>${esc(closed?w.closureNote:stage==='waiting'?w.waitReason:e.ready?tr('اكتملت أدلة التنفيذ. تواصل مع العميل لتأكيد انتهاء المشكلة.','Execution evidence is complete. Confirm with the customer that the issue is resolved.'):!w.solution?tr('راجع المشكلة وحدد الحل المناسب مع العميل.','Review the issue and agree a resolution with the customer.'):(e.blockers||[]).map(b=>blockers()[b]||b).join(' · '))}</p>${!closed||admin()?button(n[0],n[1],true):''}</section>
+<section class="cf-card cf-next"><h3>${esc(closed?outcomes()[w.outcome]||stages().closed:awaitsApproval(row)&&stage==='planned'?approvalText():stages()[stage])}</h3><p>${esc(closed?w.closureNote:stage==='waiting'?w.waitReason:awaitsApproval(row)?tr('سُجّل الطلب، ويبدأ تنفيذه بعد الموافقة عليه.','The request is recorded and starts once approved.'):e.ready?tr('اكتملت أدلة التنفيذ. تواصل مع العميل لتأكيد انتهاء المشكلة.','Execution evidence is complete. Confirm with the customer that the issue is resolved.'):!w.solution?tr('راجع المشكلة وحدد الحل المناسب مع العميل.','Review the issue and agree a resolution with the customer.'):(e.blockers||[]).map(b=>blockers()[b]||b).join(' · '))}</p>${!closed||admin()?button(n[0],n[1],true):''}</section>
       ${actionPanel(row)}</div>`);
     arrangePage(row);
     historyView.bind();
@@ -678,7 +691,9 @@
       if(action==='items')return create(row.transactionId,{edit:row});
       let fields='',extraNotice='';
       const formTitle=action==='plan'&&row.workflow?.solution?tr('تغيير الحل','Change solution'):actionLabels()[action]||tr('إجراء على الشكوى','Complaint action');
-      if(action==='plan')fields=select('solution',tr('الحل المقترح','Proposed solution'),solutions(),row.workflow?.solution||'support')+`<div data-cf-money>${field('amount',tr('المبلغ المعتمد','Approved amount'),'number',row.workflow?.amount||'','min="0.01" step="0.01"')}${confirm('confirmed',tr('أعتمد هذا المبلغ المستحق للعميل','I approve this customer payment'))}</div>`+deadline();
+      if(action==='plan'&&!canPlan(row)){closeLayer(dialog);return;}
+      if(action==='plan'&&!admin()){extraNotice=tr('بعد حفظ الخطة سجّل الطلب، ويبدأ تنفيذه بعد الموافقة عليه.','After saving the plan, record the request. It starts once approved.');fields=select('solution',tr('الحل المقترح','Proposed solution'),planChoices(),row.workflow?.solution||'exchange')+deadline();}
+      else if(action==='plan')fields=select('solution',tr('الحل المقترح','Proposed solution'),solutions(),row.workflow?.solution||'support')+`<div data-cf-money>${field('amount',tr('المبلغ المعتمد','Approved amount'),'number',row.workflow?.amount||'','min="0.01" step="0.01"')}${confirm('confirmed',tr('أعتمد هذا المبلغ المستحق للعميل','I approve this customer payment'))}</div>`+deadline();
       if(action==='assign'){
         const staff=admin()?await api('/users'): [currentUser];if(version!==serial||!dialog.open)return;
         const options=Object.fromEntries(staff.filter(u=>u.active!==false&&u.isActive!==false&&(u.role==='admin'||(u.perms||[]).some(p=>['complaints','transaction'].includes(p)))).map(u=>[u._id||u.userId,u.name||u.username]));
@@ -701,7 +716,7 @@
         extraNotice=row.execution?.ready?tr('سيحفظ الإغلاق الأدلة ويتيح التقييم. تسوية الناقل الداخلية تبقى مستقلة.','Closure keeps the evidence and enables feedback. Carrier settlement stays separate.'):tr('إغلاق ناجح غير متاح قبل اكتمال التنفيذ. الالتزامات المفتوحة تمنع الإغلاق.','Successful closure requires completed execution. Open obligations prevent closure.');
       }
       let pending;try{pending=JSON.parse(sessionStorage.getItem(`complaint-operation:${me()}:${row._id}:${action}`)||'null');}catch{}
-      show(formTitle,row.complaintNo,`${pending?`<div class="cf-notice">${tr('هناك محاولة لم يتأكد حفظها. إعادة المحاولة تستخدم نفس البيانات لمنع التكرار.','An earlier attempt is unconfirmed. Retrying uses the same data to avoid duplication.')}</div>`:''}${extraNotice?`<div class="cf-notice">${esc(extraNotice)}</div>`:''}<form data-cf-form>${fields}${action==='close'?note(tr('سبب الإغلاق والتفاصيل','Closure reason and details'),true):action==='comment'?note(tr('نص الملاحظة','Note text'),true):note()}<div class="cf-foot"><button type="button" class="btn btn-outline" data-cf-back>${tr('رجوع','Back')}</button><button class="btn btn-primary" type="submit">${action==='close'?tr('إغلاق الشكوى','Close complaint'):action==='plan'?tr('حفظ ومتابعة التنفيذ','Save & continue'):tr('حفظ الإجراء','Save action')}</button></div></form>`);
+      show(formTitle,row.complaintNo,`${pending?`<div class="cf-notice">${tr('هناك محاولة لم يتأكد حفظها. إعادة المحاولة تستخدم نفس البيانات لمنع التكرار.','An earlier attempt is unconfirmed. Retrying uses the same data to avoid duplication.')}</div>`:''}${extraNotice?`<div class="cf-notice">${esc(extraNotice)}</div>`:''}<form data-cf-form>${fields}${action==='close'?note(tr('سبب الإغلاق والتفاصيل','Closure reason and details'),true):action==='comment'?note(tr('نص الملاحظة','Note text'),true):note()}<div class="cf-foot"><button type="button" class="btn btn-outline" data-cf-back>${tr('رجوع','Back')}</button><button class="btn btn-primary" type="submit">${action==='close'?tr('إغلاق الشكوى','Close complaint'):action==='plan'?admin()?tr('حفظ ومتابعة التنفيذ','Save & continue'):tr('حفظ ومتابعة تسجيل الطلب','Save & record request'):tr('حفظ الإجراء','Save action')}</button></div></form>`);
       dialog.dataset.cfFormAction=action;
       const f=el('form');el('[data-cf-back]').onclick=()=>open(id);
       function syncDeadline(){if(!f.elements.dueAt||f.elements.dueAt.disabled)return;f.elements.dueAt.value=f.elements.dueDate.value&&f.elements.dueTime.value?`${f.elements.dueDate.value}T${f.elements.dueTime.value}`:'';}
@@ -918,7 +933,7 @@
     const category=typeof _cmpCategoryLabel==='function'?_cmpCategoryLabel(c.categoryGroup):c.categoryGroup;
     return `<div class="cf-cell-stack cf-issue-summary">${category?`<strong class="cf-category-label">${categoryIcon(c.categoryGroup)}${esc(category)}</strong>`:''}<span class="cf-cell-clamp" title="${esc(c.description)}">${esc(c.description||'—')}</span>${items.length?`<small class="cf-cell-clamp" title="${esc(items.map(i=>`${i.name||i.code} × ${i.qty}`).join(' · '))}">${esc(items.map(i=>`${i.name||i.code} × ${i.qty}`).join(' · '))}</small>`:''}${c.attachments?.length?`<small>${tr('صور الإثبات','Evidence images')}: ${c.attachments.length}</small>`:''}</div>`;
   }
-  function stageCell(c){const w=c.workflow||{},e=c.execution||{};return `<div class="cf-cell-stack">${badge(c)}${w.reviewRequired?`<small class="cf-due-overdue">${tr('تحتاج مراجعة المسؤول','Owner review needed')}</small>`:''}${w.stage!=='closed'&&w.stage!=='waiting'&&w.solution&&e.blockers?.length?`<small class="cf-cell-clamp" title="${esc(e.blockers.map(b=>blockers()[b]||b).join(' · '))}">${esc(e.blockers.map(b=>blockers()[b]||b).join(' · '))}</small>`:''}${w.stage==='waiting'&&w.waitReason?`<small class="cf-cell-clamp" title="${esc(w.waitReason)}">${esc(w.waitReason)}</small>`:''}</div>`;}
+  function stageCell(c){const w=c.workflow||{},e=c.execution||{};return `<div class="cf-cell-stack">${badge(c)}${w.reviewRequired?`<small class="cf-due-overdue">${tr('تحتاج مراجعة المسؤول','Owner review needed')}</small>`:''}${w.stage!=='closed'&&w.stage!=='waiting'&&w.solution&&e.blockers?.length&&!awaitsApproval(c)?`<small class="cf-cell-clamp" title="${esc(e.blockers.map(b=>blockers()[b]||b).join(' · '))}">${esc(e.blockers.map(b=>blockers()[b]||b).join(' · '))}</small>`:''}${w.stage==='waiting'&&w.waitReason?`<small class="cf-cell-clamp" title="${esc(w.waitReason)}">${esc(w.waitReason)}</small>`:''}</div>`;}
   function solutionCell(c){
     const w=c.workflow||{},closed=w.stage==='closed',planned=!!w.solution;
     const icon=closed?(['resolved','partial_agreement'].includes(w.outcome)?actionIcons.resolved:actionIcons.close):!planned?'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>':solutionIconPaths.get(w.solution)||actionIcons.plan;
@@ -987,5 +1002,5 @@
     },200);
   }
   window.SouliaMotion={enter:enterMotion,close:closeLayer,cancelClose};
-  window.ComplaintFlow={open,openRow,openFromList,enter,leave,back,resume,execution,form,create,chooseTicket,badge,menu,matches,mount,changed,tableRow,listCard,searchText,owner,pageRows,solutionIcon,categoryIcon,issueTypes:productIssueTypes,issueHint:productIssueHint};
+  window.ComplaintFlow={open,openRow,openFromList,enter,leave,back,resume,execution,form,create,chooseTicket,badge,menu,matches,mount,changed,tableRow,listCard,searchText,owner,pageRows,solutionIcon,categoryIcon,issueTypes:productIssueTypes,issueHint:productIssueHint,origin,photo:evidenceImage,previewPhoto:previewImage};
 })();

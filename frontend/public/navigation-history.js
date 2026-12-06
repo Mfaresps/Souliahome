@@ -7,7 +7,12 @@ window.SouliaNavigation = (() => {
   let scrollCleanup = null;
   const session = Math.random().toString(36).slice(2) + Date.now().toString(36);
   const nativePush = history.pushState.bind(history), nativeReplace = history.replaceState.bind(history);
-  const absolute = value => new URL(value == null ? location.href : value, location.href).href;
+  // Entries hold the address as the bar shows it: a '#route' is written as a path (route-path.js).
+  const absolute = value => {
+    const full = new URL(value == null ? location.href : value, location.href).href;
+    return window.SouliaRoute?.clean(full) ?? full;
+  };
+  const routeOf = url => window.SouliaRoute?.hashOf(url) ?? new URL(url, location.href).hash;
   const stamp = (state, id) => ({ ...(state && typeof state === 'object' ? state : {}), __souliaRoute: { session, id } });
   function record(url, id = ++sequence) {
     return { id, url, ...config.resolve(url), snapshot: null };
@@ -89,7 +94,7 @@ window.SouliaNavigation = (() => {
       // Existing ticket screens replace their parent URL after opening a detail.
       // Preserve the parent only when it really was the source; canonical renames stay replacements.
       if (pending?.url === current.url && !current.detail && route.detail && destination !== current.url
-          && new URL(destination).hash.split('/')[0] === new URL(current.url).hash.split('/')[0]) {
+          && routeOf(destination).split('/')[0] === routeOf(current.url).split('/')[0]) {
         pending.active = true;
         return history.pushState(state, title, url);
       }
@@ -185,7 +190,7 @@ window.SouliaNavigation = (() => {
     committed(page) {
       routingPop = false;
       if (pending) pending.active = false;
-      if (!location.hash && entries[index]) entries[index].page = page;
+      if (!routeOf(location.href) && entries[index]) entries[index].page = page;
     },
     reset() {
       if (!installed) return;

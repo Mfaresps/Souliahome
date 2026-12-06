@@ -75,7 +75,7 @@ function createStaticResponder(publicDirectory) {
   }
 
   return {
-    shell: (req, res, next) => send(req, res, next, 'index.html'),
+    shell: (req, res, next, filename = 'index.html') => send(req, res, next, filename),
     asset: (req, res, next) => {
       let filename;
       try { filename = decodeURIComponent(req.path).replace(/^\/+/, ''); }

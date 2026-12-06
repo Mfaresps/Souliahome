@@ -47,6 +47,9 @@ RUN npm install --legacy-peer-deps --no-audit --no-fund
 # The specs also read the frontend files, the root scripts and the pipeline files (../../../ from backend/test).
 COPY backend ./
 COPY frontend/public ../frontend/public
+# share-links.spec.ts compares the served paths in these files.
+COPY frontend/scripts ../frontend/scripts
+COPY frontend/nginx.conf frontend/Dockerfile ../frontend/
 COPY scripts ../scripts
 COPY ci ../ci
 COPY Jenkinsfile Jenkins.deploy.groovy ../

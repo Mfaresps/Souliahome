@@ -9,7 +9,7 @@
     // latest destination until the current navigation finishes.
     if (opening) { queued = target; return true; }
     if (!target.searchParams.has('pushRecord')) {
-      const slug = target.hash.slice(1).split('/')[0];
+      const slug = (window.SouliaRoute?.hashOf(target) ?? target.hash).slice(1).split('/')[0];
       const page = typeof _pageIdFromSlug === 'function' ? _pageIdFromSlug(slug) : slug;
       const item = NAV_ITEMS.find(item => item.id === page);
       if (!item || (item.adminOnly && !isAdmin()) || (item.perm && !hasPerm(item.perm))) return false;

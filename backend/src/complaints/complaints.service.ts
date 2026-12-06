@@ -9,7 +9,7 @@ import { Cron } from '@nestjs/schedule';
 import { NotificationsService } from '../notifications/notifications.service';
 import { VaultService } from '../vault/vault.service';
 import { normalizeVaultAccountLabel } from '../returns/returns.constants';
-import { complaintFlow, complaintView, executionEvidence, assertCaseCoverage, workflowEvent, OUTCOMES, SOLUTIONS } from './complaint-workflow';
+import { complaintFlow, complaintView, executionEvidence, assertCaseCoverage, workflowEvent, mayPlan, OUTCOMES, PLAN_PERMISSION, SOLUTIONS, STAFF_SOLUTIONS } from './complaint-workflow';
 import { ComplaintWorkflowDto } from './dto/complaint.dto';
 import { Complaint, ComplaintDocument } from './schemas/complaint.schema';
 import { DEFAULT_COMPLAINT_MESSAGES, MESSAGE_TOKENS, validateComplaintMessages, renderComplaintMessage } from './complaint-messages';
@@ -612,7 +612,7 @@ export class ComplaintsService {
         const operator = await connection.collection('users').findOne({ _id: this.oid(actor.userId), active: { $ne: false }, isActive: { $ne: false } }, { session });
         if (!operator) throw new ForbiddenException('المستخدم غير نشط');
         actor = { ...actor, name: operator.name || operator.username };
-        const adminActions = ['plan','link','unlink','payment','close','reopen','archive'];
+        const adminActions = ['link','payment','close','reopen','archive'];
         if (adminActions.includes(body.action) && actor.role !== 'admin') throw new ForbiddenException('هذا الإجراء يحتاج اعتماد المسؤول');
         if (w.stage === 'closed' && !['reopen','archive','contact','comment'].includes(body.action)) throw new ConflictException('أعد فتح الشكوى قبل تعديل الحل');
         const note = String(body.note || '').trim();
@@ -621,6 +621,14 @@ export class ComplaintsService {
         const now = new Date().toISOString();
         let linked: any = w.caseId ? await connection.collection('returnrequests').findOne({ _id: this.oid(w.caseId) }, { session }) : null;
         const evidence = executionEvidence({ ...row.toObject(), workflow: w }, linked);
+        // «خطة الحل»: an employee with the permission proposes an exchange / return; if its request is refused, they may
+        // detach it and propose again. Anything else is a manager's decision.
+        if (actor.role !== 'admin' && body.action === 'plan') {
+          if (!actor.perms?.includes(PLAN_PERMISSION)) throw new ForbiddenException('هذا الإجراء يحتاج اعتماد المسؤول');
+          if (!mayPlan(w, actor)) throw new ForbiddenException('حدّد المسؤول خطة الحل؛ لا يغيّرها إلا هو');
+          if (!STAFF_SOLUTIONS.includes(body.solution!)) throw new ForbiddenException('يمكنك اختيار الاستبدال أو الاسترجاع؛ باقي الحلول يحددها المسؤول');
+        }
+        if (actor.role !== 'admin' && body.action === 'unlink' && !(mayPlan(w, actor) && !linked?.workflow?.approvedAt)) throw new ForbiddenException('هذا الإجراء يحتاج اعتماد المسؤول');
         const setDeadline = () => {
           if (!body.dueAt || !Number.isFinite(Date.parse(body.dueAt)) || Date.parse(body.dueAt) <= Date.now()) throw new BadRequestException('حدد موعد متابعة قادمًا');
           w.dueAt = new Date(body.dueAt).toISOString();
@@ -661,6 +669,7 @@ export class ComplaintsService {
             if (['compensation','refund_without_return'].includes(body.solution!) && (!Number.isFinite(body.amount) || !body.amount || body.amount < .01 || body.amount > 1000000 || Math.abs(body.amount*100-Math.round(body.amount*100)) > .000001 || body.confirmed !== true)) throw new BadRequestException('حدد واعتمد مبلغًا صحيحًا بالجنيه والقرش');
             w.solution = body.solution; w.planNote = note; w.amount = body.amount || 0; w.stage = 'planned';
             w.plannedAt = now; w.plannedBy = actor.name; setDeadline();
+            if (actor.role === 'admin') delete w.planProposed; else w.planProposed = true;
             row.managerAction = ({ exchange:'استبدال', return:'استرداد', support:'دعم', delivery:'معالجة توصيل', compensation:'تعويض', refund_without_return:'رد دون استلام' } as any)[body.solution!];
             row.status = ['exchange','return'].includes(w.solution) ? 'معلق' : 'مقبول'; break;
           case 'link': {
@@ -668,14 +677,14 @@ export class ComplaintsService {
             if (!linked) throw new NotFoundException('طلب التنفيذ غير موجود');
             if (w.caseId) throw new ConflictException('يوجد طلب مرتبط بالفعل');
             assertCaseCoverage({ ...row.toObject(), workflow: w }, linked);
-            w.caseId = String(linked._id); w.caseRef = linked.workflow.ref; w.stage = 'execution'; w.decisionAt = now;
+            w.caseId = String(linked._id); w.caseRef = linked.workflow.ref; w.stage = 'execution'; w.decisionAt = now; delete w.planProposed;
             row.status = 'مقبول';
             await connection.collection('returnrequests').updateOne({ _id: linked._id }, { $addToSet: { 'workflow.complaintIds': id }, $inc: { __v: 1 } }, { session }); break;
           }
           case 'unlink':
             if (!linked || linked.workflow.stage !== 'cancelled') throw new ConflictException('لا يمكن فصل طلب غير ملغى؛ عالج آثاره من ملف التنفيذ');
             w.previousCases = [...(w.previousCases || []), { caseId: w.caseId, cycle: w.cycle, reason: note }];
-            w.caseId = ''; w.caseRef = ''; w.stage = 'review'; w.solution = ''; row.status = 'معلق'; break;
+            w.caseId = ''; w.caseRef = ''; w.stage = 'review'; w.solution = ''; delete w.planProposed; row.status = 'معلق'; break;
           case 'fulfill':
             if (!['support','delivery'].includes(w.solution) || !body.reference?.trim() || body.confirmed !== true) throw new BadRequestException('وثّق الحل ومرجع الإثبات وأكد تنفيذه');
             if (w.fulfillment) throw new ConflictException('تنفيذ الحل مسجل بالفعل');
@@ -740,7 +749,7 @@ export class ComplaintsService {
             w.cycles = [...(w.cycles || []), { cycle: w.cycle, outcome: w.outcome, closedAt: w.closedAt, closureNote: w.closureNote,
               solution: w.solution, caseId: w.caseId, payment: w.payment, fulfillment: w.fulfillment, surveyRating: row.surveyRating, surveyComment: row.surveyComment }];
             w.cycle++; w.stage = 'review'; w.solution = ''; w.caseId = ''; w.caseRef = ''; w.reviewRequired = false;
-            for (const key of ['closedAt','closedBy','closureNote','outcome','payment','fulfillment','customerConfirmedAt','archivedAt','waitingFor','contacts']) delete w[key];
+            for (const key of ['closedAt','closedBy','closureNote','outcome','payment','fulfillment','customerConfirmedAt','archivedAt','waitingFor','contacts','planProposed']) delete w[key];
             row.surveyToken = undefined as any; row.surveySlug = undefined as any; row.surveyCompletedAt = undefined as any; row.surveyRating = undefined as any; row.surveyComment = undefined as any;
             row.resolvedAt = undefined as any; row.resolvedBy = undefined as any; row.status = 'معلق'; row.managerAction = ''; setDeadline(); break;
           case 'archive':

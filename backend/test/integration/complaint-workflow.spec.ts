@@ -2,7 +2,7 @@ import { Types } from 'mongoose';
 import { trackingMongo } from '../helpers/tracking-mongo';
 import { ComplaintSchema } from '../../src/complaints/schemas/complaint.schema';
 import { ComplaintsService } from '../../src/complaints/complaints.service';
-import { linkComplaintCase } from '../../src/complaints/complaint-workflow';
+import { linkComplaintCase, recordComplaintExecution } from '../../src/complaints/complaint-workflow';
 import { Test } from '@nestjs/testing';
 import { ValidationPipe } from '@nestjs/common';
 import { ComplaintsController } from '../../src/complaints/complaints.controller';
@@ -201,6 +201,43 @@ describe('Complaint lifecycle with isolated transactional storage', () => {
     expect(await mongo.connection.collection('expenses').countDocuments()).toBe(1);
     await expect(step(row,'wait',{waitingFor:'customer'})).rejects.toThrow();
     row=await service.detail(String(row._id));await expect(service.workflow(String(row._id),{...body,operationKey:String(oid()),expectedRevision:row.workflow.revision,action:'close',outcome:'resolved',customerConfirmed:true},{...actor,role:'staff'})).rejects.toThrow();
+  });
+  it('lets an employee with the permission propose an exchange or return that waits for approval', async () => {
+    const worker:any={userId:String(oid()),role:'staff',name:'Agent',perms:['complaints','complaints-plan']};
+    await mongo.connection.collection('users').insertOne({_id:new Types.ObjectId(worker.userId),name:'Agent',role:'staff',perms:worker.perms});
+    const as=(user:any,row:any,action:string,extra:any={})=>service.workflow(String(row._id),{operationKey:String(oid()),expectedRevision:row.workflow?.revision||0,action,dueAt:dueAt(),...extra} as any,user);
+    let row:any=await create();
+    await expect(as({...worker,perms:['complaints']},row,'plan',{solution:'exchange'})).rejects.toThrow('اعتماد المسؤول');
+    for(const solution of ['support','delivery','compensation','refund_without_return'])
+      await expect(as(worker,row,'plan',{solution,amount:100,confirmed:true})).rejects.toThrow('الاستبدال أو الاسترجاع');
+    for(const action of ['link','payment','close','reopen','archive']) await expect(as(worker,row,action,{note:'x'})).rejects.toThrow('اعتماد المسؤول');
+    row=await as(worker,row,'plan',{solution:'return'});
+    row=await as(worker,row,'plan',{solution:'exchange'});
+    expect(row).toMatchObject({status:'معلق',lifecycleStage:'planned',workflow:{solution:'exchange',planProposed:true,plannedBy:'Agent'}});
+    // Recording its request leaves the complaint undecided until the request is approved.
+    const request=async(target:any)=>{const linked:any={_id:oid(),originalTransactionId:String(sale._id),requestKind:'exchange',items:target.items,workflow:{version:2,ref:'AS-STAFF',stage:'requested',selectedLines:target.items}};
+      const session=await mongo.connection.startSession();
+      try{await session.withTransaction(async()=>{await linkComplaintCase(mongo.connection,String(target._id),linked,worker,target.workflow.revision,session);await mongo.connection.collection('returnrequests').insertOne(linked,{session});});}finally{await session.endSession();}
+      return linked;};
+    const linked=await request(row);row=await service.detail(String(row._id));
+    expect(row).toMatchObject({status:'معلق',lifecycleStage:'planned',execution:{ready:false,blockers:['approval']}});
+    expect(row.workflow.decisionAt).toBeUndefined();
+    // Refused: the employee detaches it and proposes again.
+    await mongo.connection.collection('returnrequests').updateOne({_id:linked._id},{$set:{'workflow.stage':'cancelled'}});
+    row=await as(worker,await service.detail(String(row._id)),'unlink');
+    row=await as(worker,row,'plan',{solution:'exchange'});
+    const second=await request(row);
+    await mongo.connection.collection('returnrequests').updateOne({_id:second._id},{$set:{'workflow.stage':'approved','workflow.approvedAt':new Date().toISOString()}});
+    second.workflow.stage='approved';
+    await recordComplaintExecution(mongo.connection,second,{eventId:'approve-1',action:'approved',by:'Owner'},undefined);
+    row=await service.detail(String(row._id));
+    expect(row).toMatchObject({status:'مقبول',workflow:{decisionBy:'Owner'}});expect(row.execution.blockers).not.toContain('approval');
+    // Approved then cancelled: detaching it is a manager's decision.
+    await mongo.connection.collection('returnrequests').updateOne({_id:second._id},{$set:{'workflow.stage':'cancelled'}});
+    await expect(as(worker,row,'unlink')).rejects.toThrow('اعتماد المسؤول');
+    // A plan the manager chose is not the employee's to change.
+    let managed:any=await create();managed=await step(managed,'plan',{solution:'support'});
+    await expect(as(worker,managed,'plan',{solution:'exchange'})).rejects.toThrow('حدّد المسؤول');
   });
   it('links newly-created execution and complaint atomically; rollback leaves neither half committed', async () => {
     let row:any=await create();row=await step(row,'plan',{solution:'exchange'});

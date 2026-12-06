@@ -5,6 +5,7 @@ const fs = require('fs');
 const http = require('http');
 const { createStaticResponder } = require('./lib/static-response.cjs');
 const { buildRuntime } = require('./scripts/build-runtime.cjs');
+const { shellFor } = require('./scripts/share-pages.cjs');
 
 // Load .env manually (no extra dependencies)
 const envPath = path.join(__dirname, '.env');
@@ -28,7 +29,7 @@ function ensureRuntime() {
 }
 ensureRuntime();
 function runtimeShell(req, res, next) {
-  try { ensureRuntime(); runtimeFiles.shell(req, res, next); } catch (error) { next(error); }
+  try { ensureRuntime(); runtimeFiles.shell(req, res, next, shellFor(req.path)); } catch (error) { next(error); }
 }
 
 // Serve runtime config to the frontend
@@ -112,7 +113,7 @@ app.use(express.static(path.join(__dirname, 'public'), {
   },
 }));
 
-// SPA fallback
+// Page addresses (/after-sales, /shopify-orders/deposits …) are paths: any unknown path is the app shell.
 app.get('*', runtimeShell);
 
 // Create HTTP server explicitly so we can attach WebSocket upgrade handler

@@ -3,7 +3,8 @@ import { SHOPIFY_REPORT_RANGE_KEYS, SHOPIFY_REPORT_SHARE } from '../shared/shopi
 // Existing, server-enforced SOULIA permission keys. Do not add a UI-only action here.
 export const ACCESS_ROLE_PERMISSIONS = new Set([
   'dashboard','assistant','transaction','inventory','movements','clients','products','suppliers','expenses',
-  'complaints','approvals','reports','reports-kpis','reports-charts','reports-discounts',
+  // «خطة الحل» of a complaint (Dec 6, 2026): an employee proposes an exchange / return, a manager approves the request.
+  'complaints','complaints-plan','approvals','reports','reports-kpis','reports-charts','reports-discounts',
   'reports-orderaudit','reports-cancellations','reports-shipping','reports-export','carrier-import',
   'vault','users','settings','shopify-orders','shopify-prepare-ship','shopify-reassign',
   'shopify-cancel','shopify-cancel-request','shopify-deposit-upload','shopify-deposit-no-image','shopify-deposit-no-image-otp','shopify-edit-direct','shopify-bundle-discount-override','shopify-free-shipping',
@@ -108,6 +109,8 @@ export function normalizeRolePermissions(value: unknown): string[] {
   if (perms.some(key => ['products-create','products-delete'].includes(key)) && !perms.includes('products-sku-manage')) perms.push('products-sku-manage');
   if (perms.some(key => ['suppliers-create','suppliers-edit','suppliers-delete'].includes(key)) && !perms.includes('suppliers')) perms.push('suppliers');
   if (perms.some(key => key.startsWith('reports-')) && !perms.includes('reports')) perms.push('reports');
+  // The resolution plan is chosen inside a complaint.
+  if (perms.includes('complaints-plan') && !perms.includes('complaints')) perms.push('complaints');
   // Every promotions action is done on the promotions page, so it implies opening it.
   if (perms.some(key => key.startsWith('promotions-') && key !== 'promotions-view') && !perms.includes('promotions-view')) perms.push('promotions-view');
   return perms;

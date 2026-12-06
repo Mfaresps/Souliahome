@@ -9,9 +9,9 @@ import { ACCESS_ROLE_PERMISSIONS, LEGACY_PICKUP_EDIT, PICKUP_ACTION_PERMISSIONS,
 export const DEFAULT_ACCESS_ROLES: Array<{slug:string;name:string;description:string;baseRole:'staff'|'viewer';perms:string[]}> = [
   { slug:'manager', name:'Manager', description:'Operations, orders, stock and approvals.', baseRole:'staff', perms:['dashboard','transaction','movements','pickup-orders','pickup-orders-prepare','pickup-orders-move','pickup-orders-cancel','pickup-orders-bosta','pickup-orders-bosta-cancel','approvals','inventory','products','clients','suppliers','suppliers-create','suppliers-edit','complaints','expenses','categories-view','categories-create','categories-edit','categories-assign-products','purchase-create','purchase-view','delivery-manual-confirm','delivery-view-audit','delivery-issues-follow','delivery-issues-close','products-price-sell','reports','reports-kpis','reports-charts','suppliers-tab-invoices','suppliers-tab-pos'] },
   { slug:'accountant', name:'Accountant', description:'Financial records, suppliers and reports.', baseRole:'staff', perms:['dashboard','movements','pickup-orders','expenses','vault','clients','suppliers','reports','reports-kpis','reports-charts','reports-discounts','reports-orderaudit','reports-cancellations','reports-shipping','reports-export','purchase-view','suppliers-tab-invoices','suppliers-tab-payments','suppliers-tab-ledger','suppliers-tab-pos','carrier-settle-view'] },
-  { slug:'sales', name:'Sales', description:'Orders, customers and product information.', baseRole:'staff', perms:['dashboard','transaction','movements','pickup-orders','clients','products','inventory','complaints','categories-view','shopify-orders','shopify-followup-board','shopify-deposit-upload'] },
+  { slug:'sales', name:'Sales', description:'Orders, customers and product information.', baseRole:'staff', perms:['dashboard','transaction','movements','pickup-orders','clients','products','inventory','complaints','complaints-plan','categories-view','shopify-orders','shopify-followup-board','shopify-deposit-upload'] },
   { slug:'warehouse', name:'Warehouse', description:'Inventory, units and order preparation.', baseRole:'staff', perms:['dashboard','inventory','products','movements','pickup-orders','pickup-orders-prepare','categories-view','categories-assign-products','inventory-units-view','inventory-units-register','inventory-units-allocate'] },
-  { slug:'customer-service', name:'Customer Service', description:'Customer cases, orders and follow-ups.', baseRole:'staff', perms:['dashboard','clients','complaints','movements','pickup-orders','products','inventory','categories-view','shopify-orders','shopify-followup-board','shopify-deposit-upload','csp-view','csp-create','csp-edit'] },
+  { slug:'customer-service', name:'Customer Service', description:'Customer cases, orders and follow-ups.', baseRole:'staff', perms:['dashboard','clients','complaints','complaints-plan','movements','pickup-orders','products','inventory','categories-view','shopify-orders','shopify-followup-board','shopify-deposit-upload','csp-view','csp-create','csp-edit'] },
   { slug:'viewer', name:'Viewer', description:'Read-only overview and reports.', baseRole:'viewer', perms:['dashboard','inventory','reports','reports-kpis','reports-charts','reports-discounts','reports-orderaudit','reports-cancellations','reports-shipping','categories-view'] },
   // The four job presets the user window used to carry (JOB_TEMPLATES) — now real roles, so a
   // job is granted in ONE place. Inserted with $setOnInsert: an existing database gains them
@@ -38,6 +38,7 @@ export class AccessRolesService implements OnModuleInit {
   ) {}
 
   onModuleInit() {
+    this.migratePermsDec06().catch(error => this.logger.warn(`Permission migration (Dec 06) failed: ${error?.message || error}`));
     this.migratePermsDec02().catch(error => this.logger.warn(`Permission migration (Dec 02) failed: ${error?.message || error}`));
     this.migratePermsNov25d().catch(error => this.logger.warn(`Permission migration (Nov 25d) failed: ${error?.message || error}`));
     this.migratePermsNov25c().catch(error => this.logger.warn(`Permission migration (Nov 25c) failed: ${error?.message || error}`));
@@ -92,6 +93,19 @@ export class AccessRolesService implements OnModuleInit {
    *  carrier-import, shopify-prepare-ship). Narrow a role afterwards on the Roles page. */
   /** Nov 25, 2026 (d), run ONCE: phone numbers in LISTS became «رؤية أرقام العملاء في القوائم».
    *  Roles whose job is contacting customers keep them (complaints, shopify-orders, pickup Bosta). */
+  /** Dec 6, 2026, run ONCE (owner): employees who work on complaints may choose the resolution plan
+   *  (exchange / return — the request still waits for approval). Staff only; narrow a role afterwards on the Roles page. */
+  async migratePermsDec06(): Promise<{ roles: number; users: number } | null> {
+    const markers = this.roles.db.collection('permissionmigrations');
+    const claimed = await markers.updateOne({ _id: 'complaints-plan-2026-12-06' as any }, { $setOnInsert: { at: new Date() } }, { upsert: true });
+    if (!claimed.upsertedCount) return null;
+    const update = { $addToSet: { perms: 'complaints-plan' } };
+    const roles = (await this.roles.updateMany({ baseRole: 'staff', perms: 'complaints' }, update).exec()).modifiedCount;
+    const users = (await this.users.updateMany({ role: 'staff', perms: 'complaints' }, update).exec()).modifiedCount;
+    this.logger.log(`Permission (Dec 06): ${roles} roles, ${users} accounts got complaints-plan`);
+    return { roles, users };
+  }
+
   /** Dec 2, 2026, run ONCE: «لوحة متابعة Shopify» (#shopify-orders/follow-up) got its own key.
    *  It opened for anyone with `complaints` on the Shopify page, so exactly those keep it
    *  (complaints + shopify-orders). Narrow a role afterwards on the Roles page. */

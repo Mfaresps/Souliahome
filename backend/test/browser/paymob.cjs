@@ -21,7 +21,7 @@ const OVERVIEW = {
     { _id: '587541800', ref: '3354', client: 'Mohamed Fares', shopifyOrderId: 'o1', amount: 430, feeTotal: 16.91, paymobRefunded: 0, net: 413.09,
       sourceType: 'wallet', masked: '010•••••575', paidAt: '2026-12-03T20:28:16', valueDate: '2026-12-06', state: 'booked', refundState: 'none', payoutId: '' },
     { _id: '587541999', ref: '3360', client: '<b>Evil</b>', shopifyOrderId: 'o2', amount: 1000, feeTotal: 34.77, paymobRefunded: 100, net: 865.23,
-      sourceType: 'card', masked: '•••• 2346', paidAt: '2026-12-03T21:00:00', valueDate: '2026-12-06', state: 'booked', refundState: 'due-at-paymob', systemRefunded: 430, payoutId: '' },
+      sourceType: 'card', cardBrand: 'MasterCard', masked: '•••• 2346', paidAt: '2026-12-03T21:00:00', valueDate: '2026-12-06', state: 'booked', refundState: 'due-at-paymob', systemRefunded: 430, payoutId: '' },
   ],
   attention: [
     { _id: '587541999', ref: '3360', shopifyOrderId: 'o2', amount: 1000, state: 'booked', refundState: 'due-at-paymob', systemRefunded: 430, paymobRefunded: 100, review: null },
@@ -184,6 +184,21 @@ const PREVIEW = { date: '2026-12-06', expected: 1278.32, payments: [
     check(bits.tile.includes('pmb-thumb') && bits.tile.includes('587541800') && bits.tile.includes('010•••••575'), 'a Paymob deposit shows a Paymob card, not an image');
     check(bits.icon.includes('pmb-mark') && bits.icon.includes('/paymob-icon.png') && bits.label === 'Paymob' && bits.cat === 'expCatPaymentFees', 'Paymob method mark = the square icon, label and the fee expense category');
     check(bits.tile.includes('pmb-mark'), 'the receipt card carries the square icon');
+    // How the customer paid is a mark, like the Paymob dashboard (owner, Dec 6, 2026).
+    const ways = await page.evaluate(() => {
+      const row = (p) => { const d = document.createElement('div'); d.innerHTML = SouliaPaymob.methodHtml(p); return { key: (d.querySelector('svg.pmb-way')?.getAttribute('class') || '').replace(/pmb-way is-/, ''), text: [...d.querySelectorAll('.pmb-method>:not(svg)')].map((x) => x.textContent).join(' ') }; };
+      const set = [{ sourceType: 'card', cardBrand: 'MasterCard', masked: '•••• 1559' }, { sourceType: 'card', cardBrand: 'VISA', masked: '•••• 4242' }, { sourceType: 'card', cardBrand: 'Other', masked: '•••• 1' }, { sourceType: 'wallet', masked: '010•••••575' }, { sourceType: 'valu' }, { sourceType: '' }, { sourceType: 'card', cardBrand: '<img src=x>', masked: '<b>' }];
+      const host = document.createElement('div'); host.id = 'pmb-ways'; host.style.cssText = 'position:fixed;top:80px;left:20px;z-index:99999;display:grid;gap:12px;padding:16px;width:420px;background:var(--surface)';
+      host.innerHTML = set.slice(0, 5).map((p) => `<div>${SouliaPaymob.methodHtml(p)}</div>`).join('') + SouliaPaymob.receiptRowHtml({ _id: 'o7' }, { id: 'r7', source: 'paymob', status: 'معتمد', amount: 1992, paymob: { ...set[0], transactionId: '589285533', paymobOrderId: '671360435', paidAt: '2026-12-06T09:38:00', feeTotal: 65.87, paidAmount: 1992, payerName: 'Test Payer' } });
+      document.body.appendChild(host); host.querySelector('details').open = true;
+      return { rows: set.map(row), unsafe: !!host.querySelector('img[src="x"]') };
+    });
+    const w = ways.rows;
+    check(w.map((x) => x.key).join() === 'mastercard,visa,card,wallet,valu,,card', 'card scheme / wallet / valU each get their own mark; an unknown scheme is a plain card: ' + w.map((x) => x.key));
+    check(w[0].text.trim() === '•••• 1559' && w[3].text.includes('محفظة إلكترونية') && w[3].text.includes('010•••••575') && !ways.unsafe && w[6].text.includes('<b>'), 'scheme mark + last four; a wallet keeps its name; values are escaped: ' + JSON.stringify(w.map((x) => x.text)));
+    await new Promise((r) => setTimeout(r, 300));
+    await (await page.$('#pmb-ways')).screenshot({ path: path.join(__dirname, '../../../artifacts/paymob-method-icons.png'), captureBeyondViewport: false });
+    await page.evaluate(() => document.getElementById('pmb-ways').remove());
     // In a narrow card (the quick view payment card) the reason must read as a sentence, not one word per line.
     const narrow = await page.evaluate(() => {
       const d = document.createElement('div'); d.style.cssText = 'width:380px;position:fixed;top:80px;left:20px;z-index:99999'; document.body.appendChild(d);

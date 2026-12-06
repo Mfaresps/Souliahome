@@ -24,9 +24,9 @@ import { isDeliveredToCustomer } from '../shared/failed-delivery-accounting.util
 import { cachedRead } from '../shared/read-cache.util';
 import { afterSalesBostaFacts } from './after-sales-bosta.util';
 import { feeCorrection } from './after-sales-fee-correction.util';
-import { linkComplaintCase, recordComplaintExecution } from '../complaints/complaint-workflow';
+import { assertCaseCoverage, linkComplaintCase, PLAN_PERMISSION, recordComplaintExecution } from '../complaints/complaint-workflow';
 import { bostaDropOffHint, originalInvoiceBalance } from '../shared/original-invoice-balance.util';
-import { AFTER_SALES_ITEM_ISSUES, AFTER_SALES_MAX_PHOTOS, AFTER_SALES_PHOTO_RE } from '../complaints/complaint-item-issues';
+import { COMPLAINT_ITEM_ISSUES, AFTER_SALES_ITEM_ISSUES, AFTER_SALES_MAX_PHOTOS, AFTER_SALES_PHOTO_RE } from '../complaints/complaint-item-issues';
 import { advancePaid, advanceRemaining, advanceView, bundledSaleCod, bundledSaleShipCharged, bundledShipmentCod, bundledTransactionIds, caseBundleBlock, pendingDepositRequests, phoneKey, saleBundleBlock } from '../shared/after-sales-bundle.util';
 
 @Injectable()
@@ -71,6 +71,11 @@ export class AfterSalesService {
   private permit(actor: any, permission: string) {
     if (!actor?.userId || actor.role !== 'admin' && !actor.perms?.includes(permission)) throw new ForbiddenException('الصلاحية المطلوبة: ' + permission);
   }
+  /** A request: the transaction permission — or «complaints-plan» for the request of a complaint (its solution, invoice
+   *  and pieces are checked against the complaint when the two are linked). */
+  private permitRequest(actor: any, fromComplaint: boolean) {
+    if (!(fromComplaint && actor?.userId && actor.perms?.includes(PLAN_PERMISSION))) this.permit(actor, 'transaction');
+  }
   async policy(session?: any) {
     const settings = await this.connection.collection('settings').findOne({}, { session, projection: { afterSalesPolicy: 1 } });
     return { ...DEFAULT_AFTER_SALES_POLICY, ...settings?.afterSalesPolicy };
@@ -101,7 +106,32 @@ export class AfterSalesService {
       const rx = new RegExp(q.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       filter.$and = [{ $or: ['client', 'phone', 'originalRef', 'returnTxRef', 'workflow.replacementRef', 'workflow.ref', 'workflow.shipment.trackingNumber'].map(key => ({ [key]: rx })) }];
     }
-    return this.cases.find(filter).sort({ createdAt: -1 }).limit(250).lean();
+    return this.attachComplaints(await this.cases.find(filter).sort({ createdAt: -1 }).limit(250).lean());
+  }
+  /** The complaint(s) a request came from — number, category, photo ids — read live, so both sections show one record. */
+  private async attachComplaints(rows: any[]) {
+    const ids = [...new Set(rows.flatMap(r => r.workflow?.complaintIds || []).map(String))].filter(id => /^[a-f\d]{24}$/i.test(id));
+    if (!ids.length) return rows;
+    const found = await this.connection.collection('complaints').find({ _id: { $in: ids.map(id => new Types.ObjectId(id)) } },
+      { projection: { complaintNo: 1, categoryGroup: 1, category: 1, 'attachments.id': 1, 'attachments.name': 1 } }).toArray();
+    const byId = new Map(found.map(c => [String(c._id), c]));
+    for (const row of rows) {
+      const linked = (row.workflow?.complaintIds || []).map((id: any) => byId.get(String(id))).filter(Boolean);
+      if (linked.length) row.complaints = linked;
+    }
+    return rows;
+  }
+  /** One record of what is wrong (owner, Dec 6, 2026): a complaint's request carries the complaint's own issue and
+   *  description per product, whatever the browser sent. Photos added on the request itself are kept. */
+  private applyComplaintIssues(items: any[], complaint: any) {
+    for (const item of items) {
+      const source = (complaint?.items || []).find((i: any) => i.lineId && item.lineId ? i.lineId === item.lineId : i.lineIndex != null ? i.lineIndex === item.lineIndex : i.code === item.code);
+      if (!source?.issueType) continue;
+      Object.assign(item, { issueType: source.issueType, issueLabel: (COMPLAINT_ITEM_ISSUES as any)[source.issueType] || '', issueDescription: source.issueDescription || '', photos: item.photos || [] });
+    }
+  }
+  private complaintById(id: any, session: any) {
+    return this.connection.collection('complaints').findOne({ _id: this.id(String(id)) }, { session });
   }
   async get(id: string) {
     const row: any = await this.cases.findOne({ _id: this.id(id), 'workflow.version': 2 }).lean();
@@ -145,6 +175,7 @@ export class AfterSalesService {
       row.bundleCod = row.workflow.shipment?.cod ?? bundledShipmentCod(row.advance ? row.advance.left : row.workflow.quote?.collectDue, row.bundleView);
     }
     row.bundleBlock = caseBundleBlock(row);
+    await this.attachComplaints([row]);
     // The client reopens the case from this reply instead of reading it again (see after-sales.js open()).
     row.described = true;
     return row;
@@ -611,7 +642,7 @@ export class AfterSalesService {
       (!w.overpayment || w.overpayment.refunded)) w.stage = 'closed';
   }
   async create(body: any, actor: any) {
-    this.permit(actor, 'transaction'); requireOperation(body);
+    this.permitRequest(actor, !!body.complaintId); requireOperation(body);
     const fingerprint = createHash('sha256').update(JSON.stringify(body)).digest('hex');
     // A retried save returns the saved request; only a new one holds a receipt / spends a manager code.
     const repeat = await this.cases.exists({ originalTransactionId: String(this.id(body.originalTransactionId)), 'workflow.createKey': body.operationKey });
@@ -631,6 +662,7 @@ export class AfterSalesService {
       const data = await this.quote(body, ctx.session), caseId = new Types.ObjectId();
       this.assertFeeBasis(body, data.quote);
       this.requireItemIssues(data.items, !!body.complaintId);
+      if (body.complaintId) this.applyComplaintIssues(data.items, await this.complaintById(body.complaintId, ctx.session));
       this.checkAdvanceAmount(advance, data.quote);
       const discountOtpId = await this.assertDiscountApproval(data.discount.amount, body.discount?.otpId, actor, data.original.ref);
       const row: any = new this.cases({ _id: caseId, originalTransactionId: originalId, originalRef: data.original.ref,
@@ -666,11 +698,11 @@ export class AfterSalesService {
   /** «تعديل الطلب»: the same form and the same rules as a new request (quote re-run, this request left out of the
    *  «already requested» count), only while it still awaits approval. Invoice and request number never change. */
   async edit(id: string, body: any, actor: any) {
-    this.permit(actor, 'transaction');
     const input = { ...body }; delete input.operationKey;
     const audit: any = { operationKey: body.operationKey, edit: input, note: '' };
     // The deposit: kept as it is, replaced (the new one is held first) or removed (freed after the save).
-    const current: any = await this.cases.findOne({ _id: this.id(id) }).select('originalTransactionId workflow.advanceRequest workflow.operations').lean();
+    const current: any = await this.cases.findOne({ _id: this.id(id) }).select('originalTransactionId workflow.advanceRequest workflow.operations workflow.complaintIds').lean();
+    this.permitRequest(actor, !!current?.workflow?.complaintIds?.length);
     const held = current?.workflow?.advanceRequest?.status === 'held' ? current.workflow.advanceRequest : null;
     const repeat = (current?.workflow?.operations || []).some((op: any) => op.key === body.operationKey);
     const prepared = repeat || !current ? null : await this.prepareAdvance(input.advance, input.kind, String(current.originalTransactionId), actor, held);
@@ -689,6 +721,14 @@ export class AfterSalesService {
       const data = await this.quote({ ...input, originalTransactionId: row.originalTransactionId }, ctx.session, String(row._id));
       this.assertFeeBasis(input, data.quote);
       this.requireItemIssues(data.items, !!(w.complaintIds || []).length);
+      // A complaint's request keeps the complaint's solution, products and issues: change them in the complaint.
+      for (const complaintId of w.complaintIds || []) {
+        const complaint = await this.complaintById(complaintId, ctx.session);
+        if (!complaint) continue;
+        if (input.kind !== row.requestKind) throw new ConflictException('نوع الطلب محدد في خطة حل الشكوى؛ لا يتغير من هنا');
+        assertCaseCoverage(complaint, { _id: row._id, originalTransactionId: row.originalTransactionId, requestKind: input.kind, workflow: { version: 2, stage: w.stage, selectedLines: data.items } });
+        this.applyComplaintIssues(data.items, complaint);
+      }
       this.checkAdvanceAmount(advance, data.quote);
       const oldDiscount = Number(w.discount?.amount || 0);
       const discountOtpId = Math.abs(data.discount.amount - oldDiscount) > 0.004

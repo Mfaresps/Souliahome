@@ -1,4 +1,4 @@
-import { AccessRolesService } from '../../src/users/access-roles.service';
+import { AccessRolesService, DEFAULT_ACCESS_ROLES } from '../../src/users/access-roles.service';
 import { AccessRolesController } from '../../src/users/access-roles.controller';
 import { ACCESS_ROLE_PERMISSIONS, normalizeRolePermissions, validateRolePermissionTier } from '../../src/users/access-role-permissions';
 import * as fs from 'node:fs';
@@ -10,6 +10,11 @@ import { UserSchema } from '../../src/users/schemas/user.schema';
 const query = (value: unknown) => ({ lean: () => ({ exec: async () => value }), exec: async () => value });
 
 describe('Access roles', () => {
+  test('choosing a complaint resolution is a staff permission that implies complaints (Dec 6, 2026)', () => {
+    expect(normalizeRolePermissions(['complaints-plan'])).toEqual(['complaints-plan','complaints']);
+    expect(() => validateRolePermissionTier('viewer',['complaints-plan'])).toThrow();
+    for (const slug of ['sales','customer-service']) expect(DEFAULT_ACCESS_ROLES.find(role => role.slug === slug)!.perms).toContain('complaints-plan');
+  });
   test('the Shopify follow-up board has its own permission (Dec 2, 2026)', () => {
     expect(ACCESS_ROLE_PERMISSIONS.has('shopify-followup-board')).toBe(true);
     expect(normalizeRolePermissions(['shopify-followup-board'])).toEqual(['shopify-followup-board','shopify-orders']);

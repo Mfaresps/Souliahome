@@ -30,7 +30,7 @@
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   let root, generation = 0, listRequest = 0, timer, navigationRequest = 0, animateNextShell = false;
   const get = id => root?.querySelector('#sl-' + id);
-  const visible = token => token === generation && root?.isConnected && root?.closest('#page-barcodes')?.classList.contains('active') && location.hash.startsWith('#warehouse-management/supplier-labels');
+  const visible = token => token === generation && root?.isConnected && root?.closest('#page-barcodes')?.classList.contains('active') && (window.SouliaRoute?.hash ?? location.hash).startsWith('#warehouse-management/supplier-labels');
   const message = (text, error = false) => { const el = get('message'); if (el) { el.textContent = text; el.dataset.error = String(error); } };
   const request = (path, body) => api('/inventory-units' + path, body ? { method: 'POST', body: JSON.stringify(body) } : undefined);
   const coverStorageKey = batchId => 'soulia_supplier_batch_cover:' + batchId;
@@ -82,7 +82,7 @@
     }
     if (request !== navigationRequest || state.busy) { exit?.cancel(); return; }
     const hash = '#warehouse-management/supplier-labels' + (path ? '/' + path : '');
-    if (location.hash !== hash) history[replace ? 'replaceState' : 'pushState'](null, '', hash);
+    if ((window.SouliaRoute?.hash ?? location.hash) !== hash) history[replace ? 'replaceState' : 'pushState'](null, '', hash);
     if (path) window.scrollTo({ top: 0, behavior: 'instant' });
     animateNextShell = true;
     void render();
@@ -105,7 +105,7 @@
     if (!hasPerm('inventory-units-view') || !hasPerm('inventory-units-print')) { root.textContent = tr('You do not have access to QR label printing.', 'لا تملك صلاحية طباعة ملصقات QR.'); return; }
     if (state.busy) { ++generation; state.rerender = true; return; }
     clearTimeout(timer); const token = ++generation; ++listRequest;
-    const parts = location.hash.slice(1).split('/').slice(1);
+    const parts = (window.SouliaRoute?.hash ?? location.hash).slice(1).split('/').slice(1);
     if (parts[1] === 'new') await createView(token);
     else if (parts[1] === 'print') await bulkView(token);
     else if (parts[1] === 'batch' && /^[a-f\d]{24}$/i.test(parts[2] || '')) await detailView(parts[2], token);

@@ -40,11 +40,14 @@ window.SouliaClients = (() => {
     : p.assessment === 'confirmFirst' ? 'warning' : ['reliable', 'valued'].includes(p.assessment) ? 'good' : 'neutral';
   const badge = p => `<span class="cp-badge cp-${tone(p)}">${e(label(p.assessment))}</span>`;
   const routeKey = () => {
-    const parts = location.hash.slice(1).split('/');
+    const parts = (window.SouliaRoute?.hash ?? location.hash).slice(1).split('/');
     if (parts[0] !== 'clients' || parts[1] !== 'profile') return '';
     try { return decodeURIComponent(parts.slice(2).join('/')); } catch { return ''; }
   };
   const pathFor = p => p.profilePath || '#clients/profile/' + enc(p.key);
+  // The route as a link: the app speaks '#route', the address bar shows a path (route-path.js).
+  const linkFor = route => window.SouliaRoute?.href(route) ?? route;
+  const cleanURL = url => new URL(window.SouliaRoute?.clean(url) ?? url);
   const matches = (p, key) => p && (p.key === key || p.code === key || p.code && key.endsWith('~' + p.code));
   const backLink = () => navBackBtnHtml({ forPage: 'clients', cls: 'cp-back' });
   function syncAccount() {
@@ -376,13 +379,13 @@ window.SouliaClients = (() => {
     const isList = $('#clients-view-mode')?.value === 'list';
     host.className = isList ? 'cp-list' : 'cp-client-grid'; host.style.display = '';
     const select = p => `<input type="checkbox" data-cp-select="${e(p.key)}" aria-label="${e(tr('تحديد ', 'Select ') + p.name)}" ${selectedClientNames.has(p.key) ? 'checked' : ''}>`;
-    const name = p => `<a class="cp-client-name" href="${e(pathFor(p))}" data-cp-open="${e(p.key)}">${e(p.name)}</a>${segBadge(p)}<small class="cp-name-orders">${n(p.stats.orders)} ${tr('طلبات', 'orders')}</small>${p.stats.invoices === 0 ? `<small class="cp-no-invoice">${p.stats.orders === 0 && p.stats.abandoned ? tr('سلة متروكة فقط', 'Abandoned cart only') : tr('بدون فاتورة حتى الآن', 'No invoice yet')}</small>` : ''}`;
+    const name = p => `<a class="cp-client-name" href="${e(linkFor(pathFor(p)))}" data-cp-open="${e(p.key)}">${e(p.name)}</a>${segBadge(p)}<small class="cp-name-orders">${n(p.stats.orders)} ${tr('طلبات', 'orders')}</small>${p.stats.invoices === 0 ? `<small class="cp-no-invoice">${p.stats.orders === 0 && p.stats.abandoned ? tr('سلة متروكة فقط', 'Abandoned cart only') : tr('بدون فاتورة حتى الآن', 'No invoice yet')}</small>` : ''}`;
     const rate = p => p.stats.deliveryRate === null ? '—' : n(p.stats.deliveryRate) + '%';
     // List view = one line per customer (owner, Dec 4, 2026): name + segment badge | phone | orders | assessment |
     // delivery success | total spent (delivered orders — «المتبقي» left the list; it is a carrier-settlement figure).
     const spentOf = p => p.spent != null ? p.spent : p.money.total;
     const listOrders = p => `<bdi>${n(p.stats.orders)}</bdi>${p.stats.invoices === 0 ? ` <span class="cp-row-note">${p.stats.orders === 0 && p.stats.abandoned ? tr('سلة فقط', 'Cart only') : tr('بدون فاتورة', 'No invoice')}</span>` : ''}`;
-    const listRow = p => `<tr><td class="cp-c-sel">${select(p)}</td><td class="cp-c-name"><span class="cp-row-name"><a class="cp-client-name" href="${e(pathFor(p))}" data-cp-open="${e(p.key)}" title="${e(p.name)}">${e(p.name)}</a>${segBadge(p)}</span></td>
+    const listRow = p => `<tr><td class="cp-c-sel">${select(p)}</td><td class="cp-c-name"><span class="cp-row-name"><a class="cp-client-name" href="${e(linkFor(pathFor(p)))}" data-cp-open="${e(p.key)}" title="${e(p.name)}">${e(p.name)}</a>${segBadge(p)}</span></td>
       <td class="cp-c-phone"><bdi dir="ltr">${e(p.phone || p.email || '—')}</bdi></td><td class="cp-c-orders">${listOrders(p)}</td><td>${badge(p)}</td><td class="cp-c-num">${rate(p)}</td><td class="cp-c-num cp-c-spent">${fmtJ(spentOf(p))}</td></tr>`;
     host.innerHTML = !pageRows.length ? `<div class="cp-empty">${seg.segment || seg.gov ? tr('لا يوجد عملاء في هذه الشريحة', 'No customers in this segment') : tr('لا يوجد عملاء مطابقون', 'No matching clients')}</div>` : isList
       ? `<div class="cp-table-scroll"><table class="cp-table cp-table-rows"><thead><tr><th class="cp-c-sel"></th><th>${tr('العميل', 'Client')}</th><th>${tr('الهاتف', 'Phone')}</th><th>${tr('الطلبات', 'Orders')}</th><th>${tr('التقييم', 'Assessment')}</th><th class="cp-c-num">${tr('نجاح الاستلام', 'Delivery success')}</th><th class="cp-c-num" title="${e(tr('قيمة الطلبات التي استلمها العميل', 'Value of the orders the customer received'))}">${tr('إجمالي ما أنفقه', 'Total spent')}</th></tr></thead><tbody>${pageRows.map(listRow).join('')}</tbody></table></div>`
@@ -405,7 +408,8 @@ window.SouliaClients = (() => {
     const invoiceOpen = $('#inv-detail-overlay')?.classList.contains('active');
     const destination = new URL(location.href); destination.hash = path;
     ['sale','purchase','return','tx','invoice'].forEach(param => destination.searchParams.delete(param));
-    if (location.href !== destination.href) history.pushState(null, '', destination);
+    const address = cleanURL(destination).href;
+    if (location.href !== address) history.pushState(null, '', address);
     if (invoiceOpen) closeInvoiceDetail();
     if (currentPage !== 'clients') navigateTo('clients', false);
     else showProfile(routeKey());
@@ -425,7 +429,7 @@ window.SouliaClients = (() => {
       const data = fast || await getProfile(key);
       if (request !== serial || routeKey() !== key || currentPage !== 'clients') return;
       if (requestEpoch !== dataEpoch) return showProfile(key);
-      if (location.hash !== pathFor(data)) history.replaceState(null, '', pathFor(data));
+      if ((window.SouliaRoute?.hash ?? location.hash) !== pathFor(data)) history.replaceState(null, '', pathFor(data));
       profile = data; profileStale = false; paintProfile();
       $('#clients-profile-view h1')?.focus({ preventScroll: true });
     } catch (error) {
@@ -523,7 +527,7 @@ window.SouliaClients = (() => {
   }
   const canOpenCase = () => isAdmin() || ['transaction', 'movements', 'reports', 'inventory-units-condition', 'shopify-prepare-ship', 'complaints', 'pickup-orders'].some(hasPerm);
   function caseInvoice(id, ref, title) {
-    return id ? `<small>${title} <a class="cp-invoice-link" href="#transactions/orders/view/sales-${enc(ref)}" data-cp-invoice="${e(id)}" data-cp-source="transaction"><bdi>#${e(ref || '—')}</bdi></a></small>` : '';
+    return id ? `<small>${title} <a class="cp-invoice-link" href="/transactions/orders/view/sales-${enc(ref)}" data-cp-invoice="${e(id)}" data-cp-source="transaction"><bdi>#${e(ref || '—')}</bdi></a></small>` : '';
   }
   function paintAfterSales(data) {
     const refund = tr('رُد للعميل فعليًا', 'Refund paid'), collect = tr('فرق تم تحصيله', 'Difference collected');
@@ -531,7 +535,7 @@ window.SouliaClients = (() => {
       const stage = row.reversed ? tr('تم التراجع', 'Reversed') : window.AfterSales?.stageLabel?.(row.stage, row.kind) || row.status;
       const why = row.reason && row.reason !== row.reasonCode ? row.reason : window.AfterSales?.reasonLabel?.(row.reasonCode) || row.reason;
       const reference = row.caseId && canOpenCase() ? `<button type="button" class="cp-text-action cp-invoice-link" data-cp-case="${e(row.caseId)}"><bdi>${e(row.ref)}</bdi></button>`
-        : row.id ? `<a class="cp-invoice-link" href="#transactions/orders/view/sales-${enc(row.returnRef || row.ref)}" data-cp-invoice="${e(row.id)}" data-cp-source="transaction"><bdi>#${e(row.ref)}</bdi></a>` : `<bdi>${e(row.ref)}</bdi>`;
+        : row.id ? `<a class="cp-invoice-link" href="/transactions/orders/view/sales-${enc(row.returnRef || row.ref)}" data-cp-invoice="${e(row.id)}" data-cp-source="transaction"><bdi>#${e(row.ref)}</bdi></a>` : `<bdi>${e(row.ref)}</bdi>`;
       return `<tr class="${row.reversed || row.stage === 'cancelled' ? 'cp-excluded' : ''}"><td>${reference}<small>${row.kind === 'exchange' ? label('exchanges') : label('returns')}</small>${caseInvoice(row.originalId, row.originalRef, tr('الأصل', 'Original'))}${caseInvoice(row.replacementId, row.replacementRef, tr('البديل', 'Replacement'))}${row.caseId ? caseInvoice(row.id, row.returnRef, tr('فاتورة المرتجع', 'Return invoice')) : ''}</td><td>${e(fmtDate(row.date))}</td><td data-cp-amount data-label="${tr('قيمة المرتجع', 'Return value')}">${fmtJ(row.total)}</td><td data-cp-amount data-label="${refund}">${fmtJ(row.refunded)}${row.refundDue > 0 ? `<small>${tr('مستحق للعميل', 'Refund due')}: ${fmtJ(row.refundDue)}</small>` : ''}</td><td data-cp-amount data-label="${collect}">${fmtJ(row.collected)}${row.collectDue > 0 ? `<small>${tr('متبقي للتحصيل', 'To collect')}: ${fmtJ(row.collectDue)}</small>` : ''}</td><td><span class="cp-result">${e(stage)}</span>${why ? `<small class="cp-order-reason">${e(why)}</small>` : ''}</td></tr>`;
     }).join('')}</tbody></table></div>` : `<div class="cp-empty">${tr('لا توجد عمليات في هذا القسم', 'No cases in this section')}</div>`;
   }
@@ -572,7 +576,7 @@ window.SouliaClients = (() => {
   function paintTickets(data) {
     const host = $('#cp-ticket-results');
     if (!host) return;
-    host.innerHTML = data.rows.length ? `<div class="cp-ticket-list">${data.rows.map(t => `<article class="cp-ticket"><div><a class="cp-invoice-link" href="#${t.kind === 'followup' ? 'complaints/fu/view/' : 'complaints/view/'}${enc(t.number)}" data-cp-ticket="${e(t.number)}" data-cp-kind="${e(t.kind)}"><bdi>${e(t.number)}</bdi></a><span class="cp-muted">${t.kind === 'followup' ? tr('متابعة', 'Follow-up') : tr('شكوى', 'Complaint')}</span><span class="cp-ticket-status">${e(t.status)}</span></div><p>${e(t.subject)}</p><small>${e([t.ref ? '#' + t.ref : '', t.assignedTo, fmtDate(t.date)].filter(Boolean).join(' · '))}</small></article>`).join('')}</div>${data.hasMore ? `<a class="cp-text-action" href="#complaints">${tr('عرض بقية التذاكر في خدمة العملاء', 'View remaining tickets in Customer Care')}</a>` : ''}`
+    host.innerHTML = data.rows.length ? `<div class="cp-ticket-list">${data.rows.map(t => `<article class="cp-ticket"><div><a class="cp-invoice-link" href="/${t.kind === 'followup' ? 'complaints/fu/view/' : 'complaints/view/'}${enc(t.number)}" data-cp-ticket="${e(t.number)}" data-cp-kind="${e(t.kind)}"><bdi>${e(t.number)}</bdi></a><span class="cp-muted">${t.kind === 'followup' ? tr('متابعة', 'Follow-up') : tr('شكوى', 'Complaint')}</span><span class="cp-ticket-status">${e(t.status)}</span></div><p>${e(t.subject)}</p><small>${e([t.ref ? '#' + t.ref : '', t.assignedTo, fmtDate(t.date)].filter(Boolean).join(' · '))}</small></article>`).join('')}</div>${data.hasMore ? `<a class="cp-text-action" href="#complaints">${tr('عرض بقية التذاكر في خدمة العملاء', 'View remaining tickets in Customer Care')}</a>` : ''}`
       : `<p class="cp-muted cp-ticket-empty">${tr('لا توجد متابعات أو شكاوى مسجّلة لهذا العميل.', 'No follow-ups or complaints recorded for this customer.')}</p>`;
   }
   async function newTicket() {
@@ -592,7 +596,7 @@ window.SouliaClients = (() => {
     if (!hasPerm('clients')) return e(tx.client || '—');
     const reference = 'order:' + source + ':' + tx._id;
     const known = cached(reference);
-    return `<a class="cp-invoice-customer" href="${e(known ? pathFor(known) : '#clients/profile/' + enc(reference))}" data-cp-customer="${e(reference)}">${e(tx.client || '—')}</a>`;
+    return `<a class="cp-invoice-customer" href="${e(linkFor(known ? pathFor(known) : '#clients/profile/' + enc(reference)))}" data-cp-customer="${e(reference)}">${e(tx.client || '—')}</a>`;
   }
   async function invoice(id, source) {
     try {
@@ -625,7 +629,7 @@ window.SouliaClients = (() => {
       if (host.innerHTML !== html) host.innerHTML = html;
       host.setAttribute('aria-busy', 'false');
       const link = panel.querySelector('.sp-pk-client [data-cp-customer]');
-      if (link) link.href = pathFor(p);
+      if (link) link.href = linkFor(pathFor(p));
     };
     paint(entry.data);
     if (entry.data && entry.epoch === dataEpoch && entry.signature === summarySignature(order) && Date.now() - entry.checkedAt < 30000) return;
@@ -752,7 +756,7 @@ window.SouliaClients = (() => {
     if (action === 'copy-profile' && profile) {
       const url = new URL(location.href); url.hash = pathFor(profile);
       ['sale', 'purchase', 'return', 'tx', 'invoice'].forEach(key => url.searchParams.delete(key));
-      _copyTextWithFallback(url.toString()).then(ok => toast(ok ? tr('تم نسخ رابط العميل', 'Customer link copied') : tr('تعذّر النسخ', 'Copy failed'), !ok));
+      _copyTextWithFallback(cleanURL(url).href).then(ok => toast(ok ? tr('تم نسخ رابط العميل', 'Customer link copied') : tr('تعذّر النسخ', 'Copy failed'), !ok));
     }
   });
   document.addEventListener('toggle', event => {
@@ -808,7 +812,7 @@ window.SouliaClients = (() => {
   }
   return { renderList, showLoading, open, orderEvidence, orderSummary, bindSocket, customerLink,
     captureNavigationState(url = location.href) {
-      const parts = new URL(url, location.href).hash.slice(1).split('/');
+      const parts = (window.SouliaRoute?.hashOf(url) ?? new URL(url, location.href).hash).slice(1).split('/');
       let reference = ''; try { if (parts[1] === 'profile') reference = decodeURIComponent(parts.slice(2).join('/')); } catch (_) {}
       return { reference, filter, query, ticketsOpen, clientsPage, name: profile?.name || '' };
     },

@@ -719,7 +719,7 @@
       const source = origin.kind === 'purchase' ? tr('Purchase invoice', 'فاتورة شراء') : origin.kind === 'opening-stock' ? tr('Opening stock', 'رصيد افتتاحي') : tr('Existing stock registration', 'تكويد رصيد سابق');
       const purchaseId = String(origin.purchaseTransactionId || '');
       const invoiceLink = has('purchase-view') && /^[a-f\d]{24}$/i.test(purchaseId)
-        ? `<a class="iu-link" href="#warehouse-management/receipt/${encodeURIComponent(purchaseId)}">${html(unit.invoiceRef ? tr('Invoice #', 'فاتورة #') + unit.invoiceRef : tr('Open source invoice', 'فتح فاتورة المصدر'))}</a>` : '';
+        ? `<a class="iu-link" href="/warehouse-management/receipt/${encodeURIComponent(purchaseId)}">${html(unit.invoiceRef ? tr('Invoice #', 'فاتورة #') + unit.invoiceRef : tr('Open source invoice', 'فتح فاتورة المصدر'))}</a>` : '';
       const locationId = String(unit.product?.storageLocationId || '');
       return `<tr data-log-unit="${html(unit._id)}" class="${state.selected.has(String(unit._id)) ? 'selected' : ''}">
         <td class="iu-log-select"><input type="checkbox" data-unit-id="${html(unit._id)}" ${state.selected.has(String(unit._id)) ? 'checked' : ''} aria-label="${html(tr('Select unit ', 'تحديد قطعة ') + unit.barcode)}"></td>
@@ -1287,7 +1287,7 @@
     if (state.busy || window.SupplierLabels?.isBusy() || view !== 'layout' && !has('inventory-units-view') || view === 'receipts' && !has('purchase-view') || view === 'supplier-labels' && !has('inventory-units-print') || view === 'layout' && !has('products')) return;
     if (updateRoute) {
       const hash = '#warehouse-management' + (view === 'receipts' ? '' : '/' + view);
-      if (location.hash !== hash) history.pushState(null, '', hash);
+      if ((window.SouliaRoute?.hash ?? location.hash) !== hash) history.pushState(null, '', hash);
     }
     if (view === 'supplier-labels' || view === 'layout' || !get('iu-workspace')) {
       void window.renderBarcodeManagement();
@@ -1537,12 +1537,12 @@
     const actor = typeof currentUser === 'undefined' ? null : currentUser, actorId = String(actor?._id || actor?.id || actor?.userId || actor?.username || '');
     if (state.stockScope?.actor && state.stockScope.actor !== actorId) state.stockScope = null;
     if (actorId !== state.actor) { state.selected.clear(); state.activeInvoice = null; state.sizeId = ''; state.registrationRequests.clear(); state.ranges.clear(); state.receipts = []; state.receiptPage = 0; state.receiptTotal = 0; state.actor = actorId; }
-    if (!has('inventory-units-view') && !(location.hash.split('/')[1] === 'layout' && has('products'))) { state.selected.clear(); root.innerHTML = emptyState(tr('Permission denied', 'الصلاحية غير متاحة'), tr('Ask an administrator for inventory-unit access.', 'تواصل مع المسؤول لإتاحة الوصول إلى القطع.')); return; }
+    if (!has('inventory-units-view') && !((window.SouliaRoute?.hash ?? location.hash).split('/')[1] === 'layout' && has('products'))) { state.selected.clear(); root.innerHTML = emptyState(tr('Permission denied', 'الصلاحية غير متاحة'), tr('Ask an administrator for inventory-unit access.', 'تواصل مع المسؤول لإتاحة الوصول إلى القطع.')); return; }
     state.labelAudit = null; state.ready = false; state.config = null; state.preview = null; state.unitsReady = false; state.unitLoading = false; state.receiptLoading = false;
-    const match = location.hash.match(/^#warehouse-management\/receipt\/([a-f\d]{24})(?:\/([^/]+))?$/i), linkedId = match?.[1]?.toLowerCase();
+    const match = (window.SouliaRoute?.hash ?? location.hash).match(/^#warehouse-management\/receipt\/([a-f\d]{24})(?:\/([^/]+))?$/i), linkedId = match?.[1]?.toLowerCase();
     const canPurchase = has('purchase-view'); if (!canPurchase) state.view = 'units'; else if (linkedId) state.view = 'receipts';
     root.dir = tr('ltr', 'rtl'); root.classList.add('iu-option-a');
-    const subroute = location.hash.split('/')[1];
+    const subroute = (window.SouliaRoute?.hash ?? location.hash).split('/')[1];
     if (subroute === 'units') state.view = 'units';
     else if (subroute === 'layout' && has('products')) state.view = 'layout';
     else if (subroute === 'layout') { state.view = 'units'; history.replaceState(null, '', '#warehouse-management/units'); }

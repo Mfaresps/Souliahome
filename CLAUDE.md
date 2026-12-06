@@ -127,6 +127,10 @@ routes `/paymob/*`, registered inside ShopifyModule); frontend `paymob.js/.css` 
   repeated spots use the owner's square icon `frontend/public/paymob-icon.png` (96 px, `.pmb-mark`): payMethodIcon,
   receipt tile and row, vault strip tile, deposit log. The booked banner shows a ✓ (the payment row below already
   carries the icon) — the brand appears once in the order's payment card.
+- **How the customer paid is a mark (owner, Dec 6, 2026, like the Paymob dashboard)**: `methodIcon` / `methodHtml(p)` in paymob.js (inline SVG,
+  `.pmb-way`): Mastercard · Visa · Amex · Meeza · valU · wallet · kiosk · installments; an unknown scheme = a plain card, never a guess. A scheme's mark
+  stands for its name («[mark] •••• 1559»); a wallet keeps its words. Used in the payment row, details, log, vault table and deposit-log window; the vault
+  list and `/paymob/log` now send `cardBrand`. Customer copies are unchanged (words only).
 - **Fields shown (match the Paymob dashboard one to one):** Transaction ID #…, Order ID #…, Merchant order ID, Payment
   method (wallet + masked / card brand + last 4 + issuer bank), Other References (`other_endpoint_reference`), Full name
   (billing), Created, Total / Total Fees / Net amount, Integration ID #…, payout date, vault entry — Arabic label + the
@@ -222,6 +226,37 @@ routes `/paymob/*`, registered inside ShopifyModule); frontend `paymob.js/.css` 
   difference. Tests: `test/unit/paymob-util.spec.ts` (31), `test/integration/paymob-payments.service.spec.ts` (28, scratch
   Mongo; revert-checked: dropping the receipt-id guard, the shipping-kept rule or the overpayment limit each fails),
   `test/browser/paymob.cjs` (80, ar/en, dark, 390; #3354 quick view + deposit-log window; header controls neither overlap nor spill; settings card, key save/refuse; wordmark never white-on-white). **Not deployed; not run against a live order end to end.**
+
+## Complaints: an Employee Chooses «خطة الحل», a Manager Approves the Request (Dec 6, 2026)
+
+Owner's request. «خطة الحل» was admin-only. New staff permission **`complaints-plan`** (Roles page ← خدمة العملاء, implies
+`complaints`; migration `migratePermsDec06` gave it once to staff roles/accounts holding complaints; defaults sales + customer-service).
+- The employee picks **exchange or return only** (`STAFF_SOLUTIONS` / `mayPlan` in complaint-workflow.ts ⚠ ≡ `planChoices` /
+  `canPlan` in complaint-flow.js), then records the request in the same after-sales form; it waits for approval like any
+  request. Support, delivery, compensation and refunds stay with a manager. A plan a manager chose is not the employee's to change.
+- Without `transaction` the permission still records / edits a request **of a complaint** (`AfterSalesService.permitRequest`,
+  `AfterSalesAccessGuard` ⚠ ≡ `AFTER_SALES_PAGE_PERMS`, `mayRequest` in after-sales.js); a direct request still needs `transaction`.
+- `workflow.planProposed` marks an employee's plan: the complaint stays «معلق» until the request is approved
+  (`recordComplaintExecution` on `approved` → «مقبول»; approval rolled back → «معلق»). A linked request still at `requested` shows
+  «بانتظار الموافقة على الطلب» (blocker `approval`). Refused before approval → the employee may detach it and propose again.
+- Tests: 1 case each in `complaint-workflow.spec.ts` (revert-checked), `after-sales.spec.ts` (revert-checked), `access-roles.spec.ts`;
+  checks in `complaint-page.cjs`. **Not tried on live.**
+
+### One path, one set of data: complaint → «خدمة ما بعد البيع» (owner, Dec 6, 2026)
+- «تسجيل طلب…» in a complaint opens the request form ON THE PAGE: `#after-sales/complaint/<id>` (`AfterSalesPage.fromComplaint`,
+  `openComplaint` — always re-reads the complaint; a request already linked → its case opens). Only without the page permission: the old window.
+- The form is filled from the complaint (`ComplaintFlow.origin(row)`): kind, invoice, pieces + quantities, each piece's issue and
+  description, the request reason (`ISSUE_REASON` / `complaintReason`), the note, and the complaint's photos (`complaintCard`).
+  Kind, quantities and issues are `locked`, also when the request is edited.
+- ⚠ The SERVER copies the issue (`applyComplaintIssues`, create + edit) — whatever the browser sends is ignored. Editing refuses
+  another kind and re-checks `assertCaseCoverage`. Complaints are read-linked, not duplicated: `attachComplaints` puts
+  `row.complaints` on `list` / `describe`.
+- The page's lists show the complaint number (`.asp-cmp`; searchable); the case shows «من الشكوى …» + photos.
+- A complaint's unsubmitted request IS now kept as a draft (snap carries `complaintId`) and resumes on the same route.
+- ⚠ design-system.css gives any disabled field in `#main` opacity .65, which uncovers the native select / checkbox under the app's
+  own control — `#main #asp-surface …:disabled{opacity:0}` in after-sales.css.
+- Tests: the complaints-plan case in `after-sales.spec.ts` (59; revert-checked: without the copy it fails), `after-sales-page.cjs` (593),
+  `complaint-page.cjs`. **Not tried on live.**
 
 ## «تسجيل وصول قطعة مرتجعة» — Only When a Piece Is Expected Back (Dec 6, 2026)
 
@@ -384,7 +419,7 @@ after «الشكاوى». `frontend/public/after-sales-page.js/.css` (`window.Af
   the reply (`S.rowsSig`) and draws nothing when it is the same — the old redraw replaced the search box being typed in
   and the menu being clicked (keystrokes went to `body`; the «search by invoice number» test failed now and then).
   `AfterSalesPage.refresh()` = that quiet reload. Test: a refresh mid-typing keeps the same box + focus (revert-checked).
-- **Drafts of unsubmitted requests (owner, Dec 6, 2026)**: a NEW request (never an edit, a complaint's request or a
+- **Drafts of unsubmitted requests (owner, Dec 6, 2026)**: a NEW request (since the one-path change also a complaint's; never an edit or a
   blocked invoice) is saved by itself 1.5 s after any change and at once when the form is left (back, another page,
   `pagehide` / tab hidden via `fetch(…, {keepalive})`) — `draftKeeper` in after-sales.js, footer line «حُفظت كمسودة ·
   HH:MM». Server: `PUT /drafts/after-sales/:invoiceId` (id built by the server: `as:<userId>:<invoiceId>`, one per
@@ -558,7 +593,7 @@ All 7 phases of the owner-approved simplification plan are in (Dec 5–6, 2026).
     return, lives there). `decide()` still resolves true as soon as the server saved. Reject / cancel close as before.
   - **After an employee submits** (`submitted(result)`, window `.as-success-dialog` 560px): «تم تسجيل طلب
     الاستبدال/الاسترجاع» + request and invoice numbers + «أُرسل إلى المدير لاعتماده» + «فتح ملف الطلب» / «تم».
-    ⚠ A request created from a complaint keeps opening the case window (the complaint flow continues there).
+    ⚠ A request created from a complaint opens its case (on the page when the form was there).
   - Tests: `after-sales-decide.cjs` 134 (success after approval in the case and from approvals, the orders button,
     the submitted screen); `after-sales-fees.cjs` and `after-sales.cjs` open the case from the success screen.
 - **Why the fee applies = one required list (owner, Dec 6, 2026)**: shown only while a fee is charged (`syncFeeBasisBox`):

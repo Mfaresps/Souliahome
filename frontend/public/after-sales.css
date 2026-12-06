@@ -699,3 +699,23 @@ body.dark-mode .as-tip-pop{background:var(--surface2,#1f2620);box-shadow:0 10px 
 .as-draft-state::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.55;margin-inline-end:6px;vertical-align:middle}
 .as-draft-state[data-state="saved"]::before{background:var(--accent,#16a34a);opacity:1}
 .as-draft-state[data-state="error"]{color:var(--red,#dc2626)}
+
+/* Replacement items in the case view: the same table as the returned items + its total (Dec 6, 2026). */
+.as-rep-table{margin-top:14px}
+.as-rep-table tfoot td{font-weight:700;border-bottom:0;border-top:1px solid var(--border,#e2e8f0)}
+.as-unit-price{display:block;font-size:.72rem;line-height:1.6}
+
+/* The complaint a request came from: number, category, photos (Dec 6, 2026). */
+.as-cmp{border:1px solid var(--border,#e2e8f0);border-radius:10px;background:var(--surface,#fff);padding:10px 14px;margin:0 0 12px;display:flex;flex-direction:column;gap:8px}
+.as-cmp-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;color:var(--text)}
+.as-cmp-head strong{font-weight:600}
+.as-cmp-head span{color:var(--muted)}
+.as-cmp-photos{display:flex;flex-wrap:wrap;gap:8px}
+.as-cmp-photos button{width:56px;height:56px;padding:0;border:1px solid var(--border,#e2e8f0);border-radius:8px;background:var(--surface2,#f8fafc);overflow:hidden;cursor:pointer}
+.as-cmp-photos img{width:100%;height:100%;object-fit:cover;display:block}
+.as-cmp-photos img[hidden]{display:none}
+/* A complaint's request is locked: design-system.css gives every disabled field in #main opacity .65, which showed the
+   real <select> / checkbox hidden under the app's own control (the words twice, a grey square behind the check). */
+#main #asp-surface .pm-sel>select:disabled,#main #asp-surface .as-line-pick input:disabled,.as-dialog .as-line-pick input:disabled{opacity:0}
+[data-as-issue].is-locked .as-req{display:none}
+[data-as-issue].is-locked textarea{background:var(--surface2,#f8fafc);resize:none}

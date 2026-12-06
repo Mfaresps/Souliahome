@@ -3,6 +3,7 @@
 // the served copy gives HTML, CSS, and JavaScript independent caches.
 const fs = require('node:fs');
 const path = require('node:path');
+const { SHARE_PAGES, applyShareTags } = require('./share-pages.cjs');
 
 const frontendDir = path.resolve(__dirname, '..');
 const sourcePath = path.join(frontendDir, 'public', 'index.html');
@@ -165,6 +166,9 @@ function buildRuntime() {
   if (!html.includes(shellPanel)) throw new Error('Missing push preferences shell panel');
   html = stampContentVersions(html);
   writeIfChanged(path.join(outputDir, 'index.html'), html);
+  // The same shell with its own link-preview tags, per shared page (share-pages.cjs).
+  for (const page of SHARE_PAGES)
+    writeIfChanged(path.join(outputDir, 'shell', `${page.key}.html`), applyShareTags(html, page));
   return { sourceBytes: Buffer.byteLength(fs.readFileSync(sourcePath)),
     runtimeBytes: Buffer.byteLength(html) };
 }

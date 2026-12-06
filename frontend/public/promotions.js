@@ -208,7 +208,7 @@
     return `<div class="pr-page">
       <header class="pr-head">
         <div class="pr-head-text">
-          <nav class="pr-crumb" aria-label="${attr(L('مسار الصفحة', 'Breadcrumb'))}"><a href="#products" data-act="go-products">${esc(L('الأصناف', 'Products'))}</a><span aria-hidden="true">/</span><span>${esc(L('العروض والخصومات', 'Promotions'))}</span></nav>
+          <nav class="pr-crumb" aria-label="${attr(L('مسار الصفحة', 'Breadcrumb'))}"><a href="/products" data-act="go-products">${esc(L('الأصناف', 'Products'))}</a><span aria-hidden="true">/</span><span>${esc(L('العروض والخصومات', 'Promotions'))}</span></nav>
           <h2 class="page-title">${esc(L('العروض والخصومات', 'Promotions'))}</h2>
           <p class="page-subtitle">${esc(L('عروض أسعار الأصناف، أكواد الخصم، الباقات الذكية والتاجات — تشغيلها وإيقافها ومراجعتها من مكان واحد.', 'Product price offers, discount codes, smart bundles and tags — run, stop and review them in one place.'))}</p>
         </div>
@@ -372,7 +372,7 @@
       }
       return `<tr class="${live ? '' : 'is-past'}${S.sel.has(o.id) ? ' is-sel' : ''}">
         <td class="pr-c-check">${live && canEdit ? `<input type="checkbox" class="pr-check" data-act="sel" data-id="${attr(o.id)}" ${S.sel.has(o.id) ? 'checked' : ''} aria-label="${attr(L('تحديد', 'Select'))}">` : ''}</td>
-        <td data-label="${attr(L('الصنف', 'Product'))}"><div class="pr-prod">${thumb(productImage(p, o.productImage), o.productName)}<div class="pr-prod-txt"><a href="#product/${attr(o.productId)}" class="pr-prod-name" data-act="open-product" data-id="${attr(o.productId)}" dir="auto">${esc(o.productName || '—')}</a>${o.productCode ? `<bdi class="pr-mono">${esc(o.productCode)}</bdi>` : ''}</div></div></td>
+        <td data-label="${attr(L('الصنف', 'Product'))}"><div class="pr-prod">${thumb(productImage(p, o.productImage), o.productName)}<div class="pr-prod-txt"><a href="/product/${attr(o.productId)}" class="pr-prod-name" data-act="open-product" data-id="${attr(o.productId)}" dir="auto">${esc(o.productName || '—')}</a>${o.productCode ? `<bdi class="pr-mono">${esc(o.productCode)}</bdi>` : ''}</div></div></td>
         <td data-label="${attr(L('العرض', 'Offer'))}"><div class="pr-offer-name">${_offerTagHtml(o.reason || L('عرض', 'Offer'))}</div>${o.by ? `<div class="pr-sub">${esc(L('بواسطة', 'by'))} ${esc(o.by)}${o.editedBy ? ` · ${esc(L('عدّله', 'edited by'))} ${esc(o.editedBy)}` : ''}</div>` : ''}</td>
         <td data-label="${attr(L('السعر', 'Price'))}" class="pr-c-price"><div class="pr-price"><bdi class="pr-price-now">${fmtJ(o.price)}</bdi><s class="pr-price-was"><bdi>${fmtJ(o.basePrice)}</bdi></s></div>${off > 0 ? `<span class="pr-off"><bdi dir="ltr">−${fmtN(off)}%</bdi></span>` : ''}</td>
         <td data-label="${attr(L('الفترة', 'Period'))}"><div class="pr-range"><bdi>${esc(_psDate(o.from))}</bdi><span aria-hidden="true">${en() ? '→' : '←'}</span><bdi>${esc(_psDate(o.to))}</bdi></div><div class="pr-sub${o.status === 'active' && daysBetween(today(), o.to) <= 1 ? ' is-warn' : ''}">${esc(offerWhen(o))}</div></td>
@@ -626,12 +626,12 @@
     try { localStorage.setItem(typeof _colsPrefKey === 'function' ? _colsPrefKey('soulia_promo_tab') : 'soulia_promo_tab', tab); } catch (_) { /* per-user convenience only */ }
     if (push) {
       const h = tab === 'offers' ? '#promotions' : '#promotions/' + tab;
-      if (location.hash !== h) history.replaceState(history.state, '', h);
+      if ((window.SouliaRoute?.hash ?? location.hash) !== h) history.replaceState(history.state, '', h);
     }
   }
   async function enter() {
     if (!promoPerm('view')) { if (typeof navigateTo === 'function') navigateTo(findFirstAllowedPage()); return; }
-    const sub = location.hash.slice(1).split('/')[1];
+    const sub = (window.SouliaRoute?.hash ?? location.hash).slice(1).split('/')[1];
     let saved = '';
     try { saved = localStorage.getItem(typeof _colsPrefKey === 'function' ? _colsPrefKey('soulia_promo_tab') : 'soulia_promo_tab') || ''; } catch (_) { /* ignore */ }
     S.tab = TABS.includes(sub) ? sub : (TABS.includes(saved) ? saved : 'offers');

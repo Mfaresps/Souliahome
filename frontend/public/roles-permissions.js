@@ -11,7 +11,7 @@
     ['cash','Cash Register','الخزنة',['vault','sales-collect','expenses','reports','reports-discounts','reports-orderaudit','reports-cancellations','reports-shipping','reports-export','data-export']],
     ['suppliers','Suppliers','الموردون',['suppliers','suppliers-create','suppliers-edit','suppliers-delete','purchase-view','purchase-create','purchase-edit-price','suppliers-tab-invoices','suppliers-tab-pos','suppliers-tab-sreturns','suppliers-tab-payments','suppliers-tab-ledger','suppliers-tab-activity','suppliers-pay','suppliers-deposit','suppliers-ledger-adjust','suppliers-write-off','suppliers-reverse','suppliers-returns','suppliers-rs-view','suppliers-rs-create','suppliers-rs-edit','suppliers-rs-status','suppliers-rs-delete','suppliers-rs-export']],
     ['employees','Employees','الموظفون',['users']],
-    ['customer-service','Customer Service','خدمة العملاء',['clients','clients-browse','customers-phone-view','complaints','csp-view','csp-create','csp-edit','csp-delete','csp-manage-folders','csp-analytics','csp-export','csp-import']],
+    ['customer-service','Customer Service','خدمة العملاء',['clients','clients-browse','customers-phone-view','complaints','complaints-plan','csp-view','csp-create','csp-edit','csp-delete','csp-manage-folders','csp-analytics','csp-export','csp-import']],
     ['settings','Settings','الإعدادات',['settings']],
   ];
   const restrictedRows = {
@@ -178,6 +178,7 @@
     clients:['عرض العملاء','View customers','view','فتح صفحة العملاء وسجل مشترياتهم.','Opens customers and their purchase history.'],
     'clients-browse':['تصفح قائمة العملاء كاملة','Browse the full client list','view','تصفّح كل صفحات قائمة العملاء. بدونها يرى الموظف الصفحة الأولى فقط، ويصل إلى أي عميل بالبحث باسمه أو هاتفه؛ تقليب الصفحات يُظهر نافذة القفل مع «طلب صلاحية التصفح» من المدير. تحمي بيانات العملاء من النسخ الجماعي.','Browses every page of the client list. Without it an employee sees page 1 only and reaches a client by searching name or phone; other pages show a privacy notice. Protects client data from bulk copying.'],
     'customers-phone-view':['رؤية أرقام العملاء في القوائم','See client phones in lists','view','عرض أرقام هواتف العملاء كاملة في قائمة العملاء وسجل المعاملات. بدونها تظهر مخفية جزئيًا (010•••••678)، وتبقى كاملة في صفحة الفاتورة وملف العميل.','Shows full client phone numbers in the client list and the transactions log. Without it they are partly hidden (010•••••678); the invoice and client profile still show them in full.'],
+    'complaints-plan':['اختيار خطة الحل للشكوى','Choose complaint resolution','edit','اختيار الاستبدال أو الاسترجاع حلًا للشكوى وتسجيل طلبه. لا يبدأ التنفيذ إلا بعد الموافقة على الطلب، وباقي الحلول (الدعم، التوصيل، التعويض، رد المبلغ) يحددها المدير.','Chooses an exchange or return for a complaint and records its request. Nothing starts until the request is approved; other solutions stay with a manager.'],
     complaints:['الشكاوى والمتابعات','Complaints & follow-ups','edit','فتح شكاوى العملاء والمتابعات وإدارتها، ورؤية متابعات كل الموظفين. بدونها يرى الموظف المتابعات المسندة إليه فقط.','Opens and manages complaints and follow-ups for everyone. Without it an employee sees only follow-ups assigned to them.'],
     'csp-view':['دليل خدمة العملاء: عرض','CS guide: view','view','عرض بطاقات الردود في دليل خدمة العملاء ونسخها.','Shows and copies reply cards in the CS guide.'],
     'csp-create':['دليل خدمة العملاء: إضافة','CS guide: add','create','إضافة بطاقات ردود جديدة.','Adds reply cards.'],
@@ -245,6 +246,8 @@
     if (changedKey==='products-specs-view' && !checked) ui.draft.delete('products-specs-manage');
     if (ui.draft.has('approvals-history')||ui.draft.has('approvals-otp-log')) ui.draft.add('approvals');
     if (changedKey==='approvals' && !checked) { ui.draft.delete('approvals-history'); ui.draft.delete('approvals-otp-log'); }
+    if (changedKey==='complaints' && !checked) ui.draft.delete('complaints-plan');
+    if (ui.draft.has('complaints-plan')) ui.draft.add('complaints');
     if (ui.draft.has('clients-browse')) ui.draft.add('clients');
     if (ui.draft.has('movements-filters')) ui.draft.add('movements');
     if (ui.draft.has('movements-browse')) ui.draft.add('movements');

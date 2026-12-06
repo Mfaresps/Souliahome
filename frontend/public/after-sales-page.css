@@ -327,3 +327,7 @@ body.dark-mode #page-after-sales .asp-vpop{background:var(--surface2);box-shadow
 .asp-draft-note>span{flex:1 1 220px;min-width:0;line-height:1.6}
 .asp-draft-note .btn{min-height:32px;white-space:nowrap}
 @media (max-width:760px){.asp-drow{grid-template-columns:minmax(0,1fr)}.asp-drow .asp-prow-acts{justify-content:flex-start}}
+
+/* The complaint a request came from. */
+.asp-cmp{display:inline-block;width:fit-content;font-size:11.5px;color:var(--asp-muted);border:1px solid var(--asp-line);border-radius:6px;padding:1px 7px;white-space:nowrap}
+.asp-cell-cust .asp-cmp{display:block;margin-top:4px;white-space:normal}

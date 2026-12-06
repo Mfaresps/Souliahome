@@ -771,7 +771,7 @@ export class PaymobPaymentsService {
     return {
       _id: p._id, paymentId: p.paymentId, ref: p.ref, client: p.client, shopifyOrderId: p.shopifyOrderId, transactionId: p.transactionId,
       amount: p.amount, feeTotal: p.feeTotal, feeBase: p.feeBase, feeVat: p.feeVat, net: round2(p.amount - p.paymobRefunded - p.feeTotal),
-      sourceType: p.sourceType, masked: p.masked, paidAt: p.paidAt, day: p.day, valueDate: p.valueDate, isSettled: p.isSettled,
+      sourceType: p.sourceType, cardBrand: p.cardBrand, masked: p.masked, paidAt: p.paidAt, day: p.day, valueDate: p.valueDate, isSettled: p.isSettled,
       state: p.state, review: p.review, receiptId: p.receiptId, bookedAmount: p.bookedAmount, vaultTxNo: p.vaultTxNo,
       paymobRefunded: p.paymobRefunded, systemRefunded: p.systemRefunded, refundState: p.refundState,
       feeExpenseId: p.feeExpenseId, payoutId: p.payoutId, history: (p.history || []).slice(-12), checkedAt: p.checkedAt,
@@ -798,7 +798,7 @@ export class PaymobPaymentsService {
     const events: any[] = [];
     const add = (at: any, kind: string, extra: Record<string, any> = {}) => { const t = Date.parse(String(at || '')); if (Number.isFinite(t)) events.push({ at: new Date(t).toISOString(), kind, ...extra }); };
     for (const p of payments) {
-      add(cairoLocalIso(p.paidAt), 'paid', { amount: p.amount, sourceType: p.sourceType, masked: p.masked, transactionId: p._id });
+      add(cairoLocalIso(p.paidAt), 'paid', { amount: p.amount, sourceType: p.sourceType, cardBrand: p.cardBrand, masked: p.masked, transactionId: p._id });
       for (const h of p.history || []) {
         if (h.action === 'paymob-refunded') add(h.at, 'paymob-refunded', { amount: Number(h.note) || 0 });
         else add(h.at, h.action, { note: h.note || '' });
