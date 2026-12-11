@@ -59,7 +59,7 @@
 <script>
 // Load same-origin libraries on demand; startup never downloads Excel or charts.
 (function () {
-  var sources = {xlsx:'/vendor/xlsx-0.18.5.min.js', chart:'/vendor/chart-4.4.0.min.js', socket:'/vendor/socket.io-4.7.5.min.js', settingsIntegrations:'/shopify-settings.js?v=20261020-connection-status', shopifyOrdersChunk:'/shopify-orders-route.js?v=20261110-address-direction', invoiceViews:'/invoice-views-route.js?v=20261109-phase7', followupsView:'/followups-view-route.js?v=20261110-trail-actions', shopifyKpis:'/shopify-kpis.js?v=20261204-tab-menu', depositHistory:'/deposit-history.js?v=20261203-filters', shopifyEditApprovals:'/shopify-edit-approvals.js?v=20261205-decide', invoiceImage:'/invoice-image.js?v=20261206-redelivery'};
+  var sources = {xlsx:'/vendor/xlsx-0.18.5.min.js', chart:'/vendor/chart-4.4.0.min.js', socket:'/vendor/socket.io-4.7.5.min.js', settingsIntegrations:'/shopify-settings.js?v=20261020-connection-status', shopifyOrdersChunk:'/shopify-orders-route.js?v=20261110-address-direction', invoiceViews:'/invoice-views-route.js?v=20261109-phase7', followupsView:'/followups-view-route.js?v=20261110-trail-actions', shopifyKpis:'/shopify-kpis.js?v=20261204-tab-menu', depositHistory:'/deposit-history.js?v=20261203-filters', shopifyEditApprovals:'/shopify-edit-approvals.js?v=20261211-rowmark', invoiceImage:'/invoice-image.js?v=20261206-redelivery'};
   var tasks = {};
   window.souliaLibraryReady = function (name) {
     if (tasks[name]) return tasks[name];
@@ -4321,6 +4321,18 @@ body.dark-mode .inv2-pay-progress-bar{background:#6b7280}
 .inv2-credit-note-ico{display:flex;color:#2563eb;margin-top:2px;flex-shrink:0}
 .inv2-credit-note-head{font-weight:700;color:#1d4ed8;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 .inv2-credit-note-sub{color:var(--muted);margin-top:2px}
+/* «طريقة الدفع المختارة» — how the customer chose to pay at Shopify checkout (_checkoutPayHtml). Neutral on
+   purpose: it states a choice, not money received, so it never takes the green of a payment. */
+.ckp{display:inline-flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:0;text-align:end}
+.ckp-main{display:inline-flex;align-items:center;gap:5px;font-weight:500;color:var(--text);min-width:0}
+.ckp-main svg,.ckp-main img{flex-shrink:0}
+.ckp-card{color:var(--muted);font-variant-numeric:tabular-nums;unicode-bidi:isolate}
+.ckp-tried{font-size:.7rem;color:#b45309;line-height:1.4}
+.ckp-tried bdi{unicode-bidi:isolate}
+body.dark-mode .ckp-tried{color:#fdba74}
+.inv2-kv.ckp-kv .v{font-weight:inherit;min-width:0}
+.sp-pk-ckp{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-top:6px;font-size:.8rem}
+.sp-pk-ckp>small{flex-shrink:0;color:var(--muted);font-size:.75rem;padding-top:1px}
 .cr-src{display:flex;flex-direction:column;gap:4px;margin-top:6px}
 .cr-src[hidden]{display:none!important}
 .cr-src-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.6);border:1px solid rgba(59,130,246,.18);font-size:.76rem;color:var(--text)}
@@ -13016,7 +13028,18 @@ body.dark-mode .exp-fsum-side.is-pending{color:#fbbf24}
 .exp-table tbody tr.exp-month-sep{cursor:default}
 .exp-table tbody tr.exp-month-sep:hover{background:transparent}
 .exp-table tbody tr.exp-month-sep td{padding:7px 10px;font-size:.72rem;font-weight:700;color:var(--muted);background:var(--surface2);border-inline-start:none!important;white-space:nowrap}
-.exp-row-desc{font-weight:600;color:var(--text);display:block;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The expense name is shown whole (no 180px cut): it wraps inside its column, plain weight.
+   plaintext = each name reads in its own direction; the alignment stays pinned to the page. */
+.exp-table td.exp-desc-cell{white-space:normal;overflow:visible;min-width:240px;padding-block:8px}
+.exp-row-desc{display:block;font-size:.86rem;font-weight:400;line-height:1.45;color:var(--muted);white-space:normal;overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:left}
+[dir="rtl"] .exp-row-desc,[dir="rtl"] .exp-card-title{text-align:right}
+.exp-nm-main{color:var(--text);font-weight:500}
+.exp-nm-sep{color:var(--muted);opacity:.7}
+.exp-nm-rest{color:var(--muted)}
+.exp-row-meta{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;margin-top:2px}
+.exp-row-meta .exp-row-no{margin-top:0;font-variant-numeric:tabular-nums}
+.exp-row-meta .xp-row-tag{display:inline;margin-top:0;max-width:none;white-space:normal}
+.exp-row-meta .exp-row-no + .xp-row-tag::before{content:'·';margin-inline-end:8px;opacity:.6}
 /* ══ Categories page (cat2-*) — one-line stat bar + one-line toolbar + compact cards
    Neutral palette only: --text / --muted / --border / --surface. No accent/status hues. ══ */
 .cat2-statbar{display:flex;align-items:center;gap:0;flex-wrap:wrap;border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:7px 12px;margin-bottom:10px}
@@ -13149,7 +13172,7 @@ body.dark-mode .cols-status-pill.is-off{color:#94a3b8;background:rgba(148,163,18
 .exp-card-top{display:flex;align-items:center;gap:12px;padding:14px 14px 10px}
 .exp-card-icon-wrap{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0}
 .exp-card-info{flex:1;min-width:0}
-.exp-card-title{font-weight:700;font-size:.92rem;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.exp-card-title{font-weight:400;font-size:.9rem;line-height:1.45;color:var(--muted);white-space:normal;overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:left}
 .exp-card-sub{font-size:.74rem;color:var(--muted);margin-top:2px}
 .exp-card-amount{font-weight:700;font-size:1.05rem;color:var(--red);text-align:left;flex-shrink:0}
 .exp-card-footer{display:flex;align-items:center;justify-content:space-between;padding:8px 14px 12px;border-top:1px solid var(--border);gap:8px}
@@ -17899,7 +17922,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <link rel="stylesheet" href="/admin-team-home.css?v=20261109-compact2">
 <link rel="stylesheet" href="/sales-overview.css?v=20261111-multi-month-values">
 <link rel="stylesheet" href="/deposit-history.css?v=20261203-paymob">
-<link rel="stylesheet" href="/shopify-edit-approvals.css?v=20261127-freeship">
+<link rel="stylesheet" href="/shopify-edit-approvals.css?v=20261211-rowmark">
 <link rel="stylesheet" href="/pickup-daily-shipping.css?v=20261024">
 <link rel="stylesheet" href="/deposit-transfer.css?v=20261202-clear-amount">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -17964,6 +17987,9 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <link rel="stylesheet" href="/data-loading.css?v=20261110-shopify-subtabs">
 <link rel="stylesheet" href="/scan-station-redesign.css?v=20261102-larger-compact-photos">
 <link rel="stylesheet" href="/prep-workspace-compact.css?v=20261205-scan-product">
+<link rel="stylesheet" href="/prep-bench.css?v=20261210-bench">
+<link rel="stylesheet" href="/packaging-settings.css?v=20261210-pack">
+<link rel="stylesheet" href="/prep-studio.css?v=20261210-studio">
 <link rel="stylesheet" href="/reports-refined.css?v=20261103-1">
 <link rel="stylesheet" href="/comment-thread.css?v=20261110-neutral-cards">
 <link rel="stylesheet" href="/comment-inline-edit.css?v=20261109-1">
@@ -22099,6 +22125,11 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
         <span id="puco-progress-count" style="font-size:.75rem;font-weight:700;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums">0/0</span>
       </div>
 
+      <!-- Window size (owner, Dec 11): full screen ⇄ a window over the board. Remembered per user. -->
+      <button type="button" class="pw-winsize" id="pw-winsize-btn" onclick="pwToggleWindowSize()" aria-label="تصغير النافذة" title="تصغير النافذة">
+        <svg class="pw-ws-min" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+        <svg class="pw-ws-max" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      </button>
       <button class="pw-x" onclick="closePuCardOrdersModal()" aria-label="إغلاق" data-i18n-aria-label="puClose">
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
@@ -23295,6 +23326,13 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
           <button class="btn btn-primary btn-sm" onclick="addShipCompany()" data-i18n="stgShipAddCo">إضافة شركة</button>
         </div>
       </div>
+
+      <!-- Packaging sizes — packaging-settings.js (admin) -->
+      <div class="settings-section-label">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3.3 7.6 12 12l8.7-4.4M12 22V12"/></svg>
+        <span data-i18n="stgPackagingSection">مقاسات التغليف</span>
+      </div>
+      <div class="settings-card" id="stg-packaging-card" data-stg-keywords="packaging flyer mailer box size تغليف فلاير كرتونة كيس مقاس أبعاد"></div>
 
       <!-- Bosta Integration -->
       <div class="settings-section-label">
@@ -24898,8 +24936,8 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <script src="/invoice-unit-identities.js?v=20261206-expected"></script>
 <link rel="stylesheet" href="/cancellations-analytics.css?v=20261030-1">
 <script src="/cancellations-analytics.js?v=20261030-details"></script>
-<link rel="stylesheet" href="/after-sales.css?v=20261206-onepath2">
-<script src="/after-sales.js?v=20261206-onepath2"></script>
+<link rel="stylesheet" href="/after-sales.css?v=20261207-items">
+<script src="/after-sales.js?v=20261207-linedisc"></script>
 <link rel="stylesheet" href="/after-sales-page.css?v=20261206-onepath">
 <script src="/after-sales-page.js?v=20261206-onepath"></script>
 <link rel="stylesheet" href="/complaint-flow.css?v=20261110-inline-solution">
@@ -27053,6 +27091,7 @@ const TRANSLATIONS = {
   settingsSectionSecurity:{ar:'الرقم السري والأقفال',en:'PIN & locks'},
   settingsSectionShipPrices:{ar:'أسعار الشحن الافتراضية',en:'Default shipping prices'},
   settingsSectionShipCos:{ar:'شركات الشحن',en:'Shipping companies'},
+  stgPackagingSection:{ar:'مقاسات التغليف',en:'Packaging sizes'},
   settingsSectionData:{ar:'النسخ الاحتياطي والبيانات',en:'Backups & data'},
   stgTabGeneral:{ar:'عام',en:'General'},
   stgProviderApiHint:{ar:'مفاتيح التطبيقات الخارجية مثل Instinct',en:'Keys for outside apps such as Instinct'},
@@ -45253,6 +45292,55 @@ function _movPaidOnlineHtml(tx) {
   if (!tx || tx.type !== 'مبيعات' || tx.cancelled || !(Number(tx.deposit) > 0) || !_isPaymobPaidTx(tx)) return '';
   return `<div style="margin-top:3px">${_paidOnlineTagHtml()}</div>`;
 }
+// ── «طريقة الدفع المختارة» — the method the customer chose at Shopify checkout (server: shopify/checkout-payment.util.ts,
+//    read from the order's transactions; failed card attempts are not the choice). Display only: the vault is
+//    `payment`/`depMethod`, the money is the receipts. ⚠ Before the «Shopify Orders» marker — the invoice page and
+//    the invoice window (other build parts) call it too. ──
+function _checkoutPayLabel(cp, en) {
+  if (!cp || !cp.gateway) return '';
+  const g = String(cp.gateway);
+  switch (cp.kind) {
+    case 'cod': return en ? 'Cash on delivery' : 'الدفع عند الاستلام';
+    case 'instapay': return 'InstaPay';
+    case 'wallet': return /vodafone|فودافون/i.test(g) ? (en ? 'Vodafone Cash' : 'فودافون كاش') : (en ? 'Mobile wallet' : 'محفظة إلكترونية');
+    case 'card': {
+      const brand = String(cp.card?.brand || '').trim();
+      const base = brand ? (en ? `${brand} card` : `بطاقة ${brand}`) : (en ? 'Bank card' : 'بطاقة بنكية');
+      return base;
+    }
+    case 'manual': return en ? 'Manual' : 'يدوي';
+    default: return g;
+  }
+}
+function _checkoutPayIcon(cp, size) {
+  const s = size || 16;
+  if (!cp) return '';
+  if (cp.kind === 'instapay') return payMethodIcon('Instapay', s);
+  if (cp.kind === 'wallet' && /vodafone|فودافون/i.test(cp.gateway || '')) return payMethodIcon('فودافون كاش', s);
+  if (cp.kind === 'card' && /paymob/i.test(cp.gateway || '')) return payMethodIcon('Paymob', s);
+  if (cp.kind === 'cod') return `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>`;
+  return payMethodIcon('', s);
+}
+/** The chosen method on one short line: icon + name (+ card digits); an abandoned earlier method as a small line
+ *  under it. Shopify's own wording lives in the tooltip only. '' when the order carries no checkout method. */
+function _checkoutPayHtml(cp) {
+  if (!cp || !cp.gateway) return '';
+  const en = currentLang === 'en';
+  const label = _checkoutPayLabel(cp, en);
+  const last4 = String(cp.card?.last4 || '');
+  const tried = (cp.tried || []).filter(x => x && x.gateway);
+  // Each abandoned method once, by its short name (one isolated run, so a Latin name never reorders the Arabic).
+  const triedNames = [...new Set(tried.map(x => _checkoutPayLabel({ ...x, card: null }, en)))];
+  const triedText = triedNames.map(n => `<bdi>${esc(n)}</bdi>`).join(en ? ', ' : '، ');
+  const triedFull = tried.map(x => `${x.gateway}${Number(x.attempts) > 1 ? ` ×${x.attempts}` : ''}${x.test ? (en ? ' (test)' : ' (تجريبية)') : ''}`).join(' · ');
+  const title = (en ? 'Chosen at Shopify checkout: ' : 'اختارها العميل عند إتمام الطلب في Shopify: ') + cp.gateway
+    + (triedFull ? (en ? '\nNot completed before it: ' : '\nلم تكتمل قبلها: ') + triedFull : '');
+  return `<span class="ckp" title="${escHtml(title)}">
+    <span class="ckp-main">${_checkoutPayIcon(cp, 14)}<span>${esc(label)}</span>${last4 ? `<span class="ckp-card"><bdi dir="ltr">•••• ${esc(last4)}</bdi></span>` : ''}</span>
+    ${triedText ? `<span class="ckp-tried">${en ? 'Tried first: ' : 'جرّب قبلها: '}${triedText}</span>` : ''}
+  </span>`;
+}
+function _checkoutPayHead() { return currentLang === 'en' ? 'Customer chose' : 'اختار العميل'; }
 function exchangeSalePaidDisplayAmount(tx) {
   const amount = !isMovExchangeSale(tx)
     ? Number(tx.deposit) || 0
@@ -59232,6 +59320,7 @@ async function _applyEditTxBody(id, body, tx, changes, editDiscCodeId) {
   try { inventoryCache = await api('/transactions/inventory'); } catch (_) {}
   if (currentPage === 'invoice-view' && String(window._invoiceViewTxId) === String(id)) renderInvoiceViewPage();
   else renderMovements();
+  _pwRefreshAfterEdit(id);
   buildSidebar(); buildNotifications();
   syncVaultState();
   const _stripHtml = s => s.replace(/<[^>]*>/g, '');
@@ -59363,6 +59452,7 @@ function applyEditTxDecision(payload) {
       transactions = rows;
       if (currentPage === 'invoice-view' && String(window._invoiceViewTxId) === String(payload.txId)) renderInvoiceViewPage();
       else renderMovements();
+      _pwRefreshAfterEdit(payload.txId);
     }).catch(() => {});
   }
 }
@@ -66846,6 +66936,7 @@ function showInvoiceDetail(id, highlightCommentId, revalidatedForOpen = false) {
         <!-- Extra Meta — compact chips -->
         <div class="inv-meta-chips">
           ${_showPaymentMeta ? `<span class="meta-chip"><span class="k meta-chip-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></span><span class="v">${esc(_payMethodLabel(_metaPaymentMethod))}</span></span>` : ''}
+          ${tx.type === 'مبيعات' && !isReturn && tx.checkoutPayment?.gateway ? `<span class="meta-chip ckp-chip"><span class="k">${esc(_checkoutPayHead())}</span><span class="v">${_checkoutPayHtml(tx.checkoutPayment)}</span></span>` : ''}
           <span class="meta-chip"><span class="k meta-chip-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span class="v">${esc(tx.employee || '-')}</span></span>
           ${!isPurchase && !isReturn ? `<span class="meta-chip"><span class="k meta-chip-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3.27 6.96L12 12.01l8.73-5.05"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></span><span class="v">${_puStatusBadge(tx.pickupStatus || 'Pending', tx)}</span></span>${tx.pickupDate ? `<span class="meta-chip"><span class="k meta-chip-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><span class="v">${esc(tx.pickupDate)}</span></span>` : ''}` : ''}
           ${!isPurchase && !isReturn && (tx.bostaOrderId || tx.bostaStatus || tx.bostaLastSync) ? `<span class="meta-chip"><span class="k">Bosta</span><span class="v" style="display:flex;align-items:center;gap:6px">${_bostaStatusBadge(tx, { hideStatus: true, showTrackingNumber: true })}${tx.bostaLastSync ? `<span style="font-size:.7rem;color:var(--muted)">${new Date(tx.bostaLastSync).toLocaleTimeString(_dtLocale,{hour:'2-digit',minute:'2-digit'})}</span>` : ''}</span></span>` : ''}
@@ -68347,6 +68438,7 @@ function renderInvoiceViewPage() {
         ${isReturn ? `<div class="inv2-kv"><span class="k">${t('ivRefundedToCustomer')}</span><span class="v" style="font-weight:700">${fmt(tx.total||0)}</span></div>` : ''}
         ${(tx.depositReceipts || []).length && !isReturn ? _spInvoiceReceiptsHtml(tx) : _payMethodForDisplay ? `<div class="inv2-kv"><span class="k">${isReturn ? t('ivRefundMethod') : _depTotal>0 ? t(isPurchase?'ivDepositPaid':(_isPaymobPaidTx(tx)?'ivPaidOnline':'ivPrepaidDeposit')) : t('ivPaymentMethod')}</span><span class="v" title="${esc(_payMethodLabel(_payMethodForDisplay))}" aria-label="${esc(_payMethodLabel(_payMethodForDisplay))}">${!isReturn && _depTotal>0 ? fmt(_depTotal) : ''}${payMethodIcon(_payMethodForDisplay,18)}</span></div>` : ''}
         ${tx.type === 'مبيعات' && !isReturn && typeof _saleDepInvoiceHtml === 'function' ? _saleDepInvoiceHtml(tx) : ''}
+        ${tx.type === 'مبيعات' && !isReturn && tx.checkoutPayment?.gateway ? `<div class="inv2-kv ckp-kv"><span class="k">${esc(_checkoutPayHead())}</span><span class="v">${_checkoutPayHtml(tx.checkoutPayment)}</span></div>` : ''}
         ${_noCashMoved ? `<div class="inv2-kv"><span class="k">${t('ivPaymentMethod')}</span><span class="v" data-credit-vault="${esc(String(tx._id))}">${_creditVaultHtml(tx._id) || `${_CREDIT_ICON}${t('ivPaidFromCredit')}`}</span></div>` : ''}
         ${isReturn && _payMethodForDisplay ? `<div class="inv2-kv"><span class="k">${t('ivRefundVault')}</span><span class="v">${esc(_payMethodLabel(_payMethodForDisplay))}</span></div>` : ''}
         <div class="inv2-kv"><span class="k">${t('ivInvoiceNo')}</span><span class="v" onclick="navigator.clipboard?.writeText('${esc(String(tx.ref || invNumber))}').then(()=>toast(t('ivInvoiceNoCopied')))" title="${esc(t('ivCopyInvoiceNoTitle'))}" style="cursor:pointer;direction:ltr">${invNumber}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="10" height="10" style="opacity:.5"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></span></div>
@@ -71065,6 +71157,7 @@ function _pmFormatHistoryValue(field, val) {
   if (field === 'colors' && Array.isArray(val)) return val.length ? esc(val.map(_pmColorLabel).join('، ')) : '—';
   if (field === 'features' && Array.isArray(val)) return val.length ? esc(val.map(_pmFeatureLabel).join('، ')) : '—';
   if (field === 'tags' && Array.isArray(val)) return val.length ? esc(val.join('، ')) : '—';
+  if (field === 'packing') return val && typeof val === 'object' ? esc(_pmPackingText(val) || '—') : '—';
   if (field === 'dimensions' && typeof val === 'object') {
     const d = val;
     const parts = [d.length && `L${d.length}`, d.width && `W${d.width}`, d.height && `H${d.height}`].filter(Boolean);
@@ -71566,6 +71659,19 @@ function renderProductPage() {
             </div>
           </div>
         </details>
+        <details class="pm-spec-card pm-spec-card-collapsible" id="pm-packing-picker">
+          <summary class="pm-spec-card-title">${ICON('box')} ${esc(currentLang === 'en' ? 'Packing data' : 'بيانات التغليف')}<span class="pm-spec-card-preview" id="pm-packing-preview">${esc(_pmPackingText(p?.packing) || (currentLang === 'en' ? 'Not set' : 'غير محددة'))}</span>${PM_SPEC_CARET.replace('pm-spec-picker-caret', 'pm-spec-card-caret')}</summary>
+          <div class="pm-spec-card-body">
+            <span class="pm-hint">${esc(currentLang === 'en' ? 'The piece as packed for shipping (a foldable basket folded). Used to suggest the mailer or box size.' : 'القطعة كما تُغلَّف للشحن (السلة القابلة للطي وهي مطوية). منها يُقترح مقاس الفلاير أو الكرتونة.')}</span>
+            <div class="pm-dim-row">
+              <div class="pm-dim-field"><input type="number" min="0" step="0.1" id="pm-pack-length" placeholder="${esc(t('dimLength'))}" value="${p?.packing?.length ?? ''}" oninput="_pmPackPreview()"><span class="pm-dim-unit">cm</span></div>
+              <div class="pm-dim-field"><input type="number" min="0" step="0.1" id="pm-pack-width" placeholder="${esc(t('dimWidth'))}" value="${p?.packing?.width ?? ''}" oninput="_pmPackPreview()"><span class="pm-dim-unit">cm</span></div>
+              <div class="pm-dim-field"><input type="number" min="0" step="0.1" id="pm-pack-height" placeholder="${esc(t('dimHeight'))}" value="${p?.packing?.height ?? ''}" oninput="_pmPackPreview()"><span class="pm-dim-unit">cm</span></div>
+              <div class="pm-dim-field"><input type="number" min="0" step="0.01" id="pm-pack-weight" placeholder="${esc(currentLang === 'en' ? 'Weight' : 'الوزن')}" value="${p?.packing?.weight ?? ''}" oninput="_pmPackPreview()"><span class="pm-dim-unit">${esc(currentLang === 'en' ? 'kg' : 'كجم')}</span></div>
+            </div>
+            <label class="pm-pack-rigid"><input type="checkbox" id="pm-pack-rigid" ${p?.packing?.rigid ? 'checked' : ''} onchange="_pmPackPreview()"> <span>${esc(currentLang === 'en' ? 'Rigid — does not fold (needs a box)' : 'صلب لا يُطوى (يحتاج كرتونة)')}</span></label>
+          </div>
+        </details>
       </div>`;
 
   const card = (key, titleKey, body, extra = '') =>
@@ -71736,6 +71842,31 @@ function _prdApplyEditMode(host) {
     if (mode === 'price') host.classList.add('prd-price-only');
   }
 }
+/* «بيانات التغليف» — the packed piece (cm, kg, rigid). Same key order and rounding as the server's
+   cleanProductPacking (shared/packaging.util.ts), so an untouched card is never read as a change. */
+function _pmReadPacking() {
+  if (!qs('#pm-pack-length')) return undefined;
+  const num = id => { const v = Number(qs(id)?.value); return Number.isFinite(v) && v > 0 ? Math.round(v * 10) / 10 : 0; };
+  const out = {};
+  const length = num('#pm-pack-length'), width = num('#pm-pack-width'), height = num('#pm-pack-height'), weight = num('#pm-pack-weight');
+  if (length) out.length = length;
+  if (width) out.width = width;
+  if (height) out.height = height;
+  if (weight) out.weight = weight;
+  if (qs('#pm-pack-rigid')?.checked) out.rigid = true;
+  return Object.keys(out).length ? out : null;
+}
+function _pmPackingText(pk) {
+  if (!pk || typeof pk !== 'object') return '';
+  const en = currentLang === 'en';
+  const dims = [pk.length, pk.width, pk.height].filter(v => Number(v) > 0);
+  return [dims.length ? `${dims.join(' × ')} ${en ? 'cm' : 'سم'}` : '', Number(pk.weight) > 0 ? `${pk.weight} ${en ? 'kg' : 'كجم'}` : '', pk.rigid ? (en ? 'rigid' : 'صلب') : ''].filter(Boolean).join(' · ');
+}
+function _pmPackPreview() {
+  const el = qs('#pm-packing-preview');
+  if (el) el.textContent = _pmPackingText(_pmReadPacking()) || (currentLang === 'en' ? 'Not set' : 'غير محددة');
+}
+
 /* Field-by-field difference between a stored record and a form body (unordered sets sorted). */
 function _diffRecord(existing, next) {
   const UNORDERED = new Set(['features']);
@@ -71760,7 +71891,7 @@ const _EDIT_FIELD_LABELS = {
   categoryId: ['التصنيف', 'Category'], collectionId: ['المجموعة', 'Collection'], storageLocationId: ['موقع التخزين', 'Storage location'],
   isActive: ['الحالة', 'Status'], colors: ['الألوان', 'Colours'], features: ['المميزات', 'Features'], isPattern: ['النقشة', 'Pattern'],
   pattern: ['اسم النقشة', 'Pattern name'], material: ['الخامة', 'Material'], sizeType: ['نوع المقاس', 'Size type'], size: ['المقاس', 'Size'],
-  dimensions: ['الأبعاد', 'Dimensions'], sellPrice: ['سعر البيع', 'Sale price'], buyPrice: ['سعر الشراء', 'Purchase price'],
+  dimensions: ['الأبعاد', 'Dimensions'], packing: ['بيانات التغليف', 'Packing data'], sellPrice: ['سعر البيع', 'Sale price'], buyPrice: ['سعر الشراء', 'Purchase price'],
 };
 function _editSummary(fields) {
   const i = currentLang === 'en' ? 1 : 0;
@@ -72659,6 +72790,7 @@ async function saveProduct(id) {
     sizeType,
     size,
     dimensions,
+    packing: _pmReadPacking(),
   };
   // A price the user may not change is not sent at all (the server refuses a changed one).
   if (!_canEditBuyPrice()) delete body.buyPrice;
@@ -80454,10 +80586,12 @@ function renderExpenses() {
         const canOpen = isAdmin() || e.employee === (currentUser?.name || currentUser?.username);
         html += `<tr class="exp-clickable-row${e.status === 'معلق' ? ' exp-row-pending' : ''}" ${canOpen ? `onclick="openExpenseDetail('${esc(e._id)}')"` : ''}>
         <td style="white-space:nowrap;color:var(--muted);font-size:.83rem">${fmtDate(e.date)}</td>
-        <td>
-          <span class="exp-row-desc">${esc(e.desc || '-')}</span>
-          ${e.expenseNo ? `<span class="exp-row-no">#${esc(e.expenseNo)}</span>` : ''}
-          ${(!e.desc || !e.payeeName || !e.desc.includes(e.payeeName)) ? (window.SouliaExpensePayees?.rowTagHtml(e) || '') : ''}
+        <td class="exp-desc-cell">
+          <span class="exp-row-desc" title="${esc(e.desc || '')}">${_expNameHtml(e.desc)}</span>
+          ${(() => {
+            const tag = (!e.desc || !e.payeeName || !e.desc.includes(e.payeeName)) ? (window.SouliaExpensePayees?.rowTagHtml(e) || '') : '';
+            return (e.expenseNo || tag) ? `<span class="exp-row-meta">${e.expenseNo ? `<span class="exp-row-no">#${esc(e.expenseNo)}</span>` : ''}${tag}</span>` : '';
+          })()}
         </td>
         <td>
           <span class="exp-cat-badge">
@@ -80486,7 +80620,7 @@ function renderExpenses() {
         <div class="exp-card-top">
           <div class="exp-card-icon-wrap" style="background:${meta.bg};color:${meta.color}">${meta.emoji}</div>
           <div class="exp-card-info">
-            <div class="exp-card-title">${esc(e.desc || '-')}</div>
+            <div class="exp-card-title">${_expNameHtml(e.desc)}</div>
             <div class="exp-card-sub">${e.category ? esc(expCatLabel(e.category)) : '-'}${e.expenseNo ? ' · #' + esc(e.expenseNo) : ''}</div>
           </div>
           <div class="exp-card-amount">${(isAdmin() || e.employee === (currentUser?.name || currentUser?.username)) ? fmtJ(e.amount) : '<span style="letter-spacing:.15em;color:var(--muted);font-size:.95em">••••</span>'}</div>
@@ -80506,6 +80640,22 @@ function renderExpenses() {
   renderPagination('exp-pagination', total, expPage, EXP_PAGE_SIZE, 'setExpPage', [25,50,100], 'setExpPerPage');
 }
 const debouncedRenderExpenses = debounce(() => { expPage = 1; renderExpenses(); }, 250);
+
+/* An expense's name, whole, in plain weight. Titles are built as «what — whom — when»
+   («اشتراكات hostinger — لشهر نوفمبر 2026», «رسوم الدفع الإلكتروني — Paymob · 6 ديسمبر»):
+   the first part is what the money was for, so it leads; the rest follows in muted ink on
+   the same line and wraps instead of being cut. Nothing is isolated: the cell is
+   unicode-bidi:plaintext, so the whole name reads in the head's direction — an isolate
+   would be skipped when that direction is chosen, and a <bdi> around «Paymob · 6 ديسمبر»
+   turned it left-to-right inside an Arabic title. */
+function _expNameHtml(desc) {
+  const s = String(desc || '').trim();
+  if (!s) return '<span class="exp-nm-main">-</span>';
+  const parts = s.split(/\s+[—–]\s+/).filter(Boolean);
+  const head = parts.shift();
+  return `<span class="exp-nm-main">${esc(head)}</span>`
+    + parts.map(p => `<span class="exp-nm-sep"> — </span><span class="exp-nm-rest">${esc(p)}</span>`).join('');
+}
 
 /* Total of the rows the filters left — the KPI strip above counts everything,
    so a filtered list (one category, one period) had no total of its own.
@@ -80638,7 +80788,7 @@ function openExpenseModal(id) {
       <div class="grid grid-2 gap-12">
         <div class="form-group">
           <label>${t('date')}</label>
-          <input type="date" id="em-date" value="${e?.date?.slice(0, 10) || today()}">
+          <span class="dmy-date" data-dmy="${_dmyText(e?.date?.slice(0, 10) || today())}"><input type="date" id="em-date" class="sdp-input" value="${e?.date?.slice(0, 10) || today()}"></span>
         </div>
         <div class="form-group">
           <label>${t('expFormCategoryReq')}</label>
@@ -90738,7 +90888,7 @@ const STG_INNER_PAGES = {
     panels: ['shipping', 'data'],
     targets: ['stg-bosta-card', 'stg-bosta-pickup-policy', 'stg-bosta-webhook-card', 'stg-shopify-card', 'stg-autosettle-card', 'stg-r2-card', 'stg-r2-receipts-card', 'stg-api-card', 'stg-paymob-card']
   },
-  shipping: { panels: ['shipping'], targets: ['stg-ship-defaults-card', 'stg-ship-companies-card'] }
+  shipping: { panels: ['shipping'], targets: ['stg-ship-defaults-card', 'stg-ship-companies-card', 'stg-packaging-card'] }
 };
 
 const STG_PROVIDERS = {
@@ -93271,6 +93421,7 @@ function renderSettings() {
   });
   try { if (typeof renderCsSettingsCard === 'function') renderCsSettingsCard(); } catch (_) {}
   try { _stgPinSyncWarn(); } catch (_) {}
+  try { window.SouliaPackagingSettings?.render(); } catch (_) {}
   const companies = settings.shipCos || [];
   qs('#set-cairo-price').value = settings.cairoPrice || 0;
   qs('#set-gov-price').value = settings.govPrice || 0;
@@ -107564,7 +107715,14 @@ function _puCloseCtx() {
   document.removeEventListener('scroll', _puCtxScroll, true);
 }
 function _puCtxOutside(e) { if (_puCtxEl && !_puCtxEl.contains(e.target)) _puCloseCtx(); }
-function _puCtxScroll(e) { if (_puCtxEl && !_puCtxEl.contains(e.target)) _puCloseCtx(); }
+// Close on scroll only when what was right-clicked actually moved: a live repaint that restores
+// the same scroll position (the prep window does this) must not close a menu just opened.
+function _puCtxScroll(e) {
+  if (!_puCtxEl || _puCtxEl.contains(e.target)) return;
+  const a = _puCtxEl._anchor;
+  if (a?.el?.isConnected && Math.abs(a.el.getBoundingClientRect().top - a.top) < 2) return;
+  _puCloseCtx();
+}
 function _puCtxKey(e) {
   if (!_puCtxEl) return;
   if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); const back = _puCtxEl._returnFocus; _puCloseCtx(); back?.focus?.({ preventScroll: true }); return; }
@@ -107586,6 +107744,8 @@ function _puOpenCtxPanel(e, el, returnFocus) {
   el.classList.add('pu-ctx');
   el.setAttribute('role', 'menu');
   el._returnFocus = returnFocus || null;
+  const anchorEl = e?.target instanceof Element ? e.target : null;
+  el._anchor = anchorEl ? { el: anchorEl, top: anchorEl.getBoundingClientRect().top } : null;
   document.body.appendChild(el);
   let x = e.clientX, y = e.clientY;
   if (!x && !y && returnFocus) { const r = returnFocus.getBoundingClientRect(); x = r.left + 12; y = r.top + 24; }
@@ -107662,6 +107822,93 @@ function _pwOrderCtx(e, orderId) {
   }
   _puShowCtxMenu(e, `<bdi>#${esc(o.ref || '—')}</bdi> · ${esc(o.client || '')}`, items);
 }
+
+/* ── Prep window: size toggle + quick actions on right-click (owner, Dec 11, 2026) ──────────
+   Interface only: every action calls what already exists (the invoice panel, the edit window,
+   Shopify's own order page, Vrobo); nothing new is sent to the server. */
+const _PW_WIN_KEY = 'soulia_pw_windowed';
+function _pwApplyWindowSize() {
+  const modal = qs('#pu-card-orders-modal'), btn = qs('#pw-winsize-btn');
+  if (!modal) return;
+  let on = false;
+  try { on = localStorage.getItem(_colsPrefKey(_PW_WIN_KEY)) === '1'; } catch (_) {}
+  modal.classList.toggle('pw-windowed', on);
+  if (btn) {
+    const label = on ? (currentLang === 'en' ? 'Maximize window' : 'تكبير النافذة') : (currentLang === 'en' ? 'Minimize window' : 'تصغير النافذة');
+    btn.setAttribute('aria-label', label); btn.title = label; btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+}
+function pwToggleWindowSize() {
+  const on = !qs('#pu-card-orders-modal')?.classList.contains('pw-windowed');
+  try { localStorage.setItem(_colsPrefKey(_PW_WIN_KEY), on ? '1' : '0'); } catch (_) {}
+  _pwApplyWindowSize();
+}
+/** After an edit is saved, re-read that order so the open prep window shows it at once. */
+function _pwRefreshAfterEdit(id) {
+  const modal = qs('#pu-card-orders-modal');
+  if (!id || !modal || modal.style.display === 'none' || !_pucoGroupKey) return;
+  const group = _pucoGetGroup();
+  if (!(group?.orders || []).some(o => String(o._id) === String(id))) return;
+  if (typeof _rtFetchTx === 'function') _rtFetchTx(id);
+}
+const _PW_QA_ICO = {
+  shopify: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+  invoice: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
+  win: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/></svg>',
+};
+function _pwCopyText(text, done) {
+  const ok = () => toast(done);
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(ok, () => { _pwCopyFallback(text); ok(); });
+  else { _pwCopyFallback(text); ok(); }
+}
+function _pwCopyFallback(text) {
+  const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0';
+  document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (_) {} ta.remove();
+}
+/** Edit the order in the usual edit window, on top of the prep window (it never closes). */
+function _pwQuickEdit(o) {
+  if (!Array.isArray(transactions)) return;
+  if (!transactions.some(x => String(x._id) === String(o._id))) transactions.unshift({ ...o });
+  openEditMovement(o._id);
+}
+function _pwQuickActions(e) {
+  const group = _pucoGetGroup();
+  const o = (group?.orders || []).find(x => String(x._id) === String(_pwSelId));
+  if (!o) return;
+  const en = currentLang === 'en';
+  const shopifyId = o.shopifyOrderId || '';
+  const vrobo = typeof _fdVroboUrl === 'function' ? _fdVroboUrl(o.phone) : '';
+  const windowed = qs('#pu-card-orders-modal')?.classList.contains('pw-windowed');
+  const locked = !!o.cancelled;
+  const items = [
+    { icon: _PW_QA_ICO.edit, label: en ? 'Edit order' : 'تعديل الطلب', sub: en ? 'changes show here at once' : 'يظهر التعديل هنا فورًا',
+      disabled: locked, onClick: () => _pwQuickEdit(o) },
+    { icon: _PW_QA_ICO.chat, label: en ? 'Message the customer (Vrobo)' : 'مراسلة العميل على Vrobo', disabled: !vrobo,
+      title: vrobo ? '' : (en ? 'No phone number on this order' : 'لا يوجد رقم هاتف في هذا الطلب'),
+      onClick: () => window.open(vrobo, '_blank', 'noopener,noreferrer') },
+    { icon: _PW_QA_ICO.shopify, label: en ? 'Open the order in Shopify' : 'فتح الطلب في Shopify', disabled: !shopifyId,
+      title: shopifyId ? '' : (en ? 'Not a Shopify order' : 'ليس طلبًا من Shopify'),
+      onClick: () => window.open(`https://admin.shopify.com/store/soulia-2/orders/${encodeURIComponent(shopifyId)}`, '_blank', 'noopener,noreferrer') },
+    { icon: _PW_QA_ICO.invoice, label: en ? 'View invoice' : 'عرض الفاتورة', onClick: () => pucoShowInvoice(o._id) },
+    { sep: true },
+    { icon: _PW_QA_ICO.copy, label: en ? 'Copy order number' : 'نسخ رقم الطلب', onClick: () => _pwCopyText(String(o.ref || ''), en ? 'Order number copied' : 'تم نسخ رقم الطلب') },
+    { icon: _PW_QA_ICO.copy, label: en ? 'Copy phone number' : 'نسخ رقم الهاتف', disabled: !o.phone, onClick: () => _pwCopyText(String(o.phone || ''), en ? 'Phone number copied' : 'تم نسخ رقم الهاتف') },
+    { sep: true },
+    { icon: _PW_QA_ICO.win, label: windowed ? (en ? 'Maximize window' : 'تكبير النافذة') : (en ? 'Minimize window' : 'تصغير النافذة'), onClick: () => pwToggleWindowSize() },
+  ];
+  _puShowCtxMenu(e, `<bdi>#${esc(o.ref || '—')}</bdi> · ${esc(o.client || '')}`, items);
+}
+// Right-click anywhere in the order workspace that is not a field, a link or something with
+// its own menu → the quick actions of the order on screen.
+document.addEventListener('contextmenu', e => {
+  const work = e.target.closest?.('#pu-card-orders-modal[data-workspace="prep"] #pw-work');
+  if (!work || _pucoColType !== 'prep') return;
+  if (e.target.closest('input,textarea,select,[contenteditable="true"],a[href],.pw-ocard,[oncontextmenu]')) return;
+  _pwQuickActions(e);
+});
 
 /** Right-click on a preparation group card on the board. */
 function _puPrepGroupCtx(e, prepRef) {
@@ -108684,6 +108931,7 @@ function openPuCardOrdersModal(groupKey, colType, trigger = null) {
   _pucoGroupKey = groupKey;
   _pucoColType  = colType;
   qs('#pu-card-orders-modal')?.setAttribute('data-workspace', colType);
+  _pwApplyWindowSize();
 
   // Resolve group object
   let group = null;
@@ -109036,9 +109284,9 @@ function _pwOrderCardHtml(o, isSel, isDone) {
         <span class="pw-oc-ref">#${esc(o.ref||'—')}</span>
         <span class="pw-oc-total">${fmtJT(o.total||0)}</span>
       </div>
-      ${window.AfterSales?.orderBadge(o, false)||''}
       <div class="pw-oc-name">${esc(o.client||'—')}</div>
-      ${_puCardTagsHtml([o], 3)}
+      ${(() => { const kind = window.AfterSales?.orderBadge(o, false) || '', tags = _puCardTagsHtml([o], 3); return kind || tags ? `<div class="pws-oc-chips">${kind}${tags}</div>` : ''; })()}
+      ${_pucoColType === 'prep' && window.SouliaPrepBench ? window.SouliaPrepBench.queueHtml(o) : ''}
       <div class="pw-oc-meta">
         ${thumbs ? `<span class="pw-oc-thumbs">${thumbs}${more}</span>` : ''}
         <span class="pw-chip is-units">${t('puUnitsCount',{n:fmtN(units)})}</span>${_bundleMarkHtml(o)}
@@ -109373,7 +109621,7 @@ function _pwUnitScanHtml(o, it, state) {
   const lastException = line?.exceptions?.filter(entry => entry.active).at(-1);
   const scannedCodes = [...new Set((line?.units || []).filter(unit => ['picking','prepared'].includes(unit.status)).map(unit => unit.packId ? unit.packManualCode || `PK-${String(unit.packId).toUpperCase()}` : unit.manualCode || unit.barcode).filter(Boolean))];
   const scannedCodesHtml = scannedCodes.length ? `<div class="pw-scanned-codes" aria-label="${en?'Scanned codes':'الأكواد الممسوحة'}">${scannedCodes.map(code=>`<code dir="ltr">${esc(code)}</code>`).join('')}</div>` : '';
-  return `<div class="pw-unit-scan-row${complete ? ' is-complete' : ''}${skipped?' has-skips':''}${error?' has-error':''}"><div class="pw-piece-status" role="status"><span>${label}</span>${dots}<bdi>${fmtN(picked+skipped)} / ${fmtN(qty)}</bdi></div><small class="pw-line-scan-status">${en ? 'Matched' : 'تمت المطابقة'} ${fmtN(picked)}${skipped ? ` · ${en ? 'Skipped' : 'تم التخطي'} ${fmtN(skipped)}` : ''}</small>${scannedCodesHtml}<div class="pw-skip-actions">${!complete ? `<button type="button" ${disabled?'disabled':''} data-pu-edit="prepare" onclick="pwSkipDamagedLabel('${esc(String(o._id))}','${esc(it.lineId)}')">${en ? 'Prepare without scan' : 'تجهيز بدون مسح'}</button>` : ''}${lastException ? `<button type="button" ${state.loading?'disabled':''} data-pu-edit="prepare" onclick="pwSkipDamagedLabel('${esc(String(o._id))}','${esc(it.lineId)}','${esc(lastException.id)}')">${en ? 'Undo skip' : 'تراجع عن التخطي'}</button>` : ''}</div></div>`;
+  return `<div class="pw-unit-scan-row${complete ? ' is-complete' : ''}${skipped?' has-skips':''}${error?' has-error':''}"><div class="pw-piece-status" role="status"><span>${label}</span>${dots}<bdi>${fmtN(picked+skipped)} / ${fmtN(qty)}</bdi></div><small class="pw-line-scan-status">${en ? 'Matched' : 'تمت المطابقة'} ${fmtN(picked)}${skipped ? ` · ${en ? 'Skipped' : 'تم التخطي'} ${fmtN(skipped)}` : ''}</small>${scannedCodesHtml}<div class="pw-skip-actions">${!complete ? `<button type="button" ${disabled?'disabled':''} data-pu-edit="prepare" class="pw-skip-btn" title="${en ? 'Prepare without scan' : 'تجهيز بدون مسح'}" onclick="pwSkipDamagedLabel('${esc(String(o._id))}','${esc(it.lineId)}')">${en ? 'Without scan' : 'بدون مسح'}</button>` : ''}${lastException ? `<button type="button" ${state.loading?'disabled':''} data-pu-edit="prepare" onclick="pwSkipDamagedLabel('${esc(String(o._id))}','${esc(it.lineId)}','${esc(lastException.id)}')">${en ? 'Undo skip' : 'تراجع عن التخطي'}</button>` : ''}</div></div>`;
 }
 
 async function pwSkipDamagedLabel(orderId, lineId, exceptionId) {
@@ -109542,6 +109790,9 @@ function pwToggleManualScan(orderId) {
   state.manualOpen = !state.manualOpen;
   _pwReaderKeys = '';
   _pwRenderWork(); _pwScanFocus(orderId, 'pw-order-scan');
+  // barcode-input.js builds the nine boxes around the input right after this render, and moving
+  // the input takes its focus away: focus again once they exist (the input hands it to the first box).
+  if (state.manualOpen) setTimeout(() => _pwScanFocus(orderId, 'pw-order-scan'), 0);
 }
 function pwSubmitManualScan(orderId) {
   if (!_puRequire('prepare')) return;
@@ -109737,6 +109988,9 @@ function _pwUpdateWork(host, markup, sameOrder) {
     if(current.matches('[data-as-preparation]')&&current.dataset.asPreparation===next.dataset.asPreparation&&current.dataset.asView===next.dataset.asView)return;
     // A locally typed comment is not part of the server-rendered markup.
     if (current.matches('textarea,[contenteditable="true"]')) return;
+    // The open manual code entry is rebuilt by barcode-input.js (nine boxes around the input): a
+    // re-render must keep it as it is, or the typed digits and the widget's submit check are lost.
+    if (current.matches('.pw-manual-form') && next.matches('.pw-manual-form')) return;
     for (const attr of [...current.attributes]) if (!next.hasAttribute(attr.name)) current.removeAttribute(attr.name);
     for (const attr of [...next.attributes]) if (current.getAttribute(attr.name) !== attr.value) current.setAttribute(attr.name, attr.value);
     syncChildren(current, next);
@@ -109876,25 +110130,28 @@ function _pwRenderWork() {
         <div class="pw-item-pic">
           ${productThumbHtml(_pwItemImgUrl(it), it.name, '')}
           ${canBarcodePick ? '<span class="pw-scan-check" aria-hidden="true">✓</span>' : ''}
+          ${nextPick ? `<span class="pws-next" aria-hidden="true">${currentLang === 'en' ? 'Scan now' : 'امسح الآن'}</span>` : ''}
           <!-- «2 ×» — read-only by construction: a div, never a control. Anchored to
                the photo because the product and its count are one fact, and the digit
                is the largest thing on the card: misreading it is the error this whole
                screen exists to prevent. -->
-          <div class="pw-mult" aria-label="${esc(t('puQtyLabel'))} ${fmtN(qty)}">
-            <span class="pw-mult-n">${fmtN(qty)}</span><span class="pw-mult-x" aria-hidden="true">×</span>
+          <div class="pw-mult pw-location-toggle" role="button" tabindex="0" onclick="pwToggleItemLocation(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pwToggleItemLocation(this)}" aria-expanded="${locationOpen}" aria-label="${esc(t('puQtyLabel'))} ${fmtN(qty)} · ${esc(currentLang === 'en' ? 'show warehouse location' : 'عرض موقع المخزن')}" title="${esc(currentLang === 'en' ? 'Show warehouse location' : 'عرض موقع المخزن')}">
+            <span class="pw-mult-q" dir="ltr"><span class="pw-mult-n">${fmtN(qty)}</span><span class="pw-mult-x" aria-hidden="true">×</span></span><span class="pw-mult-u" aria-hidden="true">${currentLang === 'en' ? (qty === 1 ? 'unit' : 'units') : (qty === 1 ? 'قطعة' : qty === 2 ? 'قطعتان' : qty <= 10 ? 'قطع' : 'قطعة')}</span>
           </div>
         </div>
         <div class="pw-item-body">
           <div class="pw-item-id">
             ${nextPick ? `<span class="pw-next-label">${currentLang === 'en' ? 'Scan next' : 'امسح الآن'}</span>` : ''}
-            <div class="pw-item-title-line"><div class="pw-item-name">${esc(it.name||'—')}</div><button type="button" class="pw-location-toggle" onclick="pwToggleItemLocation(this)" aria-label="${esc(currentLang === 'en' ? `Show location for ${it.name || 'product'}` : `عرض موقع ${it.name || 'الصنف'}`)}" aria-expanded="${locationOpen}" title="${esc(currentLang === 'en' ? 'Show warehouse location' : 'عرض موقع المخزن')}">${_pwLocationPin}</button></div>
-            ${it.code ? `<div class="pw-item-code">${esc(t('puCodeLabel'))} <bdi>${esc(it.code)}</bdi></div>` : ''}
+            <div class="pw-item-title-line"><div class="pw-item-name">${esc(it.name||'—')}</div></div>
           </div>
+          <div class="pws-meta">
+            ${it.code ? `<div class="pw-item-code">${esc(t('puCodeLabel'))} <bdi>${esc(it.code)}</bdi></div>` : ''}
           <div class="pw-item-foot">
             <div class="pw-item-money">
-              <span>${esc(t('puUnitPriceLabel'))} <b>${fmtJT(unit)}</b>${_bundlePriceHtml(it)}</span>
+              <span class="pws-unit-price">${esc(t('puUnitPriceLabel'))} <b>${fmtJT(unit)}</b>${_bundlePriceHtml(it)}</span>
               <span>${esc(t('puTotalLabel'))} <b>${fmtJT(qty*unit)}</b></span>
             </div>
+          </div>
           </div>
           ${canBarcodePick && it.lineId ? _pwUnitScanHtml(o, it, pickState) : ''}
         </div>
@@ -109953,6 +110210,15 @@ function _pwRenderWork() {
           <span data-pw-notes-alert>${_pwNotesAlertHtml(o)}</span>
         </div>
       </div>
+      <!-- The scan bar sits in the header's empty middle (owner): next item · scanner · remaining. -->
+        ${canBarcodePick ? `<section class="pws-station is-in-head">
+        ${canBarcodePick ? `<div class="pw-barcode-tools">
+          ${_pwScanIntroHtml(o, pickState)}
+          ${(pickState?.last?.unit || (pickState?.summary?.lines || []).some(line => (line.units || []).some(unit => ['picking','prepared'].includes(unit.status)))) ? _pwUndoScanButtonHtml(o, pickState) : ''}
+          ${_pwScanGuidanceHtml(pickState)}
+          ${pickState?.error ? `<small class="pw-pick-error">${esc(pickState.error)}</small>` : ''}
+        </div>` : ''}
+        </section>` : ''}
       ${colType === 'prep' ? (() => {
         // Locked until every piece is scanned or marked «تجهيز بدون مسح». It unlocks
         // with a tick (once per order), then the usual approve → Bosta flow runs.
@@ -109972,10 +110238,10 @@ function _pwRenderWork() {
       <button type="button" id="puco-tick-wrap-${esc(o._id)}" class="pw-tickhead pw-head-tick${isDone?' is-done':''}${scanReady?' is-scan-ready':''}${locked?' is-locked':''}${unlockNow?' pw-tick-unlock':''}"
         aria-pressed="${isDone?'true':'false'}" ${locked ? `disabled data-locked="1" title="${esc(lockTip)}"` : ''}
         data-pu-edit="prepare" onclick="pucoTickOrder('${esc(o._id)}',${isDone?'false':'true'})">
-        <span class="pw-tickhead-c" id="puco-tick-circle-${esc(o._id)}">
+        <span class="pw-tickhead-c" id="puco-tick-circle-${esc(o._id)}"${locked && pickState?.summary && need ? ` style="--pw-tick-p:${Math.round(Math.min(handled, need) / need * 100)}%"` : ''}>
           ${isDone || scanReady ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
         </span>
-        <span id="puco-tick-lbl-${esc(o._id)}">${isDone ? esc(t('puTickDone')) : scanReady ? (currentLang === 'en' ? 'Approve preparation' : 'اعتماد التحضير') : esc(t('puTickDo'))}</span>
+        <span id="puco-tick-lbl-${esc(o._id)}" title="${esc(isDone ? t('puTickDone') : scanReady ? (currentLang === 'en' ? 'Approve preparation' : 'اعتماد التحضير') : t('puTickDo'))}">${isDone ? esc(t('puTickDone')) : scanReady ? (currentLang === 'en' ? 'Approve' : 'اعتماد التحضير') : (currentLang === 'en' ? 'Prepare' : 'تحضير')}</span>
         ${locked && pickState?.summary ? `<span class="pw-tick-count"><bdi>${fmtN(Math.min(handled, need))}/${fmtN(need)}</bdi></span>` : ''}
       </button>`; })() : ''}
       ${scanReady && (pickState.summary.lines || []).some(line => Number(line.skippedCount) > 0) ? `<p class="pw-manual-review-note" role="status">${esc(t('puManualReviewNote'))}</p>` : ''}
@@ -109987,20 +110253,14 @@ function _pwRenderWork() {
          وارتفاعٌ يُقتطع من الأصناف. الفصل عمودياً يُنهي الاثنين ويجعل الحدّ
          بين «ما يُقرأ» و«ما يُجهَّز» حدّاً بصرياً صريحاً. -->
     <div class="pw-body2">
-      <aside class="pw-side">${window.AfterSales?.preparationDetails(o)||''}${_pwNotesHtml(o)}</aside>
+      <aside class="pw-side">${colType === 'prep' && window.SouliaPrepBench ? window.SouliaPrepBench.html(o, pickState) : ''}${window.AfterSales?.preparationDetails(o)||''}${_pwNotesHtml(o)}</aside>
       <div class="pw-items-wrap">
+        ${_pwPrepEditNoticeHtml(o)}
         <div class="pw-items-bar">
           <span class="pw-items-title">${esc(t('puItemsHeader'))}</span>
           <span class="pw-items-sub">${t('puItemsUnitsSub',{items:fmtN(items.length),units:fmtN(units)})}</span>
         </div>
-        ${_pwPrepEditNoticeHtml(o)}
-        ${canBarcodePick ? `<div class="pw-barcode-tools">
-          ${_pwScanIntroHtml(o, pickState)}
-          ${(pickState?.last?.unit || (pickState?.summary?.lines || []).some(line => (line.units || []).some(unit => ['picking','prepared'].includes(unit.status)))) ? _pwUndoScanButtonHtml(o, pickState) : ''}
-          ${_pwScanGuidanceHtml(pickState)}
-          ${pickState?.error ? `<small class="pw-pick-error">${esc(pickState.error)}</small>` : ''}
-        </div>` : ''}
-        <div class="pw-grid">${itemCards}</div>
+        <div class="pw-grid ${items.length >= 9 ? 'pws-list' : items.length >= 5 ? 'pws-md' : 'pws-lg'}" style="--pws-n:${Math.max(1, Math.min(items.length, 8))}">${itemCards}</div>
       </div>
     </div>
 
@@ -110013,24 +110273,24 @@ function _pwRenderWork() {
         const pr = _awbPrintsOf(o._id), lp = pr[pr.length - 1];
         const ttl = lp ? t('awbMarkTitle',{n:fmtN(pr.length),when:_awbWhen(lp.at),by:lp.by||'—'}) : t('awbPrintBtn');
         return `<button type="button" class="pw-abtn is-icon${pr.length ? ' is-printed' : ''}" onpointerenter="_awbPrepareSoon('${esc(o._id)}')" data-pu-edit="bosta" onclick="printBostaAwb('${esc(o._id)}')" title="${esc(ttl)}" aria-label="${esc(t('awbPrintBtn'))}">
-        ${_AWB_PRINTER_SVG.replace('width="12" height="12"','width="16" height="16"')}${pr.length ? `<span class="pw-abtn-badge">${pr.length > 1 ? fmtN(pr.length) : '✓'}</span>` : ''}
+        ${_AWB_PRINTER_SVG.replace('width="12" height="12"','width="16" height="16"')}<span class="pws-lbl">${esc(t('awbPrintBtn'))}</span>${pr.length ? `<span class="pw-abtn-badge">${pr.length > 1 ? fmtN(pr.length) : '✓'}</span>` : ''}
       </button>`; })() : ''}
       <button type="button" class="pw-abtn is-icon" onclick="pucoShowInvoice('${esc(o._id)}')" title="${esc(t('puViewInvoice'))}" aria-label="${esc(t('puViewInvoice'))}">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><span class="pws-lbl">${esc(t('puViewInvoice'))}</span>
       </button>
       <button type="button" class="pw-abtn is-icon" onclick="pwOpenMoreMenu(event,'${esc(o._id)}')" title="${esc(t('pwMore'))}" aria-label="${esc(t('pwMore'))}" aria-haspopup="menu">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg><span class="pws-lbl">${esc(t('pwMore'))}</span>
       </button>
       ${colType === 'ready' ? _puReadyReturnButtonsHtml(o) : ''}
       ${colType === 'prep' ? `
       <div class="pw-transfer-actions">
       <button type="button" class="pw-abtn is-go" ${checkedOrders.length ? '' : 'disabled'} data-pu-edit="move" onclick="pucoMoveGroupToReady()">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" rx="2"/><path d="M16 8h4l3 3v5h-7V8z"/></svg>
-        ${esc(checkedOrders.length === 1
-          ? t('puMoveSingleToPickup',{ref:checkedOrders[0].ref||'—'})
+        <span title="${esc(checkedOrders.length === 1 ? t('puMoveSingleToPickup',{ref:checkedOrders[0].ref||'—'}) : checkedOrders.length ? t('puMoveGroupToPickup',{n:fmtN(checkedOrders.length)}) : t('puPrepareOrdersFirst'))}">${checkedOrders.length === 1
+          ? `${esc(currentLang === 'en' ? 'To Ready' : 'نقل للجاهز')} <bdi class="pws-go-ref">#${esc(checkedOrders[0].ref||'—')}</bdi>`
           : checkedOrders.length
-            ? t('puMoveGroupToPickup',{n:fmtN(checkedOrders.length)})
-            : t('puPrepareOrdersFirst'))}
+            ? esc(currentLang === 'en' ? `Move ${checkedOrders.length} to Ready` : `نقل ${fmtN(checkedOrders.length)} للجاهز`)
+            : esc(t('puPrepareOrdersFirst'))}</span>${checkedOrders.length ? '<svg class="pws-go-arrow" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>' : ''}
       </button>
       </div>` : ''}
     </div>`;
@@ -110120,7 +110380,11 @@ function pwSearchKeydown(e) {
 function _pwSiblingNoteHtml(o) {
   // ⚠ In the split runtime this is a lazy bridge that returns a Promise until the Shopify
   //   module has loaded — opening the workspace first threw «.filter is not a function».
-  const raw = _unshippedSiblingsFor(o.phone, o._id, _unshippedSiblingIndex());
+  //   The two bridges can also resolve at different moments: the index may still be a Promise
+  //   when the lookup is already real («idx.get is not a function»). Skip the note until both are.
+  const idx = _unshippedSiblingIndex();
+  if (!idx || typeof idx.get !== 'function') return '';
+  const raw = _unshippedSiblingsFor(o.phone, o._id, idx);
   const sibs = Array.isArray(raw) ? raw.filter(s => s.kind === 'tx') : [];
   if (!sibs.length) return '';
   const isEn = currentLang === 'en';
@@ -116947,7 +117211,8 @@ function _spPeekHtml(o) {
           ${pendAmt > 0 ? `<small>${isEn ? 'After approval' : 'بعد الاعتماد'} <bdi>${fmtJ(Math.max(0, total - (deposit || 0) - pendAmt))}</bdi></small>` : ''}</div>
       </div>
       <div class="sp-pk-meter" role="img" aria-label="${escHtml((isEn ? 'Paid ' : 'مدفوع ') + pay.pct + '%' + (pendAmt > 0 ? (isEn ? ', more in review' : '، ومبلغ قيد المراجعة') : ''))}"><i style="width:${pctA}%"></i>${pctP > 0 ? `<i class="is-pend" style="width:${pctP}%"></i>` : ''}</div>
-      ${metaChips ? `<div class="sp-pk-m-meta">${metaChips}</div>` : ''}
+      ${o.checkoutPayment?.gateway ? `<div class="sp-pk-ckp"><small>${esc(_checkoutPayHead())}</small>${_checkoutPayHtml(o.checkoutPayment)}</div>` : ''}
+      ${metaChips ?`<div class="sp-pk-m-meta">${metaChips}</div>` : ''}
       ${window.SouliaPaymob ? SouliaPaymob.orderBannerHtml(o) : ''}
       ${_spPeekReceiptsHtml(o,false,true)}
     </section>`;
@@ -121084,9 +121349,28 @@ function _spReceiptCustomerMessage(o,r) {
     `💰 الإجمالي: ${money(o.total)}`,
     pending ? `💳 المدفوع: ${money(r.amount)}` : `💳 المدفوع: ${money(d.deposit)}`];
   if (pending && d.deposit > 0) lines.push(`✅ المدفوع المعتمد: ${money(d.deposit)}`);
-  lines.push(`💵 المتبقي: ${money(Math.max(0,(Number(o.total)||0)-d.deposit-(pending ? Number(r.amount)||0 : 0)))}`,
-    '', 'يُسدَّد المبلغ المتبقي عند الاستلام.', '⏳ التجهيز المتوقع: من 7 إلى 10 أيام بعد تأكيد الطلب، وقد يجهز قبل ذلك.', '', 'شكرًا لثقتك في Soulia. 💚');
+  const remaining = Math.max(0,(Number(o.total)||0)-d.deposit-(pending ? Number(r.amount)||0 : 0));
+  // Fully paid → say so and name how it was paid; nothing is collected at the door.
+  let payLine = 'يُسدَّد المبلغ المتبقي عند الاستلام.';
+  if (remaining < 0.005) {
+    const methods = [...new Set([...Object.keys(d.byMethod), ...(pending && r.method ? [r.method] : [])].filter(Boolean))];
+    const ways = methods.map(_spCustomerPayWay).join(' و');
+    payLine = `✅ تم سداد قيمة الطلب بالكامل${ways ? ` عبر ${ways}` : ''}، ولا يوجد أي مبلغ مستحق عند الاستلام.`;
+  }
+  lines.push(`💵 المتبقي: ${money(remaining)}`,
+    '', payLine, '⏳ التجهيز المتوقع: من 7 إلى 10 أيام بعد تأكيد الطلب، وقد يجهز قبل ذلك.', '', 'شكرًا لثقتك في Soulia. 💚');
   return lines.join('\n');
+}
+
+/* The customer's words for a vault/method: the message is always Arabic, and a
+   customer copy never names the payment gateway. */
+function _spCustomerPayWay(m) {
+  const v = String(m || '').trim();
+  if (/^insta ?pay$/i.test(v) || v === 'انستاباي' || v === 'إنستاباي') return 'إنستاباي';
+  if (v === 'كاش') return 'الدفع النقدي';
+  if (/^paymob$/i.test(v)) return 'الدفع الإلكتروني';
+  if (v !== 'كاش' && /كاش$/.test(v)) return `محفظة ${v} الإلكترونية`;
+  return v;
 }
 
 async function _spCopyReceiptMessage(btn) {
@@ -125106,13 +125390,16 @@ function _spRenderHistoryTab() {
 <script src="/admin-team-home.js?v=20261109-cascade"></script>
 <script src="/daily-orders-analysis.js?v=20261111-multi-month-values"></script>
 <script src="/sales-overview.js?v=20261111-multi-month-values"></script>
-<script src="/shopify-edit-approvals.js?v=20261205-decide"></script>
+<script src="/shopify-edit-approvals.js?v=20261211-rowmark"></script>
 <link rel="stylesheet" href="/bosta-pickup.css?v=20261024-add-orders">
 <link rel="stylesheet" href="/customer-service-layout.css">
 <script src="/bosta-pickup.js?v=20261114-join-pickup"></script>
 <script src="/pickup-daily-shipping.js?v=20261129-pickup-wording"></script>
 <script src="/awb-preview.js?v=20261024"></script>
 <script src="/pickup-ready-return.js?v=20261129-void-awb"></script>
+<script src="/packaging-suggest.js?v=20261210-pack"></script>
+<script src="/prep-bench.js?v=20261210-bench"></script>
+<script src="/packaging-settings.js?v=20261210-pack"></script>
 <script src="/notification-settings.js?v=20261129-device-resync"></script>
 <script src="/roles-permissions.js?v=20261206-staffplan"></script>
 <script src="/announcements.js?v=4"></script>
@@ -125180,8 +125467,8 @@ function _spRenderHistoryTab() {
 <script src="/purchase-receiving.js?v=20261103-warehouse-route"></script>
 <link rel="stylesheet" href="/sales-scanner.css?v=20261112-scan-gate">
 <script src="/sales-scanner.js?v=20261123-scan-audio"></script>
-<link rel="stylesheet" href="/purchase-scan-receive.css?v=20261129-1">
-<script src="/purchase-scan-receive.js?v=20261129-1"></script>
+<link rel="stylesheet" href="/purchase-scan-receive.css?v=20261211-6">
+<script src="/purchase-scan-receive.js?v=20261211-6"></script>
 <link rel="stylesheet" href="/purchase-form.css?v=20261116-2">
 <script src="/invoice-image-upload.js?v=20261206-title"></script>
 <link rel="stylesheet" href="/expense-payees.css?v=20261126-1">

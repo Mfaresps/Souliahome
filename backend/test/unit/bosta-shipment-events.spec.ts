@@ -52,6 +52,39 @@ describe('shipment history — shipmentEvents', () => {
   });
 });
 
+describe('a deleted shipment keeps the order where it was on the board', () => {
+  const deleteVia = async (path: 'webhook' | 'sync', pickupStatus: string, extra: any = {}) => {
+    const tx = { _id: 't1', bostaOrderId: 'B1', bostaTrackingNumber: 'T1', bostaStatus: 'CREATED', pickupStatus, pickupRef: '601-12SEP', ...extra };
+    const { svc, updates } = makeSvc(tx);
+    if (path === 'webhook') {
+      await svc.applyDeliveryUpdate('t1', tx, { isDeleted: true }, 'webhook');
+    } else {
+      svc.request = jest.fn(async () => { const e: any = new Error('Delivery not found'); e.statusCode = 404; throw e; });
+      await svc.syncStatus('t1');
+    }
+    return updates[0];
+  };
+
+  for (const path of ['webhook', 'sync'] as const) {
+    it(`${path}: an order still in preparation stays in its preparation group`, async () => {
+      const u = await deleteVia(path, 'Preparing');
+      expect(u.bostaStatus).toBe('DELETED');
+      expect(u.bostaOrderId).toBe('');
+      expect(u).not.toHaveProperty('pickupStatus');
+      expect(u).not.toHaveProperty('pickupRef');
+    });
+    it(`${path}: a ready order stays ready`, async () => {
+      expect(await deleteVia(path, 'Ready')).not.toHaveProperty('pickupStatus');
+      expect(await deleteVia(path, 'Picked-Up')).not.toHaveProperty('pickupStatus');
+    });
+    it(`${path}: an order the board had marked shipped comes back to ready`, async () => {
+      const u = await deleteVia(path, 'Shipped', { shippedAt: '2026-12-10T10:00:00.000Z' });
+      expect(u.pickupStatus).toBe('Ready');
+      expect(u.shippedAt).toBeNull();
+    });
+  }
+});
+
 describe('createOrder — sent vs resent', () => {
   function run(tx: any) {
     const { svc, updates } = makeSvc(tx);

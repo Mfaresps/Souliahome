@@ -204,6 +204,10 @@ export class ShopifyOrder {
   @Prop({ type: [String], default: undefined })
   shopifyDiscountCodes?: string[];
 
+  /** The payment method the customer chose at Shopify checkout (checkout-payment.util.ts) — display only. */
+  @Prop({ type: Object, default: null })
+  checkoutPayment: Record<string, any> | null;
+
   @Prop({ default: '' })
   discountType: string; // 'percent' | 'fixed'
 

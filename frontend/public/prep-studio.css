@@ -1,0 +1,773 @@
+/* Prep workspace — full screen (owner, Dec 10, 2026). Layout and look only: every id, function and
+   button of the workspace is unchanged. Loaded LAST, every rule scoped to the prep window.
+   RTL order: orders list (start) · products (middle, the largest) · packing + instructions (end).
+   The scanner is ONE slim row above the products (owner: «Scan next» was too big). */
+
+/* ── Full screen ───────────────────────────────────────────────────────── */
+#pu-card-orders-modal[data-workspace="prep"] { padding: 0; align-items: stretch; justify-content: stretch; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-shell {
+  width: 100%; max-width: none; height: 100dvh; max-height: none;
+  border-radius: 0; box-shadow: none; background: var(--bg-alt);
+}
+#pu-card-orders-modal[data-workspace="prep"] .pw-top { background: var(--surface); padding: 10px 20px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-body { grid-template-columns: 290px minmax(0, 1fr); }
+#pu-card-orders-modal[data-workspace="prep"] .pw-work { background: var(--bg-alt); }
+
+/* ── Orders list ───────────────────────────────────────────────────────── */
+#pu-card-orders-modal[data-workspace="prep"] .pw-nav { background: var(--surface); }
+#pu-card-orders-modal[data-workspace="prep"] .pw-nav-list { padding: 10px; gap: 8px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-ocard { border-radius: 10px; padding: 10px 12px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-ocard.is-sel { box-shadow: 0 0 0 1px var(--pw-accent, var(--accent)); }
+
+/* ── Order header: one white band ──────────────────────────────────────── */
+#pu-card-orders-modal[data-workspace="prep"] .pw-work-head.pw-head-compact {
+  margin: 14px 18px 0; padding: 12px 18px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface); gap: 10px 24px; flex-wrap: wrap;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-cust-refno { font-size: 1.55rem; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-cust-name { font-size: 1.08rem; font-weight: 600; border-inline-start: 0; padding-inline-start: 4px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-cust-meta { font-size: .8rem; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-cust-money { gap: 6px 22px; margin-top: 6px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-cm { flex-direction: column; align-items: flex-start; gap: 1px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-cm>span { font-size: .72rem; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-cm>b { font-size: 1.02rem; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-head-tick { min-height: 48px; padding: 0 22px 0 18px; font-size: .95rem; }
+
+/* ── Body: products (middle) + side column (packing, instructions) ─────── */
+#pu-card-orders-modal[data-workspace="prep"] .pw-body2 { grid-template-columns: minmax(0, 1fr) 310px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side { background: transparent; border-inline-start: 0; padding: 14px 18px 18px 6px; }
+html[dir="ltr"] #pu-card-orders-modal[data-workspace="prep"] .pw-side { padding: 14px 6px 18px 18px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side > .pwb { margin-bottom: 12px; border-radius: 14px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-items-wrap { padding: 14px 18px 24px; }
+
+/* ── Scanner: ONE slim row — next item · scan field · counters · remaining ─ */
+#pu-card-orders-modal[data-workspace="prep"] .pws-station { margin-bottom: 16px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station > .pw-barcode-tools { margin: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 1.3fr) auto auto; align-items: center;
+  column-gap: 16px; row-gap: 8px; width: 100%; box-sizing: border-box; padding: 10px 14px;
+  border-radius: 14px; background: var(--surface); overflow: hidden;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > * { grid-column: 1 / -1; margin: 0; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-station-main { display: contents; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-target {
+  grid-column: 1; grid-row: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-eyebrow { font-size: .7rem; font-weight: 700; color: var(--pw-accent, #22684b); }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-target > strong { max-width: 100%; font-size: 1rem; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-target > small { font-size: .74rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-reader-bar {
+  grid-column: 2; grid-row: 1; min-height: 44px; padding: 0 6px 0 12px; gap: 10px; flex-wrap: nowrap;
+  border: 2px solid var(--pw-accent, #22684b); border-radius: 11px; background: var(--surface);
+}
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-reader-bar { padding: 0 12px 0 6px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-reader-bar strong { flex: 1; font-size: .86rem; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-toggle { min-height: 32px; font-size: .78rem; white-space: nowrap; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-scan-overview {
+  grid-column: 3; grid-row: 1; display: flex; flex-direction: column; gap: 0; padding: 0; border: 0; background: transparent;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-scan-overview > span { flex: none; flex-direction: row; align-items: baseline; gap: 5px; padding: 0; margin: 0; font-size: .72rem; white-space: nowrap; border: 0; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-scan-overview b { font-size: .88rem; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-remaining {
+  grid-column: 4; grid-row: 1; display: flex; flex-direction: column; align-items: center; line-height: 1.05;
+  padding-inline-start: 14px; border-inline-start: 1px solid var(--pw-divider, var(--border));
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-remaining b { font: 700 1.7rem/1 Inter, system-ui, sans-serif; color: var(--text); }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-remaining span { font-size: .68rem; color: var(--muted); }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-scan-progress {
+  position: static; display: block; width: auto; height: 5px; border: 0; border-radius: 5px; overflow: hidden; clip-path: none;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-scan-feedback { border-radius: 9px; border-top: 0; }
+
+/* Manual code entry: the nine boxes, the mode switch and «تحقق» on one line, the hint under it. */
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form {
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 11px; background: var(--bg-alt);
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form > label { display: block; margin-bottom: 6px; font-size: .76rem; color: var(--muted); }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form > div { display: flex; align-items: flex-start; gap: 10px; flex-wrap: nowrap; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form .bm-code-entry {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; flex: 1 1 auto; min-width: 0;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form .bm-code-slots {
+  display: inline-flex; align-items: center; gap: 4px; direction: ltr; padding: 4px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form .bm-code-prefix { font: 700 .95rem Inter, system-ui, sans-serif; color: var(--pw-accent, #22684b); padding: 0 4px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form .bm-code-cell {
+  width: 30px; height: 38px; min-width: 0; min-height: 0; padding: 0; text-align: center; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text);
+  font: 700 1.05rem Inter, system-ui, sans-serif;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form .bm-code-cell:focus { outline: none; border-color: var(--pw-accent, #22684b); box-shadow: 0 0 0 2px color-mix(in srgb, var(--pw-accent, #22684b) 25%, transparent); }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form .bm-code-dash { color: var(--muted); padding: 0 1px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form .bm-code-toggle {
+  min-height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: .78rem; cursor: pointer;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form .bm-code-hint { flex-basis: 100%; font-size: .72rem; color: var(--muted); }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form .bm-code-hint[data-level="error"] { color: #b42318; font-weight: 600; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form .bm-code-raw input { min-height: 40px; width: min(320px, 100%); box-sizing: border-box; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form > div > button[type="submit"] {
+  min-height: 40px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--pw-accent, #22684b); color: #fff; font: inherit; font-size: .84rem; font-weight: 700; cursor: pointer;
+}
+
+/* ── Items title ───────────────────────────────────────────────────────── */
+#pu-card-orders-modal[data-workspace="prep"] .pw-items-bar { margin-bottom: 12px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-items-title { font-size: 1.05rem; font-weight: 700; }
+
+/* ── Product cards: large, centred; the whole photo in a square frame ──── */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-items-wrap .pw-grid {
+  /* as many columns as fit, each at least 240px; the grid is never wider than N cards of 400px, centred */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; align-items: stretch;
+  max-width: calc(var(--pws-n, 4) * 400px + (var(--pws-n, 4) - 1) * 16px); margin-inline: auto;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-md {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  max-width: calc(var(--pws-n, 4) * 300px + (var(--pws-n, 4) - 1) * 16px);
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list { max-width: none; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid > .pw-item,
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid > .pw-item-scannable,
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid > .pw-item-scannable:only-child {
+  display: block; width: auto; max-width: none; justify-self: stretch; padding: 0; min-height: 0;
+  border-radius: 14px; background: var(--surface); overflow: hidden; transition: border-color .2s, box-shadow .2s;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid > .pw-item.is-next-pick {
+  border-color: var(--pw-accent, var(--accent)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--pw-accent, var(--accent)) 22%, transparent);
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid > .pw-item.is-next-pick::after { display: none; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid > .pw-item.is-picked { border-color: color-mix(in srgb, var(--pw-accent, var(--accent)) 40%, var(--border)); }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-flipper { height: 100%; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-front { display: flex; flex-direction: column; align-items: stretch; gap: 0; min-height: 0; height: 100%; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic {
+  display: block; position: relative; width: auto; max-width: none; height: auto; aspect-ratio: 1 / 1; max-height: 380px; min-height: 0; margin: 0;
+  border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: #f6f4ef; overflow: hidden; flex: none;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .product-thumb {
+  position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; background: transparent; box-shadow: none; aspect-ratio: auto;
+}
+/* FIT: the whole photo, never cropped; a square product photo fills the square frame. */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .product-thumb img { width: 100%; height: 100%; object-fit: contain; object-position: center; background: #f6f4ef; transition: opacity .3s; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .tx-item-img-fallback { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: #a9a294; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .tx-item-img-fallback svg { width: 64px; height: 64px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item.is-picked .pw-item-pic .product-thumb img { opacity: .55; }
+/* «1 ×» — large, on the photo's top corner */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pw-mult {
+  display: inline-flex; align-items: baseline; gap: 3px; position: absolute; inset-block-start: 10px; inset-block-end: auto;
+  padding: 3px 12px; border: 0; border-radius: 10px; background: #1d2924; color: #fff; box-shadow: 0 2px 6px #0003; z-index: 2;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-mult-n { font: 700 1.45rem/1.1 Inter, system-ui, sans-serif; color: #fff; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-mult-x { font-size: .9rem; color: #fff; opacity: .8; }
+/* «امسح الآن» — on the other top corner */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-next {
+  position: absolute; inset-block-start: 10px; z-index: 2; padding: 4px 12px; border-radius: 20px;
+  background: var(--pw-accent, #22684b); color: #fff; font-size: .8rem; font-weight: 700; line-height: 1.4;
+}
+/* ⚠ The photo box is left-to-right (for «1 ×»), so start/end flip inside it: physical sides per page direction. */
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pw-mult { left: 10px; right: auto; }
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-next { right: 10px; left: auto; }
+html[dir="ltr"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pw-mult { right: 10px; left: auto; }
+html[dir="ltr"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-next { left: 10px; right: auto; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-next-label { display: none; }
+/* Done: a large check over the photo */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-scannable .pw-scan-check {
+  top: 50%; inset-inline-start: 50%; inset-inline-end: auto; width: 60px; height: 60px; font-size: 30px;
+  transform: translate(50%, -50%); border: 0; background: var(--pw-accent, #22684b); color: #fff; z-index: 2;
+}
+html[dir="ltr"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-scannable .pw-scan-check { transform: translate(-50%, -50%); }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-scannable.is-picked .pw-scan-check { opacity: 1; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-name { font-size: 1rem; font-weight: 700; line-height: 1.4; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-code { font-size: .74rem; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-code bdi { display: inline-block; padding: 1px 7px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-family: Inter, system-ui, sans-serif; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-foot .pw-item-money { font-size: .76rem; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row { margin-top: auto; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-skip-actions button { min-height: 38px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-back { border-radius: 14px; }
+
+/* Many items (9+): one short row per product — small photo, details, scan box beside them. */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item-front { flex-direction: row; align-items: stretch; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item .pw-item-pic { width: 112px; aspect-ratio: 1 / 1; max-height: none; align-self: flex-start; border-bottom: 0; border-inline-end: 1px solid var(--border); }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item .pw-mult-n { font-size: 1.1rem; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item .pw-item-pic .pw-mult { inset-block-start: 6px; padding: 1px 8px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pws-next { inset-block-start: auto; inset-block-end: 6px; padding: 2px 8px; font-size: .7rem; }
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item .pw-item-pic .pw-mult { left: 6px; }
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pws-next { right: 6px; }
+html[dir="ltr"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item .pw-item-pic .pw-mult { right: 6px; }
+html[dir="ltr"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pws-next { left: 6px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item-scannable .pw-scan-check { width: 38px; height: 38px; font-size: 20px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item-body {
+  padding: 10px 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); grid-template-rows: auto 1fr; column-gap: 16px; row-gap: 4px; align-items: start;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item-id { grid-column: 1; grid-row: 1; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pws-meta { grid-column: 1; grid-row: 2; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-unit-scan-row { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
+
+/* ── Bottom bar: labelled buttons, the move at the end ─────────────────── */
+#pu-card-orders-modal[data-workspace="prep"] .pw-actions { padding: 10px 20px; gap: 8px; background: var(--surface); box-shadow: 0 -6px 16px #1d29240d; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-abtn.is-icon { width: auto; height: 40px; padding: 0 14px; gap: 7px; color: var(--text); }
+#pu-card-orders-modal[data-workspace="prep"] .pw-abtn.is-icon.is-printed { color: #087b49; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-lbl { font-size: .84rem; font-weight: 500; white-space: nowrap; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-transfer-actions { margin-inline-start: auto; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-abtn.is-go { min-height: 44px; padding: 0 20px; font-size: .9rem; }
+
+/* ── Narrower screens ──────────────────────────────────────────────────── */
+@media (max-width: 1360px) {
+  #pu-card-orders-modal[data-workspace="prep"] .pw-body { grid-template-columns: 260px minmax(0, 1fr); }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-body2 { grid-template-columns: minmax(0, 1fr) 270px; }
+}
+@media (max-width: 1240px) {
+  /* scanner: next item + counters on the first line, the scan field full width under them */
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station { grid-template-columns: minmax(0, 1fr) auto auto; }
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-scan-overview { grid-column: 2; }
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-remaining { grid-column: 3; }
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-reader-bar { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 1100px) {
+  #pu-card-orders-modal[data-workspace="prep"] .pws-lbl { display: none; }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-abtn.is-icon { width: 40px; padding: 0; }
+  #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item-body { grid-template-columns: minmax(0, 1fr); }
+  #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-unit-scan-row { grid-column: 1; grid-row: auto; }
+}
+@media (max-width: 1040px) {
+  #pu-card-orders-modal[data-workspace="prep"] .pw-body2 { grid-template-columns: minmax(0, 1fr); }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-side { padding: 12px 14px 0; }
+}
+/* Phones (≤860px, the workspace's own breakpoint): one panel at a time, as before. */
+@media (max-width: 860px) {
+  #pu-card-orders-modal[data-workspace="prep"] .pw-body { grid-template-columns: minmax(0, 1fr); }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-actions { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-transfer-actions { flex-basis: 100%; margin: 0; }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-transfer-actions .pw-abtn.is-go { width: 100%; justify-content: center; }
+}
+@media (max-width: 760px) {
+  #pu-card-orders-modal[data-workspace="prep"] .pw-work-head.pw-head-compact { margin: 10px 10px 0; padding: 12px; }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-items-wrap { padding: 12px 10px 18px; }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-cust-refno { font-size: 1.3rem; }
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-scan-overview { display: none; }
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station { grid-template-columns: minmax(0, 1fr) auto; }
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-remaining { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item, #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item img { transition: none; }
+}
+
+@media (max-width: 760px) {
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form > div { flex-wrap: wrap; }
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-form .bm-code-cell { width: 24px; height: 34px; }
+}
+
+/* ══ Round 3 (owner, Dec 10, 2026) ═══════════════════════════════════════════════════════════ */
+
+/* Graph-paper dots behind the whole preparation area. */
+#pu-card-orders-modal[data-workspace="prep"] .pw-work {
+  background-color: #f3f5f2;
+  background-image: radial-gradient(circle, #c6cec7 1px, transparent 1.3px);
+  background-size: 18px 18px;
+}
+body.dark-mode #pu-card-orders-modal[data-workspace="prep"] .pw-work { background-color: #161c18; background-image: radial-gradient(circle, #34403a 1px, transparent 1.3px); }
+
+/* ── Order card: the number leads, the customer under it, the total small ── */
+#pu-card-orders-modal[data-workspace="prep"] .pw-ocard { gap: 4px; padding: 12px 14px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-ocard .pw-oc-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-ocard .pw-oc-ref {
+  padding: 0; border: 0; background: none; box-shadow: none; color: var(--text);
+  font: 800 1.3rem/1.15 Inter, system-ui, sans-serif; letter-spacing: -.01em; direction: ltr; unicode-bidi: isolate;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pw-ocard .pw-oc-total { font-size: .76rem; font-weight: 500; color: var(--muted); white-space: nowrap; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-ocard .pw-oc-total * { font-weight: 500; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-ocard .pw-oc-name { font-size: .92rem; font-weight: 600; color: var(--text); line-height: 1.35; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-oc-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 2px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-oc-chips .pu-card-tags { display: contents; }
+/* «استبدال / استرجاع»: a simple mark — small icon + word in blue, no filled pill (owner) */
+#pu-card-orders-modal[data-workspace="prep"] .pws-oc-chips .as-order-type {
+  display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 0; border: 0; border-radius: 0;
+  background: none; box-shadow: none; color: #1f5fbf; font-size: .76rem; font-weight: 600; line-height: 1.4;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-oc-chips .as-order-type svg { width: 12px; height: 12px; color: currentColor; stroke: currentColor; }
+body.dark-mode #pu-card-orders-modal[data-workspace="prep"] .pws-oc-chips .as-order-type { color: #7fb0ff; }
+/* tags: a quiet pill in the tag's own colour, with its dot */
+#pu-card-orders-modal[data-workspace="prep"] .pws-oc-chips .pu-card-tag {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; margin: 0; padding: 2px 9px 2px 8px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--tag-c, #64748b) 38%, transparent);
+  background: color-mix(in srgb, var(--tag-c, #64748b) 11%, var(--surface));
+  color: color-mix(in srgb, var(--tag-c, #64748b) 72%, #111); font-size: .72rem; font-weight: 600; line-height: 1.45;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-oc-chips .pu-card-tag::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--tag-c, #64748b); }
+#pu-card-orders-modal[data-workspace="prep"] .pws-oc-chips .pu-card-tag.is-more::before { display: none; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-oc-chips .pu-card-tag-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.dark-mode #pu-card-orders-modal[data-workspace="prep"] .pws-oc-chips .pu-card-tag { color: color-mix(in srgb, var(--tag-c, #94a3b8) 60%, #fff); }
+
+/* ── Product card: the photo is the card; it fills its frame ──────────────── */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic { border-bottom: 0; position: relative; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .product-thumb img { object-fit: cover; object-position: center; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-body { padding: 10px 12px 12px; gap: 6px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-name { font-size: .95rem; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-foot .pw-item-money { font-size: .72rem; color: var(--muted); }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-location-toggle { width: 32px; height: 32px; min-height: 0; }
+/* Done: the photo turns quietly black and white, a clear check stands on it */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item.is-picked .pw-item-pic .product-thumb img { filter: grayscale(1) contrast(.96) brightness(1.04); opacity: .78; transition: filter .45s ease, opacity .45s ease; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item.is-picked .pw-item-name { color: var(--muted); }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-scannable.is-picked .pw-scan-check {
+  width: 68px; height: 68px; font-size: 0; background: var(--pw-accent, #22684b); box-shadow: 0 0 0 6px #ffffffb0, 0 8px 18px #0003;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-scannable.is-picked .pw-scan-check::after {
+  content: ''; width: 30px; height: 30px;
+  background: #fff; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item.is-picked .pw-mult { background: var(--pw-accent, #22684b); }
+
+/* ── Per-piece scan state: a circle per piece, a check when it is in ───────── */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row { display: flex; flex-direction: column; gap: 6px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-status {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+  font-size: .76rem; color: var(--muted);
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-status > span:first-child { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress { order: -1; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-dots { display: inline-flex; gap: 4px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-dots > i {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; box-sizing: border-box;
+  border: 1.5px dashed #b8c1ba; background: transparent; color: #fff;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-dots > i > span { display: none; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-dots > i > svg { width: 13px; height: 13px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-dots > i.matched { border: 0; background: var(--pw-accent, #22684b); }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-dots > i.skipped { border: 0; background: #b7791f; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-status > bdi { font: 700 .82rem Inter, system-ui, sans-serif; color: var(--text); padding: 0; background: none; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-line-scan-status { display: none; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row.is-complete .pw-piece-status {
+  border-color: color-mix(in srgb, var(--pw-accent, #22684b) 40%, transparent); background: color-mix(in srgb, var(--pw-accent, #22684b) 9%, var(--surface));
+  color: var(--pw-accent, #22684b);
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row.is-complete .pw-piece-status > bdi { color: var(--pw-accent, #22684b); }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row.has-skips.is-complete .pw-piece-status { border-color: #e7c48b; background: #fdf6e8; color: #8a5a00; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-skip-actions button { min-height: 34px; font-size: .78rem; }
+
+/* ── Scan bar: one short line — next item · ready · manual entry · remaining ── */
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station {
+  grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 12px; padding: 8px 10px 8px 14px; border-radius: 12px;
+}
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station { padding: 8px 14px 8px 10px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-target { grid-column: 1; flex-direction: row; align-items: baseline; flex-wrap: wrap; column-gap: 8px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-target > small { display: none; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-target > strong { font-size: .98rem; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-scan-overview { display: none; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-reader-bar {
+  grid-column: 2; grid-row: 1; min-height: 36px; padding: 0 4px 0 10px; border: 0; border-radius: 9px;
+  background: color-mix(in srgb, var(--pw-accent, #22684b) 8%, var(--surface));
+}
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-reader-bar { padding: 0 10px 0 4px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-reader-bar strong { flex: none; font-size: .78rem; color: var(--pw-accent, #22684b); }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-manual-toggle { min-height: 28px; padding: 2px 10px; font-size: .74rem; border-radius: 7px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-remaining { grid-column: 3; flex-direction: row; align-items: baseline; gap: 4px; padding-inline-start: 10px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-remaining b { font-size: 1.15rem; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-scan-progress { height: 3px; }
+@media (max-width: 1240px) {
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station { grid-template-columns: minmax(0, 1fr) auto auto; }
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-reader-bar { grid-column: 2; grid-row: 1; }
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-remaining { grid-column: 3; }
+}
+@media (max-width: 760px) {
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station { grid-template-columns: minmax(0, 1fr) auto; }
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-scan-station > .pw-reader-bar { grid-column: 1 / -1; grid-row: 2; }
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station .pw-station-remaining { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item.is-picked .pw-item-pic .product-thumb img { transition: none; }
+}
+
+/* The check marks are true circles (owner: «عالج دواير علامة الصح»). ⚠ scan-station-redesign.css styles the filled
+   states through `.pw-piece-progress … i:is(.matched,.skipped)` (rounded squares, one green for both) — same
+   specificity here, and this file loads later. Scanned = green, prepared without a scan = amber. */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress .pw-piece-dots > i,
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress .pw-piece-dots > i:is(.matched,.skipped) {
+  flex: 0 0 22px; width: 22px; height: 22px; padding: 0; border-radius: 50%; box-sizing: border-box; display: inline-grid; place-items: center;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress .pw-piece-dots > i.waiting { border: 1.5px dashed #b8c1ba; background: transparent; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress .pw-piece-dots > i:is(.matched) {
+  border: 0; background: var(--pw-accent, #22684b); color: #fff; box-shadow: 0 1px 2px #22684b4d;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress .pw-piece-dots > i:is(.skipped) {
+  border: 0; background: #c27c14; color: #fff; box-shadow: 0 1px 2px #c27c144d;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress .pw-piece-dots > i:is(.matched,.skipped) svg { width: 13px; height: 13px; margin: 0; }
+
+/* The dotted paper shows across the whole work area (the products area painted over it). */
+#pu-card-orders-modal[data-workspace="prep"] .pw-body2,
+#pu-card-orders-modal[data-workspace="prep"] .pw-items-wrap { background: transparent; }
+
+/* Done check (owner: «عالج علامه الصح»): a solid disc, an opaque white ring, a large check,
+   centred by physical sides (the photo box is left-to-right, so logical insets drift) */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-scannable .pw-scan-check {
+  inset-inline-start: auto; inset-inline-end: auto; top: 50%; left: 50%; right: auto;   /* physical last: wins over the logical pair */
+  transform: translate(-50%, -50%);
+}
+html[dir] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-scannable .pw-scan-check { transform: translate(-50%, -50%); }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-scannable.is-picked .pw-scan-check {
+  width: 64px; height: 64px; border: 3px solid #fff; box-sizing: border-box;
+  background: #1f7a4d; box-shadow: 0 6px 16px #10251a40, 0 0 0 1px #10251a14;
+  animation: pws-done-pop .32s cubic-bezier(.2,1.4,.4,1) both;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-scannable.is-picked .pw-scan-check::after {
+  width: 34px; height: 34px;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='3 5 18 14' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.2 4.2L19 7'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='3 5 18 14' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.2 4.2L19 7'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item-scannable.is-picked .pw-scan-check { width: 36px; height: 36px; border-width: 2px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item-scannable.is-picked .pw-scan-check::after { width: 18px; height: 18px; }
+@keyframes pws-done-pop { from { transform: translate(-50%, -50%) scale(.6); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-scannable.is-picked .pw-scan-check { animation: none; } }
+
+/* Card foot, compact (owner): one row — scan status | «بدون مسح»; tighter body; bigger dashed circle */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-body { padding: 8px 12px 10px; gap: 4px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-foot { gap: 2px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-foot .pw-item-money { line-height: 1.35; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row .pw-piece-status { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: none; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row.is-complete .pw-piece-status,
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row.has-skips.is-complete .pw-piece-status { border: 0; background: none; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row .pw-scanned-codes { flex-basis: 100%; order: 3; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-skip-actions { display: flex; gap: 4px; margin: 0; flex: none; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-skip-actions:empty { display: none; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-skip-actions button {
+  min-height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 999px; background: transparent;
+  color: var(--muted); font-size: .74rem; font-weight: 600; box-shadow: none; white-space: nowrap;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-skip-actions button:hover:not(:disabled) { color: #8a5a00; border-color: #e7c48b; background: #fdf6e8; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress .pw-piece-dots > i.waiting { flex-basis: 28px; width: 28px; height: 28px; border-width: 2px; border-color: #a9b4ad; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress .pw-piece-dots > i:is(.matched,.skipped) { flex-basis: 28px; width: 28px; height: 28px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress .pw-piece-dots > i:is(.matched,.skipped) svg { width: 15px; height: 15px; }
+
+/* ── «تحضير» button (owner: shorter, more prominent, interactive) ─────────────
+   Locked: white with a progress ring that fills as pieces are handled.
+   Ready: solid green with a soft glow that breathes until it is pressed. */
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-head-tick { gap: 10px; border-radius: 14px; font-weight: 800; transition: transform .15s ease, box-shadow .2s ease, border-color .2s ease, background .2s ease; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-head-tick.is-locked,
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-head-tick:disabled:not([aria-busy="true"]) {
+  color: var(--text); background: var(--surface); border: 1.5px solid color-mix(in srgb, var(--pw-accent, #22684b) 32%, var(--border));
+  box-shadow: 0 1px 2px #10251a14;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-head-tick.is-locked:hover { border-color: var(--pw-accent, #22684b); box-shadow: 0 4px 12px #10251a1f; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-head-tick.is-locked .pw-tickhead-c {
+  width: 24px; height: 24px; border: 0; border-radius: 50%;
+  background: conic-gradient(var(--pw-accent, #22684b) var(--pw-tick-p, 0%), color-mix(in srgb, var(--pw-accent, #22684b) 16%, transparent) 0);
+  -webkit-mask: radial-gradient(circle, transparent 7px, #000 7.5px); mask: radial-gradient(circle, transparent 7px, #000 7.5px);
+  transition: --pw-tick-p .4s ease;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-head-tick.is-locked .pw-tick-count {
+  border: 0; background: color-mix(in srgb, var(--pw-accent, #22684b) 12%, transparent); color: var(--pw-accent, #22684b); font-family: Inter, system-ui, sans-serif;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-head-tick.is-scan-ready:not(.is-done) {
+  background: var(--pw-accent, #22684b); border-color: var(--pw-accent, #22684b); color: #fff;
+  box-shadow: 0 6px 16px #22684b55; animation: pws-ready-breathe 2.2s ease-in-out infinite;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-head-tick.is-scan-ready:not(.is-done):hover { transform: translateY(-1px); box-shadow: 0 9px 22px #22684b66; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-head-tick:not(:disabled):active { transform: scale(.97); }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-head-tick.pw-tick-unlock { animation: pwUnlockPop .46s cubic-bezier(.34,1.56,.64,1) both, pwUnlockRing .9s ease-out .1s both; }
+@keyframes pws-ready-breathe { 0%, 100% { box-shadow: 0 6px 16px #22684b55, 0 0 0 0 #22684b40; } 50% { box-shadow: 0 6px 16px #22684b55, 0 0 0 7px #22684b00; } }
+@property --pw-tick-p { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+
+/* ── «نقل للجاهز» (owner: shorter, more prominent, interactive) ───────────── */
+#pu-card-orders-modal[data-workspace="prep"] .pw-transfer-actions .pw-abtn.is-go {
+  gap: 8px; border-radius: 12px; font-weight: 800; transition: transform .15s ease, box-shadow .2s ease, filter .2s ease;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pw-transfer-actions .pw-abtn.is-go:not(:disabled) { box-shadow: 0 6px 16px #22684b4d; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-transfer-actions .pw-abtn.is-go:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 9px 22px #22684b5e; filter: brightness(1.05); }
+#pu-card-orders-modal[data-workspace="prep"] .pw-transfer-actions .pw-abtn.is-go:not(:disabled):active { transform: scale(.97); }
+#pu-card-orders-modal[data-workspace="prep"] .pws-go-ref { font-family: Inter, system-ui, sans-serif; font-weight: 800; padding: 1px 7px; border-radius: 7px; background: #ffffff26; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-go-arrow { transition: transform .2s ease; }
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] .pws-go-arrow { transform: scaleX(-1); }
+#pu-card-orders-modal[data-workspace="prep"] .pw-abtn.is-go:not(:disabled):hover .pws-go-arrow { transform: translateX(3px); }
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] .pw-abtn.is-go:not(:disabled):hover .pws-go-arrow { transform: scaleX(-1) translateX(3px); }
+@media (prefers-reduced-motion: reduce) {
+  #pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-head-tick.is-scan-ready:not(.is-done) { animation: none; }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-head-tick, #pu-card-orders-modal[data-workspace="prep"] .pw-transfer-actions .pw-abtn.is-go, #pu-card-orders-modal[data-workspace="prep"] .pws-go-arrow { transition: none; }
+}
+
+/* Card meta in ONE line (owner): SKU · unit price · total */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-meta .pw-item-code { margin: 0; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-meta .pw-item-foot { width: auto; flex: 0 1 auto; display: flex; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-meta .pw-item-money { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px 12px; font-size: .74rem; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-meta .pw-item-money > span { white-space: nowrap; }
+/* waiting circles: larger (owner) */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress .pw-piece-dots { gap: 6px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress .pw-piece-dots > i.waiting,
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress .pw-piece-dots > i:is(.matched,.skipped) { flex-basis: 34px; width: 34px; height: 34px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress .pw-piece-dots > i.waiting { border-width: 2px; border-color: #9aa69f; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress .pw-piece-dots > i:is(.matched,.skipped) svg { width: 18px; height: 18px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-piece-progress .pw-piece-dots > i:is(.waiting,.matched,.skipped) { flex-basis: 26px; width: 26px; height: 26px; }
+
+/* ── Scan bar inside the order header (owner): customer | scan bar | «تحضير» ── */
+#pu-card-orders-modal[data-workspace="prep"] .pw-work-head.pw-head-compact { flex-wrap: nowrap; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact > .pw-cust { flex: 0 1 auto; max-width: 40%; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head { flex: 1 1 380px; min-width: 0; margin: 0; align-self: center; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-scan-station {
+  grid-template-columns: minmax(0, 1fr) auto auto; padding: 8px 12px; border: 1px solid var(--border); background: var(--bg-alt, #f6f8f6);
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-scan-station > .pw-scan-overview { display: none; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-station-target > small { display: none; }
+@media (max-width: 1240px) {
+  #pu-card-orders-modal[data-workspace="prep"] .pw-work-head.pw-head-compact { flex-wrap: wrap; }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-head-compact > .pw-cust { flex: 1 1 auto; max-width: none; }
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head { order: 3; flex-basis: 100%; }
+}
+
+/* Wide screens (owner, Dec 11: the scan bar stretched into one long empty slab):
+   the bar is a compact unit grouped with «تحضير» at the header's end; the space
+   that is left sits between the customer and that group, as in any page header. */
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head { flex: 0 1 640px; margin-inline-start: auto; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact > .pw-cust { max-width: none; flex: 0 1 auto; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-scan-station {
+  grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 12px; padding: 6px 8px 6px 14px;
+  background: var(--surface); border: 1.5px solid color-mix(in srgb, var(--pw-accent, #22684b) 28%, var(--border));
+  box-shadow: 0 1px 2px #10251a0f;
+}
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-scan-station { padding: 6px 14px 6px 8px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-station-target { flex-direction: row; align-items: baseline; gap: 8px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-station-target > strong { font-size: .98rem; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-scan-station > .pw-reader-bar { background: var(--bg-alt, #f3f6f4); }
+@media (max-width: 1240px) {
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head { flex: 1 1 100%; margin-inline-start: 0; }
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-station-target { flex-wrap: nowrap; min-width: 0; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head { flex: 0 1 540px; min-width: 400px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-station-eyebrow { white-space: nowrap; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact > .pw-cust { min-width: 0; }
+@media (max-width: 1500px) {
+  #pu-card-orders-modal[data-workspace="prep"] .pw-work-head.pw-head-compact { flex-wrap: wrap; }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-head-compact > .pw-cust { flex: 1 1 auto; }
+  #pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head { order: 3; flex: 1 1 100%; min-width: 0; margin-inline-start: 0; }
+}
+/* The header may wrap at every width; the customer block never shrinks below a readable width,
+   and the «review the items» note (after every piece is handled) takes its own full line
+   (owner, Dec 11 — it crushed the customer details into a narrow column). */
+#pu-card-orders-modal[data-workspace="prep"] .pw-work-head.pw-head-compact { flex-wrap: wrap; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact > .pw-cust { min-width: min(360px, 100%); }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact > .pw-manual-review-note { order: 4; flex: 1 1 100%; margin: 0; }
+/* When the header's scan bar already says «راجع القطع المجهزة بدون مسح», the long sentence below
+   would say it twice — it stays only where there is no scan bar. */
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact:has(> .pws-station) > .pw-manual-review-note { display: none; }
+
+/* ── Window size (owner, Dec 11): full screen ⇄ a window over the board ── */
+#pu-card-orders-modal .pw-winsize .pw-ws-max { display: none; }
+#pu-card-orders-modal.pw-windowed .pw-winsize .pw-ws-min { display: none; }
+#pu-card-orders-modal.pw-windowed .pw-winsize .pw-ws-max { display: block; }
+#pu-card-orders-modal[data-workspace="prep"].pw-windowed .pw-shell {
+  width: min(1480px, calc(100vw - 48px)); height: min(920px, calc(100dvh - 48px)); max-height: none;
+  border-radius: 16px; box-shadow: 0 24px 60px #0b1a1240, 0 0 0 1px #0b1a1214; overflow: hidden;
+  animation: pw-win-in .22s ease-out both;
+}
+@keyframes pw-win-in { from { transform: scale(.985); opacity: .6; } to { transform: none; opacity: 1; } }
+@media (max-width: 860px) {
+  #pu-card-orders-modal .pw-winsize { display: none; }
+  #pu-card-orders-modal[data-workspace="prep"].pw-windowed .pw-shell { width: 100%; height: 100dvh; border-radius: 0; }
+}
+@media (prefers-reduced-motion: reduce) { #pu-card-orders-modal[data-workspace="prep"].pw-windowed .pw-shell { animation: none; } }
+#pu-card-orders-modal:not([data-workspace="prep"]) .pw-winsize { display: none; }
+#pu-card-orders-modal .pw-winsize { background: var(--bg-alt); border: none; border-radius: 9px; width: 34px; height: 34px; cursor: pointer; color: var(--muted); display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background .15s, color .15s; }
+#pu-card-orders-modal .pw-winsize:hover { background: var(--border); color: var(--text); }
+#pu-card-orders-modal .pw-winsize:focus-visible { outline: 2px solid var(--pw-accent, #22684b); outline-offset: 2px; }
+@media (max-width: 860px) { #pu-card-orders-modal .pw-winsize { display: none; } }
+#pu-card-orders-modal[data-workspace="prep"].pw-windowed { align-items: center; justify-content: center; padding: 24px; }
+#pu-card-orders-modal[data-workspace="prep"].pw-windowed .pw-shell { margin: auto; }
+@media (max-width: 860px) { #pu-card-orders-modal[data-workspace="prep"].pw-windowed { padding: 0; } }
+
+/* Manual entry inside the header scan bar (owner, Dec 11): the bar keeps its height — the nine
+   boxes take the place of «امسح التالي», on the same row; no hint, no mode button (typing a full
+   barcode or a pack code switches mode by itself in barcode-input.js). */
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head:has(.pw-manual-form) { flex-basis: 640px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-scan-station:has(.pw-manual-form) .pw-station-target { display: none; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-scan-station:has(.pw-manual-form) .pw-reader-bar > strong,
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-scan-station:has(.pw-manual-form) .pw-reader-light { display: none; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-manual-form {
+  grid-column: 1; grid-row: 1; margin: 0; padding: 0; border: 0; background: none; min-width: 0;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-manual-form > label {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-manual-form > div { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; margin: 0; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .bm-code-entry { display: flex; flex-wrap: nowrap; align-items: center; gap: 0; margin: 0; padding: 0; border: 0; background: none; min-width: 0; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .bm-code-toggle,
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .bm-code-hint { display: none !important; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .bm-code-slots { display: flex; flex-wrap: nowrap; align-items: center; gap: 3px; padding: 0; margin: 0; border: 0; background: none; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .bm-code-cell { width: 26px; min-width: 26px; height: 34px; min-height: 0; padding: 0; font-size: .95rem; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .bm-code-prefix { min-width: 26px; height: 34px; padding: 0 4px; font-size: .8rem; display: inline-grid; place-items: center; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .bm-code-dash { padding: 0 1px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .bm-code-raw:not([hidden]) input { height: 34px; min-height: 0; width: 260px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-manual-form button[type="submit"] { min-height: 34px; height: 34px; padding: 0 14px; flex: none; white-space: nowrap; }
+
+/* ── Internal comments as a compact chat pop-up (owner, Dec 11): fits its content, soft and rounded,
+   comments as bubbles beside a small avatar, the @ / product tools as icons in the input row. ── */
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread {
+  flex: none; min-height: 0; gap: 8px; padding: 10px 12px 12px; border: 1px solid var(--border); border-radius: 18px;
+  background: var(--surface); box-shadow: 0 6px 18px #10251a14;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-note-top { gap: 8px; padding: 0; margin: 0; border: 0; min-height: 0; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-note-ico { width: 26px; height: 26px; border-radius: 50%; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-note-kind { font-size: .84rem; font-weight: 700; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-note-sub { display: none; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt-none { margin: 0; padding: 2px 2px 0; font-size: .76rem; color: var(--muted); }
+/* the thread: bubbles */
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt-list { flex: none; max-height: 260px; overflow-y: auto; gap: 10px; margin: 0; padding: 2px 0; display: flex; flex-direction: column; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt { display: flex; align-items: flex-end; gap: 7px; padding: 0; border: 0; background: none; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt > :first-child { width: 24px; height: 24px; min-width: 24px; font-size: .62rem; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt-b {
+  flex: 1; min-width: 0; padding: 7px 10px 6px; border-radius: 14px 14px 14px 4px; background: var(--bg-alt, #f3f6f4);
+}
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt-b { border-radius: 14px 14px 4px 14px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt.is-latest .pw-cmt-b { background: color-mix(in srgb, var(--pw-accent, #22684b) 9%, var(--surface)); }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt-who { display: inline; font-size: .74rem; font-weight: 700; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt-b .cmt-jt { display: none; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt-b .pw-note-t { font-size: .82rem; line-height: 1.45; margin-top: 2px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt-when { font-size: .66rem; color: var(--muted); margin-top: 2px; }
+/* the composer: one rounded row — [@] [product] [field] [send] */
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .cmt-bar-root { position: relative; margin: 0; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .cmt-bar { display: flex; align-items: center; gap: 4px; margin: 0; padding: 0; border: 0; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .cmt-tool {
+  width: 28px; height: 28px; min-height: 0; padding: 0; justify-content: center; border-radius: 50%; border: 1px solid var(--border); background: var(--surface);
+}
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .cmt-tool > span { display: none; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .cmt-sugg-toggle { width: 28px; height: 28px; min-height: 0; border-radius: 50%; margin-inline-start: auto; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt-add {
+  display: flex; align-items: flex-end; gap: 6px; margin: 0; padding: 4px 4px 4px 12px; border: 1px solid var(--border); border-radius: 22px; background: var(--bg-alt, #f6f8f6);
+}
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt-add { padding: 4px 12px 4px 4px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt-add:focus-within { border-color: var(--pw-accent, #22684b); background: var(--surface); }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt-input {
+  flex: 1; min-width: 0; min-height: 30px; padding: 6px 0; border: 0; background: transparent; box-shadow: none; outline: 0; font-size: .84rem; resize: none;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-cmt-send { width: 32px; height: 32px; min-height: 0; flex: none; border-radius: 50%; }
+
+/* Comment count = a small red badge (owner, Dec 11): the comments header (a badge on the chat icon's
+   corner), the header's «راجع التعليقات الداخلية» button, and the order cards in the list. */
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-note-top { position: relative; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-note-top > .pw-notes-n,
+#pu-card-orders-modal[data-workspace="prep"] .pw-shipping-notes-alert > bdi,
+#pu-card-orders-modal[data-workspace="prep"] .pw-chip.is-notes [data-pw-cmt-n] {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border: 0;
+  border-radius: 999px; background: #e5484d; color: #fff; font: 700 .68rem/1 Inter, system-ui, sans-serif;
+  box-shadow: 0 0 0 2px var(--surface); animation: pws-badge-pop .28s cubic-bezier(.2,1.5,.4,1) both;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-note-top > .pw-notes-n { position: absolute; top: -4px; left: 16px; right: auto; }
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] .pw-side .pw-note.is-thread .pw-note-top > .pw-notes-n { left: auto; right: 16px; }
+@keyframes pws-badge-pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  #pu-card-orders-modal[data-workspace="prep"] .pw-notes-n, #pu-card-orders-modal[data-workspace="prep"] .pw-shipping-notes-alert > bdi,
+  #pu-card-orders-modal[data-workspace="prep"] .pw-chip.is-notes [data-pw-cmt-n] { animation: none; }
+}
+
+/* «2 قطع» / «2 units» on the photo (owner, Dec 11): the word replaces the «×»; in Arabic the badge
+   reads right to left (the number first, on the right). */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-mult .pw-mult-x { display: none; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-mult { align-items: baseline; gap: 5px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-mult .pw-mult-u { font-size: .74rem; font-weight: 700; opacity: .9; line-height: 1; }
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-mult { direction: rtl; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-mult .pw-mult-u { font-size: .64rem; }
+
+/* One size for the header's two boxes (owner, Dec 11): the scan bar and «تحضير» share height (52px),
+   radius (14px) and border; the progress line sits ON the bar's bottom edge instead of adding a row. */
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact { align-items: center; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-scan-station {
+  position: relative; min-height: 52px; height: 52px; box-sizing: border-box; row-gap: 0; padding-block: 0; align-content: center;
+  border-radius: 14px; border-width: 1.5px;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-scan-station > .pw-scan-progress {
+  position: absolute; inset-inline: 14px; bottom: 0; width: auto; height: 3px; margin: 0; border-radius: 3px 3px 0 0;
+}
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-scan-station > .pw-reader-bar { min-height: 36px; height: 36px; border-radius: 10px; }
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-manual-toggle { min-height: 28px; height: 28px; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-head-compact .pw-head-tick { min-height: 52px; height: 52px; box-sizing: border-box; border-radius: 14px; }
+/* the result / undo / guidance rows (after a scan) stay readable below the bar, not squeezed into it */
+#pu-card-orders-modal[data-workspace="prep"] .pws-station.is-in-head .pw-scan-station:has(> .pw-station-result, > .pw-scan-feedback) { height: auto; padding-block: 8px; row-gap: 8px; }
+
+/* Quantity badge, round 2 (owner, Dec 11): «2×» large + the unit word small, frosted glass that sits
+   on the photo (soft blur, thin light edge, the photo's own corner radius rhythm). */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pw-mult {
+  display: inline-flex; align-items: baseline; gap: 4px; padding: 4px 10px 5px; border-radius: 12px; top: 12px;
+  background: rgba(16, 24, 20, .52); -webkit-backdrop-filter: blur(8px) saturate(140%); backdrop-filter: blur(8px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, .22); box-shadow: 0 4px 14px rgba(10, 20, 14, .22);
+}
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pw-mult { left: 12px; }
+html[dir="ltr"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pw-mult { right: 12px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-mult .pw-mult-q { display: inline-flex; align-items: baseline; gap: 1px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-mult .pw-mult-x { display: inline; font: 700 .95rem/1 Inter, system-ui, sans-serif; color: #fff; opacity: .85; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-mult .pw-mult-u { font-size: .6rem; font-weight: 600; letter-spacing: .01em; opacity: .78; color: #fff; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item.is-picked .pw-item-pic .pw-mult { background: rgba(31, 122, 77, .82); border-color: rgba(255, 255, 255, .3); }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item .pw-item-pic .pw-mult { top: 6px; padding: 2px 7px 3px; border-radius: 9px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-mult .pw-mult-u { display: none; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pw-mult { background: rgba(16, 24, 20, .78); }
+}
+
+/* Location pin on the photo (owner, Dec 11): a frosted round button in the photo's bottom corner —
+   it no longer takes a box beside the product name. Same button, same function. */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pws-loc-pin {
+  position: absolute; bottom: 12px; z-index: 3; width: 34px; height: 34px; min-height: 0; padding: 0; display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid rgba(255, 255, 255, .6); color: #1f4d36;
+  background: rgba(255, 255, 255, .78); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgba(10, 20, 14, .18); cursor: pointer; transition: transform .15s ease, background .15s ease;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pws-loc-pin:hover { background: #fff; transform: translateY(-1px); }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pws-loc-pin:focus-visible { outline: 2px solid var(--pw-accent, #22684b); outline-offset: 2px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pws-loc-pin svg { width: 16px; height: 16px; }
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pws-loc-pin { right: 12px; left: auto; }
+html[dir="ltr"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pws-loc-pin { left: 12px; right: auto; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item .pw-item-pic .pws-loc-pin { width: 26px; height: 26px; bottom: 6px; }
+html[dir="rtl"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item .pw-item-pic .pws-loc-pin { right: 6px; }
+html[dir="ltr"] #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-grid.pws-list .pw-item .pw-item-pic .pws-loc-pin { left: 6px; }
+
+/* Location pin, final place (owner: «not on the photo»): a quiet icon at the end of the SKU · price line. */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-meta .pws-loc-pin.is-meta {
+  position: static; margin-inline-start: auto; width: 28px; height: 28px; min-height: 0; padding: 0; flex: none; display: grid; place-items: center;
+  border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--pw-accent, #22684b);
+  box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; transform: none;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-meta .pws-loc-pin.is-meta:hover { background: color-mix(in srgb, var(--pw-accent, #22684b) 8%, var(--surface)); border-color: var(--pw-accent, #22684b); }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-meta .pws-loc-pin.is-meta svg { width: 15px; height: 15px; }
+
+/* ── One card shape for every product (owner, Dec 11: «وحّد الشكل») ─────────────────────
+   Three fixed rows that never wrap: name + location pin · SKU · price · total · circles · count ·
+   «بدون مسح». What does not fit is hidden (unit price, then the status words), so every card in a
+   row has the same layout whatever its width or piece count. */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-body { container: pwcard / inline-size; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-title-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-title-line .pw-item-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-title-line .pws-loc-pin.is-title {
+  position: static; flex: none; width: 26px; height: 26px; min-height: 0; padding: 0; display: grid; place-items: center; margin: 0;
+  border: 0; border-radius: 8px; background: transparent; color: var(--muted); box-shadow: none; transform: none;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-title-line .pws-loc-pin.is-title:hover { color: var(--pw-accent, #22684b); background: color-mix(in srgb, var(--pw-accent, #22684b) 9%, transparent); }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item-title-line .pws-loc-pin.is-title svg { width: 16px; height: 16px; }
+/* row 2 */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-meta { width: 100%; flex-wrap: nowrap; overflow: hidden; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-meta .pw-item-code { flex: none; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-meta .pw-item-foot { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-meta .pw-item-money { flex-wrap: nowrap; }
+/* row 3 */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row { flex-wrap: nowrap; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row .pw-piece-status { min-width: 0; overflow: hidden; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row .pw-piece-status > span:first-child { flex: 1 1 0; min-width: 0; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row .pw-piece-dots { flex: none; flex-wrap: nowrap; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row .pw-skip-actions { flex: none; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row .pw-scanned-codes { display: none; }
+@container pwcard (max-width: 360px) {
+  #pu-card-orders-modal[data-workspace="prep"] #pw-work .pws-unit-price { display: none; }
+  #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress .pw-piece-dots > i:is(.waiting,.matched,.skipped) { flex-basis: 28px; width: 28px; height: 28px; }
+}
+@container pwcard (max-width: 320px) {
+  #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-unit-scan-row .pw-piece-status > span:first-child { display: none; }
+}
+/* many pieces: the circles shrink instead of pushing «بدون مسح» to a new line */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress:has(.pw-piece-dots > i:nth-child(4)) .pw-piece-dots > i { flex-basis: 22px; width: 22px; height: 22px; }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-piece-progress:has(.pw-piece-dots > i:nth-child(4)) .pw-piece-dots { gap: 3px; }
+
+/* The quantity badge is the location button now (owner, Dec 11 — the pin was removed): a click
+   flips the card to its warehouse location. It keeps the badge's look, not the old pin box. */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pw-mult.pw-location-toggle {
+  display: inline-flex; align-items: baseline; justify-items: initial; width: auto; height: auto; margin: 0; color: #fff; cursor: pointer;
+  transition: transform .15s ease, background .15s ease;
+}
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pw-mult.pw-location-toggle:hover { transform: translateY(-1px); background: rgba(16, 24, 20, .66); }
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .pw-mult.pw-location-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

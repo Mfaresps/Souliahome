@@ -41,6 +41,7 @@ export class ShopifyAdminService {
     body?: unknown,
     config?: ShopifyAdminConfig,
     retried = false,
+    readOptions?: { apiVersion: string; timeoutMs: number },
   ): Promise<T> {
     const cfg = config || await this.getConfig();
     if (!cfg) return Promise.reject(new Error('Shopify Admin API غير مضبوط — أضف SHOPIFY_STORE_NAME و SHOPIFY_ACCESS_TOKEN في .env'));
@@ -49,7 +50,7 @@ export class ShopifyAdminService {
       const payload = body ? JSON.stringify(body) : '';
       const options: https.RequestOptions = {
         hostname: `${cfg.storeName}.myshopify.com`,
-        path: `/admin/api/2024-01${path}`,
+        path: `/admin/api/${readOptions?.apiVersion || '2024-01'}${path}`,
         method,
         headers: {
           'Content-Type':         'application/json',
@@ -67,7 +68,7 @@ export class ShopifyAdminService {
           if ((res.statusCode === 401 || res.statusCode === 403) && !retried && cfg.clientId && cfg.clientSecret) {
             this.tokenProvider.invalidate(cfg, cfg.accessToken);
             this.tokenProvider.getToken(cfg)
-              .then((accessToken: string) => this.request<T>(method, path, body, { ...cfg, accessToken }, true))
+              .then((accessToken: string) => this.request<T>(method, path, body, { ...cfg, accessToken }, true, readOptions))
               .then(resolve, reject);
             return;
           }
@@ -91,6 +92,7 @@ export class ShopifyAdminService {
       });
 
       req.on('error', reject);
+      if (readOptions) req.setTimeout(readOptions.timeoutMs, () => req.destroy(new Error('Shopify verification timeout')));
       if (payload) req.write(payload);
       req.end();
     });
@@ -216,6 +218,18 @@ export class ShopifyAdminService {
       this.logger.error(`Shopify getOrder failed for ${shopifyOrderId}: ${err.message}`);
       return { success: false, error: err.message };
     }
+  }
+
+  /** Isolated verification read: no imports, sync jobs, receipts, or ERP writes. */
+  async getPaymentCenterOrder(shopifyOrderId: string): Promise<{ success: boolean; order?: any }> {
+    if (!/^[1-9][0-9]{0,29}$/.test(shopifyOrderId)) return { success: false };
+    try {
+      const cfg = await this.getConfig();
+      if (!cfg) return { success: false };
+      const res = await this.request<any>('GET', `/orders/${shopifyOrderId}.json?fields=id,customer,cancelled_at`,
+        undefined, cfg, false, { apiVersion: '2026-10', timeoutMs: 4000 });
+      return { success: true, order: res.order };
+    } catch { return { success: false }; }
   }
 
   /**

@@ -78,6 +78,18 @@ const statuses = ['في الطريق', 'في الطريق', 'في الطريق',
       await page.waitForSelector('[data-as-delivery-quick]');
       ok(/تم الاستبدال وعادت القطعة القديمة|Exchanged; the old piece came back/.test(await page.$eval('.as-history', n => n.textContent)), 'an exchange ending «مرتجع» after a hand-over reads «exchanged»');
       ok(await page.$('[data-as-more] [data-as-action="correct-fee"]'), '«تصحيح الرسوم» is in «المزيد» for a manager');
+      // #3178: the server says the returned piece was paid at another value → a ticked box, the preview follows it, and the body carries it.
+      await page.evaluate(() => { caseRow.creditFix = { from: caseRow.workflow.quote.credit, to: caseRow.workflow.quote.credit - 90 }; AfterSales.open(caseRow._id); });
+      await page.waitForSelector('[data-as-fix-fee]');
+      await page.$eval('[data-as-fix-fee]', b => b.click());
+      await page.waitForSelector('[data-as-credit-fix] input:checked');
+      ok(/1,962/.test(await page.$eval('[data-as-fee-preview]', n => n.textContent)), 'revalued: the difference is 1,872 + 90');
+      ok(await page.$eval('.as-body', b => b.scrollWidth <= b.clientWidth + 1), 'the revalue box fits');
+      await page.screenshot({ path: path.join(output, `credit-fix-${lang}${dark ? '-dark' : ''}-${width}.png`) });
+      await page.$eval('[data-as-credit-fix] input', n => n.click());
+      ok(/1,872/.test(await page.$eval('[data-as-fee-preview]', n => n.textContent)), 'unticked: the approved value stays');
+      await page.evaluate(() => { delete caseRow.creditFix; AfterSales.open(caseRow._id); });
+      await page.waitForSelector('[data-as-fix-fee]');
       await page.$eval('[data-as-fix-fee]', b => b.click());
       await page.waitForSelector('[data-as-fee-fix]');
       const preview = await page.$eval('[data-as-fee-preview]', n => n.textContent);

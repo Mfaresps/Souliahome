@@ -20,6 +20,7 @@ import { projectAfterSalesShipment } from './after-sales-shipment';
 import { exceptionStands } from './carrier-exception.util';
 import { returnLineCost } from '../shared/line-cost.util';
 import { currentUnitCost } from '../shared/avg-cost.util';
+import { invoiceLineNets } from '../shared/sale-discount.util';
 import { isDeliveredToCustomer } from '../shared/failed-delivery-accounting.util';
 import { cachedRead } from '../shared/read-cache.util';
 import { afterSalesBostaFacts } from './after-sales-bosta.util';
@@ -147,6 +148,8 @@ export class AfterSalesService {
       shippingAddress: 1, shippingBostaCity: 1, shippingGov: 1, phone: 1, client: 1,
       deliverySource: 1, 'carrierSettlement.status': 1, 'carrierSettlement.carrierCod': 1,
       'bostaRawResponse.dropOffAddress.city': 1, 'bostaRawResponse.dropOffAddress.district': 1,
+      // What the returned pieces were paid (creditRevaluation): the lines' figures only.
+      discount: 1, shippingDiscount: 1, shipCost: 1, 'items.code': 1, 'items.qty': 1, 'items.price': 1, 'items.total': 1, 'items.shopifyLineDiscount': 1,
       ...this.rollbackReplacementProjection,
     } }).toArray();
     const originalAddress = invoices.find(tx => String(tx._id) === String(row.originalTransactionId));
@@ -169,6 +172,8 @@ export class AfterSalesService {
         exchangePaid: money(Number(row.advance?.paid || 0) + Number(row.workflow.collection?.amount || 0)), exchangeRemaining,
         combinedRemaining: money(originalRemaining + exchangeRemaining) };
     }
+    const revalued = this.creditRevaluation(row, originalAddress);
+    if (revalued) row.creditFix = { from: Number(row.workflow.quote.credit), to: revalued.credit };
     row.rollback = await this.rollbackOption(row, undefined, replacement);
     if ((row.workflow.bundledSales || []).length) {
       row.bundleView = await this.bundledView(row);
@@ -434,8 +439,7 @@ export class AfterSalesService {
     const assignedUnits = await this.connection.collection('inventoryunits').find({ productId: { $in: catalog.filter(product => codes.includes(product.code)).map(product => String(product._id)) },
       'assignment.transactionId': String(original._id) }, { session, projection: { productId: 1, 'assignment.lineId': 1, packId: 1, barcode: 1, manualCode: 1 } }).toArray();
     const takenUnits = new Set(prior.flatMap(r => r.workflow?.selectedUnits || []).map(String));
-    const gross = (original.items || []).reduce((n: number, line: any) => n + Number(line.total || 0), 0);
-    const ratio = gross > 0 ? Math.max(0, 1 - Math.min(gross, Number(original.discount || 0)) / gross) : 1;
+    const nets = invoiceLineNets(original);
     const items: any[] = [];
     for (const selected of body.items) {
       const index = Number(selected.lineIndex), qty = Number(selected.qty), line = original.items?.[index];
@@ -464,7 +468,7 @@ export class AfterSalesService {
       if (unitIds.some(id => !assigned.some(u => String(u._id) === id)) || prior.some(r => r.workflow?.selectedUnits?.some((id: string) => unitIds.includes(id)))) throw new ConflictException('هوية غير مرتبطة بالفاتورة أو لها طلب سابق');
       if (assigned.some(u => unitIds.includes(String(u._id)) && u.packId)) throw new ConflictException('افتح الباك في إدارة المخازن قبل استلام قطعه منفردة');
       items.push({ lineIndex: index, lineId: line.lineId, productId: product ? String(product._id) : '', code: line.code, name: line.name || product?.name || line.code, imageUrl: line.imageUrl || product?.imageUrl || product?.images?.[0] || '',
-        qty, price: money(Number(line.total || line.price * line.qty) / line.qty * ratio), total: money(Number(line.total || line.price * line.qty) / line.qty * qty * ratio), unitIds, condition: 'سليم',
+        qty, price: money(nets[index] / line.qty), total: money(nets[index] / line.qty * qty), unitIds, condition: 'سليم',
         ...(candidateUnits.length ? { identifyAtReceipt: true, candidateUnits } : {}),
         ...this.itemIssue(selected),
         // تكلفة سطر البيع الأصلي (shared/line-cost.util.ts) — بتعدّي مع `...line` لحد الاستلام والتالف.
@@ -472,10 +476,7 @@ export class AfterSalesService {
     }
     this.validation.assertQtyWithinRemaining(original, items, prior);
     const credit = money(items.reduce((n, item) => n + item.total, 0));
-    // Customer payment held by the courier is a receivable, not cash in our vault.
-    const carrierHeld = original.deliverySource === 'BOSTA' && original.codCollectionStatus === 'CODWaitingCollection' ? Math.min(Number(original.remaining || 0), Number(original.bostaOriginalCod || 0)) : 0;
-    const paid = Number(original.total || 0) - Number(original.remaining || 0) + carrierHeld;
-    if (credit > money(paid - prior.reduce((n, r) => n + Number(r.total || 0), 0) - Number(original.afterSales?.complaintRefunded || 0)) + .01) throw new BadRequestException('قيمة المرتجع تتجاوز الرصيد المتبقي بعد المبالغ المدفوعة والمرتجعات السابقة');
+    this.assertCreditPaid(credit, original, prior);
     const exchangeItems: any[] = [];
     if (body.kind === 'exchange') {
       if (!Array.isArray(body.exchangeItems) || !body.exchangeItems.length || body.exchangeItems.length > 100) throw new BadRequestException('اختر المنتج البديل');
@@ -506,6 +507,30 @@ export class AfterSalesService {
     const days = deliveredAt ? Math.max(0, Math.floor((Date.now() - new Date(deliveredAt).getTime()) / 86400000)) : null;
     const allowedDays = body.reason === 'customer-choice' ? policy.normalDays : policy.defectDays;
     return { original, items, exchangeItems, quote, discount, policy, days, allowedDays, requiresReview: days === null || days > allowedDays };
+  }
+  private assertCreditPaid(credit: number, original: any, prior: any[]) {
+    // Customer payment held by the courier is a receivable, not cash in our vault.
+    const carrierHeld = original.deliverySource === 'BOSTA' && original.codCollectionStatus === 'CODWaitingCollection' ? Math.min(Number(original.remaining || 0), Number(original.bostaOriginalCod || 0)) : 0;
+    const paid = Number(original.total || 0) - Number(original.remaining || 0) + carrierHeld;
+    if (credit > money(paid - prior.reduce((n, r) => n + Number(r.total || 0), 0) - Number(original.afterSales?.complaintRefunded || 0)) + .01) throw new BadRequestException('قيمة المرتجع تتجاوز الرصيد المتبقي بعد المبالغ المدفوعة والمرتجعات السابقة');
+  }
+  /**
+   * The returned pieces of an approved exchange at what `invoiceLineNets` says the customer paid for them (a request
+   * approved under the old spread-over-everything rule). Null when nothing differs, or once the amount is fixed: waybill
+   * issued, return received, or a like-for-like replacement whose own price follows the credit.
+   */
+  private creditRevaluation(row: any, original: any): { items: any[]; credit: number } | null {
+    const w = row.workflow, lines = original?.items || [];
+    if (row.requestKind !== 'exchange' || !w.approvedAt || ['closed', 'cancelled'].includes(w.stage) || w.shipment || w.receivedAt || row.returnTxId
+      || w.refund || w.collection || w.carrierSettlement) return null;
+    const returned = new Set((row.items || []).map((i: any) => String(i.productId || '')));
+    if ((row.exchangeItems || []).some((i: any) => returned.has(String(i.productId)))) return null;
+    const nets = invoiceLineNets(original);
+    // The stored line must still be the invoice's line: an invoice edited since is not guessed at.
+    if (!(row.items || []).every((i: any) => Number(lines[i.lineIndex]?.qty) >= Number(i.qty) && lines[i.lineIndex].code === i.code)) return null;
+    const items = row.items.map((i: any) => { const unit = nets[i.lineIndex] / Number(lines[i.lineIndex].qty); return { ...i, price: money(unit), total: money(unit * Number(i.qty)) }; });
+    const credit = money(items.reduce((n: number, i: any) => n + i.total, 0));
+    return Math.abs(credit - Number(w.quote?.credit || 0)) > 0.01 ? { items, credit } : null;
   }
   static readonly NO_DISCOUNT = { amount: 0, codes: [] as any[], manualType: 'fixed', manualValue: 0, manualAmount: 0 };
   /** Same rules as a sale's discount: active codes inside their dates (Cairo day), an extra amount or percent
@@ -1169,15 +1194,33 @@ export class AfterSalesService {
       const replacement: any = w.replacementTxId ? await this.connection.collection('transactions').findOne({ _id: this.id(w.replacementTxId) }, { session: ctx.session }) : null;
       if (w.replacementTxId && !replacement) throw new ConflictException('فاتورة البديل غير موجودة');
       if (replacement && pendingDepositRequests(replacement)) throw new ConflictException('عربون على فرق الاستبدال بانتظار الموافقة؛ اعتمده أو ارفضه أولًا');
-      const fix = feeCorrection({ kind: row.requestKind, reason: row.reason, quote: w.quote, newFee: Number(body.customerFee),
+      // `recalcCredit` (owner, Dec 7, 2026): the returned pieces at what the customer paid for them, in the same correction.
+      let revalued: { items: any[]; credit: number } | null = null;
+      if (body.recalcCredit === true) {
+        const original: any = await this.connection.collection('transactions').findOne({ _id: this.id(row.originalTransactionId) }, { session: ctx.session });
+        const plain = row.toObject ? row.toObject() : row;
+        revalued = this.creditRevaluation({ ...plain, workflow: w }, original);
+        if (!revalued) throw new ConflictException('لا يمكن إعادة حساب قيمة القطع المرتجعة الآن؛ حدّث الملف ثم أعد المحاولة');
+        const prior: any[] = await this.cases.find({ originalTransactionId: String(original._id), status: { $in: ['معلق', 'معتمد'] }, reversedAt: null, _id: { $ne: row._id } }).select('total').session(ctx.session || null).lean();
+        this.assertCreditPaid(revalued.credit, original, prior);
+      }
+      const creditBefore = Number(w.quote.credit || 0), appliedBefore = Number(w.quote.creditApplied || 0);
+      const fix = feeCorrection({ kind: row.requestKind, reason: row.reason, quote: revalued ? { ...w.quote, credit: revalued.credit } : w.quote, newFee: Number(body.customerFee),
         paidOnDifference: replacement ? advancePaid(replacement) : 0, waybillCod: w.shipment?.exchangeCod ?? null });
-      w.feeCorrections = [...(w.feeCorrections || []), { from: w.quote.customerFee, to: fix.quote.customerFee, overpayment: fix.overpayment, note: String(body.note).trim().slice(0, 1000), by, at: new Date().toISOString() }];
+      w.feeCorrections = [...(w.feeCorrections || []), { from: w.quote.customerFee, to: fix.quote.customerFee, overpayment: fix.overpayment, ...(revalued ? { creditFrom: creditBefore, creditTo: revalued.credit } : {}), note: String(body.note).trim().slice(0, 1000), by, at: new Date().toISOString() }];
       w.quote = { ...w.quote, ...fix.quote };
       w.overpayment = fix.overpayment > 0 ? { amount: fix.overpayment } : null;
+      if (revalued) {
+        Object.assign(row, { items: revalued.items, total: revalued.credit, itemsTotal: revalued.credit, maxRefundable: revalued.credit, priceDifference: money(fix.quote.collectDue - fix.quote.refundDue) });
+        w.selectedLines = revalued.items;
+        row.markModified('items');
+      }
       if (replacement) {
         const total = money(Number(fix.quote.replacement) - Number(fix.quote.discount || 0) + Number(fix.quote.customerFee));
-        const remaining = money(Math.max(0, total - Number(replacement.deposit || 0)));
-        await this.connection.collection('transactions').updateOne({ _id: replacement._id }, { $set: { total, shipCost: fix.quote.customerFee, remaining, payStatus: remaining > 0 ? 'معلق' : 'مكتمل' } }, { session: ctx.session });
+        // The invoice's deposit holds the credit used on it plus the deposits paid on the difference.
+        const deposit = money(Number(replacement.deposit || 0) + (revalued ? fix.quote.creditApplied - appliedBefore : 0));
+        const remaining = money(Math.max(0, total - deposit));
+        await this.connection.collection('transactions').updateOne({ _id: replacement._id }, { $set: { total, deposit, ...(revalued ? { 'afterSales.creditApplied': fix.quote.creditApplied } : {}), shipCost: fix.quote.customerFee, remaining, payStatus: remaining > 0 ? 'معلق' : 'مكتمل' } }, { session: ctx.session });
         ctx.afterCommit.push(() => this.transactions.notifyAfterSalesTransactionChanged(String(replacement._id)));
       }
     });

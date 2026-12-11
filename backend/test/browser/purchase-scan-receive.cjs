@@ -94,6 +94,8 @@ const fb = page => page.evaluate(() => document.querySelector('#tx-purchase-scan
     // a line already in the form stays one line; all of its pieces are «without label»
     await page.evaluate(() => { txItems.push({ productId: 'pB', qty: 1, price: 30 }); renderTxItems(); document.getElementById('tx-scan-receive').click(); });
     await page.waitForFunction(() => !document.getElementById('tx-purchase-scanner').hidden);
+    ok(await page.evaluate(() => PurchaseScanReceive.workspaceOpen() && !document.getElementById('psr-ws').hidden), 'turning scan mode on opens the receiving window');
+    await page.evaluate(() => PurchaseScanReceive.closeWorkspace());
     ok(await page.evaluate(() => txItems.length === 1 && !txItems[0]._prelabelScans && /1 بدون ملصق/.test(document.querySelector('.psr-line').textContent)), 'scan mode on: an existing line reads «1 without label»');
     await page.evaluate(() => { txItems.length = 0; renderTxItems(); });
 
@@ -203,9 +205,120 @@ const fb = page => page.evaluate(() => document.querySelector('#tx-purchase-scan
     assert.deepEqual(errors, []); console.log('  ✓ no page errors (ar)');
     await page.close();
 
+    // ── the receiving window: cards per product, price, codes, unlabelled −/+, add, remove, close ──
+    {
+      const w = await setup(browser, 'ar', 1440);
+      await w.page.evaluate(() => {
+        window.fmtJ = v => `<span class="amt-cur">EGP</span> <span class="amt-num">${Number(v).toLocaleString('en')}</span>`;
+        window.productThumbHtml = () => '<div class="product-thumb"><div class="tx-item-img-fallback">▢</div></div>';
+        window.pickerOpened = 0; window.openProductPicker = () => { pickerOpened++; };
+        window.adjustTxItemQty = (i, d) => { const it = txItems[i]; const n = Math.max(1, it.qty + d); if (n < PurchaseScanReceive.minimum(it)) return; it.qty = n; renderTxItems(); PurchaseScanReceive.changed(); };
+        window.removeTxItem = i => { txItems.splice(i, 1); renderTxItems(); PurchaseScanReceive.changed(); };
+        const c = document.getElementById('tx-scan-receive'); c.checked = true; return PurchaseScanReceive.toggle(c);
+      });
+      ok(await w.page.evaluate(() => { const ws = document.getElementById('psr-ws'); const r = ws.getBoundingClientRect(); return !ws.hidden && r.width === innerWidth && r.height === innerHeight && document.activeElement?.id === 'psr-code' && !!ws.querySelector('[data-ws-empty]:not([hidden])') && document.querySelectorAll('#psr-code').length === 1; }), 'window: full screen, empty state, the scan field focused, one scan field on the page');
+      ok(await w.page.evaluate(() => /بانتظار المسحة التالية/.test(document.querySelector('#psr-ws .psr-wsfb.is-idle')?.textContent || '')), 'window: before any scan the result slot waits (same place, no jump later)');
+      ok(await w.page.evaluate(() => { const f = document.querySelector('#psr-ws .psr-ws-field').getBoundingClientRect(), r = document.querySelector('#psr-ws .psr-wsfb').getBoundingClientRect(), top = document.querySelector('#psr-ws .psr-ws-top').getBoundingClientRect(), t = document.querySelector('#psr-ws .psr-ws-ttl').getBoundingClientRect(), x = document.querySelector('#psr-ws [data-psr-close]').getBoundingClientRect(); return Math.abs(f.left - r.left) < 1 && Math.abs(f.right - r.right) < 1 && r.top > f.bottom && Math.abs((f.left + f.right) / 2 - (top.left + top.right) / 2) < 2 && Math.abs(t.top + t.height / 2 - (f.top + f.height / 2)) < 6 && Math.abs(x.top + x.height / 2 - (f.top + f.height / 2)) < 6 && top.height < 150; }), 'window: one top bar — title, centred scan field with its result exactly under it, counters + close on the same line');
+      const idleH = await w.page.evaluate(() => document.querySelector('#psr-ws .psr-wsfb').getBoundingClientRect().height);
+      await w.page.type('#psr-code', 'U-A1'); await w.page.keyboard.press('Enter');
+      await w.page.waitForFunction(() => txItems[0]?.qty === 1);
+      await scan(w.page, 'U-A2'); await scan(w.page, 'PK-B1');
+      const cards = await w.page.evaluate(() => [...document.querySelectorAll('#psr-ws .psr-ws-card')].map(c => ({ key: c.dataset.psrKey, qty: c.querySelector('.psr-ws-qty b').textContent, unit: c.querySelector('.psr-ws-qty small').textContent, price: c.querySelector('.psr-ws-money dd').textContent, total: c.querySelector('.psr-ws-money .is-total dd').textContent, sku: c.querySelector('.psr-ws-sku')?.textContent, chips: c.querySelectorAll('.psr-ws-chip').length })));
+      ok(cards.length === 2 && cards[0].key === 'pA' && cards[0].qty === '2' && cards[0].unit === 'قطعتان' && /50/.test(cards[0].price) && /100/.test(cards[0].total) && cards[0].sku === 'SKU-A' && cards[0].chips === 2, 'window: one card per product with its count, code, purchase price and total');
+      ok(cards[1].qty === '2' && /PK-000001-1/.test(await w.page.evaluate(() => document.querySelectorAll('#psr-ws .psr-ws-card')[1].textContent)), 'window: a pack scan shows on its product card');
+      ok(await w.page.evaluate(() => /مسحة صحيحة/.test(document.querySelector('#psr-ws [data-ws-fb]').textContent) && /4ممسوحة/.test(document.querySelector('#psr-ws .psr-ws-stats').textContent) && /EGP/.test(document.querySelector('#psr-ws .psr-ws-sum').textContent) && /160/.test(document.querySelector('#psr-ws .psr-ws-sum').textContent)), 'window: the result, counters and receipt value (2×50 + 2×30 = 160) are shown');
+      ok(await w.page.evaluate(h => { const fb = document.querySelector('#psr-ws .psr-wsfb.is-ok'); return fb && Math.abs(fb.getBoundingClientRect().height - h) < 2 && /Tray B/.test(fb.textContent) && /\+2/.test(fb.querySelector('.psr-wsfb-count').textContent) && fb.querySelector('.psr-wsfb-code').textContent === 'PK-000001-1' && !!fb.querySelector('[data-psr-undo]'); }, idleH), 'window result: product name, «+2 · now 2», the label code (not the raw QR), Undo — same height as the idle slot');
+      await w.page.evaluate(() => { currentLang = 'en'; document.documentElement.lang = 'en'; });
+      await new Promise(r => setTimeout(r, 50));
+      ok(await w.page.evaluate(() => { const t = document.querySelector('#psr-ws .psr-wsfb').textContent; return /Correct scan/.test(t) && /now/.test(t) && !/[\u0600-\u06FF]/.test(t); }), 'window result: switching to English redraws the whole line in English (no mixed languages)');
+      await w.page.evaluate(() => { currentLang = 'ar'; document.documentElement.lang = 'ar'; });
+      await new Promise(r => setTimeout(r, 50));
+      const sameNode = await w.page.evaluate(() => { window._cardA = document.querySelector('#psr-ws [data-psr-key="pB"]'); return true; });
+      await scan(w.page, 'U-A3');
+      ok(sameNode && await w.page.evaluate(() => document.querySelector('#psr-ws [data-psr-key="pB"]') === window._cardA && txItems[0].qty === 3), 'window: a scan redraws only its own card (the other keeps its node)');
+      await w.page.click('#psr-ws [data-psr-key="pA"] [data-psr-loose$=":1"]');
+      ok(await w.page.evaluate(() => txItems[0].qty === 4 && /1/.test(document.querySelector('#psr-ws [data-psr-key="pA"] .psr-ws-loose b').textContent) && !document.querySelector('#psr-ws [data-psr-key="pA"] [data-psr-loose$=":-1"]').disabled), 'window: + adds a piece without a label; − becomes available');
+      await w.page.click('#psr-ws [data-psr-key="pA"] [data-psr-loose$=":-1"]');
+      ok(await w.page.evaluate(() => txItems[0].qty === 3 && document.querySelector('#psr-ws [data-psr-key="pA"] [data-psr-loose$=":-1"]').disabled), 'window: − stops at the scanned pieces');
+      ok(await w.page.evaluate(() => { const card = document.querySelector('#psr-ws [data-psr-key="pA"]'); return !card.querySelector('.psr-ws-chip') && /3/.test(card.querySelector('[data-psr-codes]').textContent) && /U-A3/.test(card.querySelector('[data-psr-codes]').textContent); }), 'window: from the third code the codes collapse into one button (count + latest code)');
+      ok(await w.page.evaluate(() => { const [a, b] = [...document.querySelectorAll('#psr-ws .psr-ws-card')].map(c => c.getBoundingClientRect().height); return Math.abs(a - b) < 1; }), 'window: cards with 1 and 3 codes have the same height');
+      await w.page.click('#psr-ws [data-psr-key="pA"] [data-psr-codes]');
+      ok(await w.page.evaluate(() => { const pop = document.getElementById('psr-ws-codes'); return pop && !pop.hidden && pop.querySelectorAll('li').length === 3 && /U-A1/.test(pop.textContent); }), 'window: the button opens the list of every scanned code');
+      await w.page.click('#psr-ws-codes [data-psr-chip="0:0"]');
+      ok(await w.page.evaluate(() => txItems[0].qty === 2 && txItems[0]._prelabelScans.map(s => s.code).join() === 'U-A2,U-A3' && document.getElementById('psr-ws-codes').hidden && document.querySelectorAll('#psr-ws [data-psr-key="pA"] .psr-ws-chip').length === 2), 'window: removing a code from the list lowers the count; back to 2 chips the list closes');
+      await scan(w.page, 'U-A1');
+      await w.page.click('#psr-ws [data-psr-key="pA"] [data-psr-codes]');
+      await w.page.keyboard.press('Escape');
+      ok(await w.page.evaluate(() => document.getElementById('psr-ws-codes').hidden && PurchaseScanReceive.workspaceOpen()), 'window: Escape closes the code list first, not the window');
+      await w.page.click('#psr-ws [data-psr-key="pA"] [data-psr-codes]');
+      await w.page.mouse.click(700, 800);
+      ok(await w.page.evaluate(() => document.getElementById('psr-ws-codes').hidden), 'window: a click elsewhere closes the code list');
+      await w.page.click('#psr-ws [data-psr-key="pA"] [data-psr-codes]');
+      await w.page.click('#psr-ws-codes [data-psr-chip="0:2"]');
+      await scan(w.page, 'PK-B1');
+      ok(await w.page.evaluate(() => { const fb = document.querySelector('#psr-ws .psr-wsfb.is-dup'); return fb && /Tray B/.test(fb.textContent) && /PK-000001-1/.test(fb.textContent) && !fb.querySelector('[data-psr-undo]'); }), 'window result: a repeated code names its product and code, no Undo');
+      await w.page.evaluate(() => { document.querySelector('[data-ws-board]').scrollTop = 0; });
+      await w.page.click('#psr-ws .psr-wsfb [data-psr-goto]');
+      ok(await w.page.evaluate(() => document.querySelector('#psr-ws [data-psr-key="pB"]').classList.contains('is-hit')), 'window result: «Show card» marks the product card');
+      await scan(w.page, 'U-A1');
+      const beforeUndo = await w.page.evaluate(() => txItems[0].qty);
+      await w.page.click('#psr-ws .psr-wsfb [data-psr-undo]');
+      ok(await w.page.evaluate(n => txItems[0].qty === n - 1 && !txItems[0]._prelabelScans.some(s => s.code === 'U-A1'), beforeUndo), 'window result: «Undo» removes exactly the piece that scan added');
+      await scan(w.page, 'U-A1');
+      await w.page.click('#psr-ws .psr-ws-addtile');
+      ok(await w.page.evaluate(() => pickerOpened === 1), 'window: «Add item» opens the product list');
+      await w.page.hover('#psr-ws [data-psr-key="pB"]');
+      await w.page.click('#psr-ws [data-psr-key="pB"] [data-psr-remove]');
+      ok(await w.page.evaluate(() => txItems.length === 1 && !document.querySelector('#psr-ws [data-psr-key="pB"]')), 'window: × removes a product (after asking when it has scans)');
+      // many products: the row holds as many cards as fit, and a scan scrolls to its card
+      await w.page.evaluate(() => {
+        for (let i = 0; i < 22; i++) { const id = 'pX' + i; products.push({ _id: id, code: 'SKU-X' + i, name: 'Product number ' + i, buyPrice: 10 + i }); txItems.push({ productId: id, qty: 1, price: 10 + i }); }
+        products.push({ _id: 'pZ', code: 'SKU-Z', name: 'Last product', buyPrice: 99 }); txItems.push({ productId: 'pZ', qty: 1, price: 99 });
+        labels['U-Z1'] = { unitId: 'f'.repeat(23) + '1', productId: 'pZ', sku: 'SKU-Z', state: 'unused', printCount: 1, manualCode: 'U-Z1', batchId: 'b9' };
+        renderTxItems(); document.querySelector('[data-ws-board]').scrollTop = 0;
+        document.querySelectorAll('#psr-ws .is-hit').forEach(c => c.classList.remove('is-hit')); // a scan ring from the previous step
+      });
+      const cols = await w.page.evaluate(() => { const g = document.querySelector('#psr-ws [data-ws-grid]'); const cards = [...g.children]; const top = cards[0].getBoundingClientRect().top; const row = cards.filter(c => Math.abs(c.getBoundingClientRect().top - top) < 2); const gr = g.getBoundingClientRect(); const used = Math.max(...row.map(c => c.getBoundingClientRect().right)) - Math.min(...row.map(c => c.getBoundingClientRect().left)); return { n: row.length, width: row[0].getBoundingClientRect().width, spare: gr.width - used, heights: new Set(cards.filter(c => c.matches('.psr-ws-card')).map(c => Math.round(c.getBoundingClientRect().height))).size }; });
+      ok(cols.n >= 5 && cols.width >= 262 && cols.spare < 2 && cols.heights === 1, `window: ${cols.n} cards per row at 1440 (≥262px each), the row uses the full width, every card the same height`);
+      await scan(w.page, 'U-Z1');
+      await new Promise(r => setTimeout(r, 700));
+      ok(await w.page.evaluate(() => { const card = document.querySelector('#psr-ws [data-psr-key="pZ"]'), b = document.querySelector('[data-ws-board]').getBoundingClientRect(), c = card.getBoundingClientRect(); return card.classList.contains('is-hit') && c.top >= b.top - 1 && c.bottom <= b.bottom + 1 && document.querySelector('[data-ws-board]').scrollTop > 0; }), 'window: scanning a product further down scrolls its card into view and marks it');
+      ok(await w.page.evaluate(() => /\+1/.test(document.querySelector('#psr-ws [data-psr-key="pZ"] .psr-ws-burst')?.textContent || '')), 'window: the scanned card shows «+1» on its photo');
+      await w.page.screenshot({ path: path.resolve(__dirname, '../../../artifacts/purchase-scan-ws-ar-1440-many.png') });
+      await w.page.evaluate(() => { const b = document.querySelector('[data-ws-board]'); b.scrollTop = b.scrollHeight; });
+      await new Promise(r => setTimeout(r, 300));
+      const keep = await w.page.evaluate(() => document.querySelector('[data-ws-board]').scrollTop);
+      await w.page.click('#psr-ws [data-psr-key="pX21"] [data-psr-loose$=":1"]');
+      await w.page.click('#psr-ws [data-psr-key="pX21"] [data-psr-loose$=":1"]');
+      ok(await w.page.evaluate(k => { const b = document.querySelector('[data-ws-board]'); return k > 200 && Math.abs(b.scrollTop - k) < 2 && txItems.find(i => i.productId === 'pX21').qty === 3 && document.activeElement?.closest('[data-psr-key]')?.dataset.psrKey === 'pX21' && document.activeElement.matches('[data-psr-loose$=":1"]'); }, keep), 'window: «+» on a lower card keeps the scroll position and the focus (it jumped to the top)');
+      await w.page.evaluate(() => { txItems.splice(1); products.splice(2); renderTxItems(); });
+      await w.page.setViewport({ width: 2057, height: 900 });
+      ok(await w.page.evaluate(() => { const g = document.querySelector('#psr-ws [data-ws-grid]'); const r = g.getBoundingClientRect(); return r.width > 1950 && getComputedStyle(g).gridTemplateColumns.split(' ').length >= 7; }), 'window at 2057px: the grid spans the full width with 7+ columns');
+      await w.page.setViewport({ width: 1440, height: 900 });
+      await w.page.screenshot({ path: path.resolve(__dirname, '../../../artifacts/purchase-scan-ws-ar-1440.png') });
+      await w.page.keyboard.press('Escape');
+      ok(await w.page.evaluate(() => !PurchaseScanReceive.workspaceOpen() && document.getElementById('psr-ws').hidden && !document.documentElement.classList.contains('psr-ws-open') && PurchaseScanReceive.active() && txItems.length === 1), 'Escape closes the window; the lines stay on the invoice');
+      await w.page.click('#tx-purchase-scanner [data-psr-open]');
+      ok(await w.page.evaluate(() => PurchaseScanReceive.workspaceOpen() && document.querySelectorAll('#psr-ws .psr-ws-card').length === 1), '«Open receiving window» brings it back with the same cards');
+      await w.page.click('#psr-ws [data-psr-done]');
+      ok(await w.page.evaluate(() => !PurchaseScanReceive.workspaceOpen()), '«Done — review the invoice» closes it');
+      await w.page.evaluate(() => { const c = document.getElementById('tx-scan-receive'); PurchaseScanReceive.openWorkspace(); c.checked = false; return PurchaseScanReceive.toggle(c); });
+      ok(await w.page.evaluate(() => document.getElementById('psr-ws').hidden && !PurchaseScanReceive.active()), 'turning scan mode off closes the window');
+      assert.deepEqual(w.errors, []); console.log('  ✓ no page errors (window ar)');
+      await w.page.close();
+      const m = await setup(browser, 'en', 390);
+      await m.page.evaluate(() => { window.fmtJ = v => 'EGP ' + v; document.body.classList.add('dark-mode'); const c = document.getElementById('tx-scan-receive'); c.checked = true; return PurchaseScanReceive.toggle(c); });
+      await scan(m.page, 'U-A1'); await scan(m.page, 'PK-B1');
+      ok(await m.page.evaluate(() => { const ws = document.getElementById('psr-ws'); const over = [...ws.querySelectorAll('*')].some(el => { const r = el.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }); return !over && /Receive purchase by scanning/.test(ws.textContent) && /units/.test(ws.textContent) && document.querySelectorAll('#psr-ws .psr-ws-card').length === 2; }), 'window in English at 390px: two cards, nothing spills off screen');
+      await m.page.screenshot({ path: path.resolve(__dirname, '../../../artifacts/purchase-scan-ws-en-390-dark.png') });
+      assert.deepEqual(m.errors, []); console.log('  ✓ no page errors (window en)');
+      await m.page.close();
+    }
+
     // English + phone width: the panel fits and reads left to right
     const en = await setup(browser, 'en', 390);
     await en.page.evaluate(() => { const c = document.getElementById('tx-scan-receive'); c.checked = true; return PurchaseScanReceive.toggle(c); });
+    await en.page.evaluate(() => PurchaseScanReceive.closeWorkspace());
     await scan(en.page, 'U-A1'); await scan(en.page, 'NOPE');
     const layout = await en.page.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, txt: document.getElementById('tx-purchase-scanner').textContent }));
     ok(layout.over <= 0 && /Scanner ready/.test(layout.txt) && /Unknown code/.test(layout.txt), 'English at 390px: no horizontal overflow, English messages');

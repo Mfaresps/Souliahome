@@ -244,8 +244,12 @@ function _spOrderEditMark(order, compact = false) {
       : state === 'approved' ? spEditText('تم التعديل', 'Edited') : spEditText('تعديل مرفوض', 'Rejected');
     return `<button type="button" class="sp-edit-status is-items is-${state}${isAdmin() ? ' is-admin' : ''}" title="${esc(label)}" aria-label="${esc(label)}" onclick="event.stopPropagation();openShopifyEditReview('${esc(order._id)}')"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 5 5M4 20l4.5-1 12-12a2.12 2.12 0 0 0-3-3l-12 12L4 20Z"/></svg><span>${esc(shortLabel)}</span></button>`;
   }
-  if (request.status === 'معتمد') {
-    return `<button type="button" class="sp-edit-status is-approved is-compact" title="${esc(label)}" aria-label="${esc(label)}" onclick="event.stopPropagation();openShopifyEditReview('${esc(order._id)}')"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z"/></svg></button>`;
+  // The table row / approved mark: one pencil in every state — the state is its colour (+ a slash when rejected,
+  // a small dot while waiting), never a boxed ✕ / ◷ glyph beside the order number.
+  if (request.status === 'معتمد' || compact === true) {
+    const state = pending ? 'pending' : request.status === 'معتمد' ? 'approved' : 'rejected';
+    const extra = state === 'rejected' ? '<path d="M3 3l18 18"/>' : state === 'pending' ? '<circle cx="19" cy="19" r="2.6" fill="currentColor" stroke="none"/>' : '';
+    return `<button type="button" class="sp-edit-status is-${state} is-compact${pending && isAdmin() ? ' is-admin' : ''}" title="${esc(label)}" aria-label="${esc(label)}" onclick="event.stopPropagation();openShopifyEditReview('${esc(order._id)}')"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z"/>${extra}</svg></button>`;
   }
   return `<button type="button" class="sp-edit-status ${pending ? 'is-pending' : request.status === 'معتمد' ? 'is-approved' : 'is-rejected'}${isAdmin() ? ' is-admin' : ''}${compact ? ' is-compact' : ''}" title="${esc(label)}" aria-label="${esc(label)}" onclick="event.stopPropagation();openShopifyEditReview('${esc(order._id)}')"><span aria-hidden="true">${pending ? '◷' : request.status === 'معتمد' ? '✓' : '✕'}</span>${compact ? '' : `<span>${esc(label)}</span>`}</button>`;
 }

@@ -1,0 +1,98 @@
+Soulia Payment Center: security boundary assessment
+Reviewed: 2026-12-10. Status: IMPLEMENTATION BLOCKED BEFORE PUBLIC ROUTES.
+
+Decision
+The request explicitly requires stopping at the public authorization boundary if
+secure order ownership cannot be established. No customer endpoints, intent
+collection, receipt changes, ERP UI changes or financial writes were implemented.
+This is a blocker report, not a completed payment integration.
+
+Shopify 2026-10 contract verification
+The versioned documentation currently redirects to latest, labelled 2026-10.
+1. Thank You order identity: shopify.orderConfirmation.value.order.id is supported.
+   It is client-provided input to the backend, not signed proof of ownership.
+2. Session JWT: documented claims are dest, aud, exp, nbf, iat, jti and optional
+   sub. sub identifies a logged-in customer only with the required permissions.
+   Anonymous buyers have no sub. There is no documented signed order claim.
+   Validate HS256 signature using the Payment Center app secret, its own client
+   ID as audience, exact allowed shop destination and required time/nonce claims.
+   Do not assume an issuer claim from a different Shopify token type.
+3. Guest ownership: a valid extension token plus an order ID does not establish
+   ownership. No supported, verified order-scoped guest proof has been established
+   for this integration. This is not a claim that every possible Shopify-based
+   architecture is incapable of guest authorization.
+4. External requests require network_access. api_access alone does not enable it.
+5. s-drop-zone supports file selection on purchase.thank-you.block.render;
+   upload, storage and server-side validation remain application responsibilities.
+6. Order Status uses customer-account.order-status.block.render and customer
+   account APIs. Its session token must not be assumed to prove guest ownership.
+
+Sources
+https://shopify.dev/docs/api/checkout-ui-extensions/2026-10/target-apis/platform-apis/session-token-api
+https://shopify.dev/docs/api/checkout-ui-extensions/2026-10/target-apis/checkout-apis/order-api
+https://shopify.dev/docs/api/checkout-ui-extensions/2026-10/web-components/forms/drop-zone
+https://shopify.dev/docs/api/customer-account-ui-extensions/2026-10/target-apis/platform-apis/session-token-api
+
+Local findings
+The separate app at C:/Users/UAS/soulia-payment-center was inspected read-only.
+Its extension targets the Thank You page with api_access=true; network_access
+and an Order Status target are absent. Checkout.jsx calculates display amounts
+from extension settings and has no server ownership verification flow. Those
+settings must not become authoritative financial configuration.
+
+Existing reuse points and prerequisites after authorization is solved
+- backend/src/shopify/deposit-receipts.service.ts: uploadDraft and submit already
+  provide the Shopify receipt flow. scanManualReceipt, confirmManualReceipt and
+  submitSaleReceipt belong to other receipt flows; do not call all of them for
+  one Shopify submission. Select the existing path appropriate to the order.
+- ReceiptActor currently contains employee-style identity and isAdmin. Introduce
+  an explicitly scoped customer actor; never use an admin actor as an adapter.
+- submit currently calls closeConfirmationForDeposit. Customer receipt handling
+  needs an explicit decision at this point to preserve independent follow-ups.
+- deposit-auto-approve.service.ts isClean currently has no SHOPIFY_CUSTOMER
+  exclusion. Add a hard exclusion before accepting any customer receipt, including
+  defense in the approval dispatch path; needsReview alone is insufficient.
+- Reuse depositCapFor, depositOrderConflict, existing duplicate identity locks,
+  approval/refund accounting and Shopify metafield synchronization. Preserve vault
+  single-flight behavior. Keep customer submissions out of employee credit.
+- shopify-admin.service.ts currently requests Admin REST API 2024-01. Extension
+  API version 2026-10 does not upgrade that backend client. Assess its supported
+  replacement independently before relying on it for live ownership lookups.
+
+Secure ways to resolve the blocker
+A. Require customer sign-in, verify the optional sub and compare it against the
+   authoritative Shopify order's customer ID on the server. Retrieve only the
+   minimum ownership data before authorization; call importOrderById only after
+   ownership succeeds. This changes the guest experience and must be explicit.
+B. Build a guest verification flow using a short-lived, order-scoped one-time
+   code delivered only to the contact on the authoritative Shopify order.
+   Never send to a contact supplied by the caller. Apply enumeration-safe replies,
+   send and attempt limits, hashed codes, atomic consumption, expiration and an
+   order-scoped grant. This is a proposed separate authentication flow; it has
+   not been implemented or verified end-to-end in the actual Payment Center app.
+C. Use another Shopify-supported order-bound guest proof only after documenting
+   its validation contract and demonstrating that proof for order A cannot access
+   order B. An unsigned checkout token or browser order ID is not sufficient
+   merely because it can be matched to an order.
+
+Required acceptance evidence before proceeding
+Demonstrate signed-in and guest authorization on the installed app, including
+cross-order rejection, expired proof and replay. Then implement the requested
+intent, sanitized status, bounded upload, submit, review UI and notifications,
+and the full requested security, concurrency and staff regression test matrix.
+JWTs can be cached by Shopify: do not reject ordinary legitimate multi-request
+workflows solely because a JWT jti is reused. Use durable operation idempotency
+keys and scoped one-time verification grants for mutation replay protection.
+
+Deliverable inventory
+Created: docs/customer-payments-security-boundary.txt only.
+Modified application files: none.
+Database schema changes and migrations: none.
+API endpoints: none registered. No working request/response JSON contract exists.
+Required new environment variables: none installed. A future implementation needs
+separate Payment Center client ID/secret and an exact shop allowlist, with names
+documented when implemented; never fall back to ERP Integration credentials.
+Tests: not run; no executable code changed. No live Shopify, R2, email or vault
+operations were performed. Integration acceptance remains untested.
+Deployment: do not deploy; this report introduces no runtime behavior.
+Rollback: remove this report; no application or database rollback is necessary.

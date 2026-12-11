@@ -136,6 +136,14 @@ export class Settings {
   @Prop({ type: [Object], default: [] })
   shipCos: ShipCompany[];
 
+  /** Settings ← الشحن ← «مقاسات التغليف» — flyers and boxes with inside sizes (shared/packaging.util.ts). */
+  @Prop({ type: [Object], default: [] })
+  packagingSizes: Record<string, unknown>[];
+
+  /** How a size is suggested (margin, max pieces in a flyer, rigid → box, overweight → bigger). */
+  @Prop({ type: Object, default: null })
+  packagingRules: Record<string, unknown> | null;
+
   @Prop({ default: '1234' })
   vaultPass: string;
 

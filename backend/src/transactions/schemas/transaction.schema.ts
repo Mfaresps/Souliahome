@@ -253,6 +253,11 @@ export class Transaction {
   @Prop({ type: [String], default: undefined })
   shopifyDiscountCodes?: string[];
 
+  /** Shopify sale: the payment method the customer chose at checkout (shopify/checkout-payment.util.ts),
+   *  copied from the order — display only. ⚠ Not `payment` / `depMethod`: those name the vault. */
+  @Prop({ type: Object, default: null })
+  checkoutPayment: Record<string, any> | null;
+
   @Prop({ default: '' })
   discountCodeType: string; // 'percent' | 'fixed' | '' (for code-applied discounts)
 

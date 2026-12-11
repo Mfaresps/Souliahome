@@ -50,6 +50,7 @@ import { PublicApiModule } from './public-api/public-api.module';
 import { SeedService } from './seed/seed.service';
 import { WarehousesModule } from './warehouses/warehouses.module';
 import { WarehouseLayoutModule } from './warehouses/warehouse-layout.module';
+import { PaymentCenterModule } from './payment-center/payment-center.module';
 
 @Module({
   imports: [
@@ -105,6 +106,7 @@ import { WarehouseLayoutModule } from './warehouses/warehouse-layout.module';
     ExternalAssistantModule,
     PurchasingEngineModule,
     PublicApiModule,
+    PaymentCenterModule,
   ],
   providers: [SeedService],
 })

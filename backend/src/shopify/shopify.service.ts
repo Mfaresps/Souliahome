@@ -1,4 +1,5 @@
 import { setCommentReaction } from '../shared/comment-reactions';
+import { carryLineIds } from '../shared/line-identity.util';
 import { cachedRead } from '../shared/read-cache.util';
 import { shopifyConfirmationBucket } from './shopify-confirmation.util';
 import { notifyApproval } from '../notifications/admin-events';
@@ -86,6 +87,7 @@ import { DEPOSIT_NO_PENDING_REQUESTS, depositOrderConflict } from './deposit-ord
 import { ReportUser, shopifyReportAllows, canSeeShopifyDepositTotals } from '../shared/shopify-report-access.util';
 import { orderPaidOnlineAtCheckout, paymobConfirmBlock } from '../paymob/paymob.util';
 import { AbandonedCheckoutsService } from './abandoned/abandoned-checkouts.service';
+import { CheckoutPayment, checkoutPaymentFromNames, checkoutPaymentFromTransactions, checkoutPaymentNeedsTransactions, gatewayNamesKey, sameCheckoutPayment } from './checkout-payment.util';
 
 @Injectable()
 export class ShopifyService {
@@ -208,7 +210,76 @@ export class ShopifyService {
       })().catch((e) => this.logger.warn(`Bundle backfill skipped: ${(e as Error).message}`));
       this.backfillShopifyDiscountCodes()
         .catch((e) => this.logger.warn(`Shopify discount code backfill skipped: ${(e as Error).message}`));
+      this.backfillCheckoutPayments()
+        .catch((e) => this.logger.warn(`Checkout payment backfill skipped: ${(e as Error).message}`));
     }, 15000);
+  }
+
+  /**
+   * The payment method the customer chose at checkout (checkout-payment.util.ts). Reads the order's transactions
+   * only when the name list cannot say it alone (several methods tried, or a card). Writes the order and its sale.
+   * Display only — never throws past the caller's catch, never touches money.
+   */
+  async refreshCheckoutPayment(orderId: unknown, opts: { force?: boolean } = {}): Promise<CheckoutPayment | null> {
+    const order: any = await this.shopifyOrderModel.findById(orderId)
+      .select('shopifyId status checkoutPayment rawData.payment_gateway_names').lean();
+    if (!order) return null;
+    const raw = order.rawData || {};
+    const prev: CheckoutPayment | null = order.checkoutPayment || null;
+    if (!opts.force && prev?.source === 'transactions' && prev.namesKey === gatewayNamesKey(raw)) return prev;
+    let next = checkoutPaymentFromNames(raw);
+    if (order.shopifyId && checkoutPaymentNeedsTransactions(raw)) {
+      const read = await this.shopifyAdminService.getOrderTransactions(String(order.shopifyId));
+      if (read?.success) next = checkoutPaymentFromTransactions(read.transactions || [], raw) || next;
+    }
+    if (!next || sameCheckoutPayment(prev, next)) return prev;
+    await this.saveCheckoutPayment(order, next);
+    return next;
+  }
+
+  /** Writes the chosen method on the order and, once confirmed, on its sale (same copy, display only). */
+  private async saveCheckoutPayment(order: any, cp: CheckoutPayment): Promise<void> {
+    await this.shopifyOrderModel.updateOne({ _id: order._id }, { $set: { checkoutPayment: cp } });
+    if (order.status === 'pending') return;
+    const links: any[] = [{ shopifyOrderId: String(order._id) }];
+    if (order.shopifyId) links.push({ shopifyOrderId: String(order.shopifyId) });
+    await this.txModel.updateMany({ $or: links, type: 'مبيعات' }, { $set: { checkoutPayment: cp } });
+  }
+
+  /** Background read after a webhook — waits a moment (Shopify writes the transactions with the order). */
+  private refreshCheckoutPaymentSoon(orderId: unknown, raw: any): void {
+    if (!checkoutPaymentNeedsTransactions(raw)) return;
+    const timer = setTimeout(() => {
+      this.refreshCheckoutPayment(orderId)
+        .catch((e) => this.logger.warn(`Checkout payment read failed: ${(e as Error).message}`));
+    }, 3000);
+    (timer as any).unref?.();
+  }
+
+  /**
+   * Once per start: orders stored before `checkoutPayment` existed get it — from the name list, or from Shopify's
+   * transactions when several methods were tried. Orders whose earlier read had to fall back to the name list
+   * (Shopify unreachable) are asked again, a limited number per start. Idempotent.
+   */
+  private async backfillCheckoutPayments(): Promise<void> {
+    const missing = await this.shopifyOrderModel.find({ $or: [{ checkoutPayment: null }, { checkoutPayment: { $exists: false } }],
+      'rawData.payment_gateway_names.0': { $exists: true } },
+    { _id: 1, shopifyId: 1, status: 1, checkoutPayment: 1, 'rawData.payment_gateway_names': 1 }).lean();
+    const unsure = await this.shopifyOrderModel.find({ 'checkoutPayment.source': 'gateway-names',
+      'rawData.payment_gateway_names.1': { $exists: true } }, { _id: 1 }).limit(100).lean();
+    let fromNames = 0, fromShopify = 0;
+    for (const order of missing as any[]) {
+      if (checkoutPaymentNeedsTransactions(order.rawData)) continue;
+      const cp = checkoutPaymentFromNames(order.rawData);
+      if (cp) { await this.saveCheckoutPayment(order, cp); fromNames++; }
+    }
+    const toRead = [...(missing as any[]).filter(o => checkoutPaymentNeedsTransactions(o.rawData)).map(o => o._id), ...unsure.map((o: any) => o._id)];
+    for (const id of toRead) {
+      const cp = await this.refreshCheckoutPayment(id, { force: true });
+      if (cp?.source === 'transactions') fromShopify++;
+      await new Promise(r => setTimeout(r, 250));
+    }
+    if (fromNames || toRead.length) this.logger.log(`Checkout payment: ${fromNames} order(s) from Shopify's method list, ${fromShopify}/${toRead.length} read from Shopify's transactions`);
   }
 
   /**
@@ -344,6 +415,9 @@ export class ShopifyService {
         shippingDiscount,
         discountCode,
         shopifyDiscountCodes: shopifyDiscountCodesOf(orderData),
+        // The method the customer chose at checkout — from the name list now; the transactions are read
+        // right after (refreshCheckoutPaymentSoon) when several methods were tried.
+        checkoutPayment: checkoutPaymentFromNames(orderData),
         discountType,
         discountValue,
         financialStatus: orderData.financial_status || '',
@@ -400,6 +474,7 @@ export class ShopifyService {
       void this.abandonedCheckouts?.onOrderCreated(orderData, order);
       // Bundle name/quantity come from GraphQL — read in the background, never delaying this webhook.
       this.refreshBundlesSoon(order._id, orderData);
+      this.refreshCheckoutPaymentSoon(order._id, orderData);
       const itemCount = items.reduce((sum, item) => sum + item.qty, 0);
       await this.notifications?.enqueue('order', 'order:shopify:' + shopifyId, order.ref, 'shopify:' + order._id, undefined, undefined, { orderTotal: order.total, itemCount, assignedUserId: order.assignedTo || undefined, ...(orderPaidOnlineAtCheckout(order) ? { paidOnline: true } : {}) });
       return { saved: true, id: String(order._id) };
@@ -804,6 +879,12 @@ export class ShopifyService {
       order.rawData = orderData;
       // Shopify's own fact about the order (any status) — our edits never write this field.
       order.shopifyDiscountCodes = shopifyDiscountCodesOf(orderData);
+      // The chosen checkout method: rewritten only when Shopify's method list changed (a transactions read
+      // already made stays until then). The sale gets the same copy below.
+      const prevCheckout: any = (order as any).checkoutPayment;
+      const checkoutChanged = !prevCheckout || prevCheckout.namesKey !== gatewayNamesKey(orderData);
+      const checkoutFromNames = checkoutChanged ? checkoutPaymentFromNames(orderData) : null;
+      if (checkoutFromNames) (order as any).checkoutPayment = checkoutFromNames;
 
       // الإجمالي قد يتغيّر بتعديل شوبيفاي، فتتغيّر نسبة العربون المعتمد منه — يُعاد الاشتقاق
       // طالما الأوردر معلّق. ⚠ الإيصالات نفسها لا يلمسها هذا المسار إطلاقاً (حقلنا لا حقل شوبيفاي).
@@ -815,6 +896,13 @@ export class ShopifyService {
       // A Shopify-side total edit changes custom.remaining_amount of an order already sent.
       await this.depositMetafields?.requestSyncIfTotalChanged(shopifyId, orderData.current_total_price);
       this.refreshBundlesSoon(order._id, orderData);
+      if (checkoutFromNames) {
+        if (order.status !== 'pending') {
+          await this.saveCheckoutPayment(order, checkoutFromNames)
+            .catch((e) => this.logger.warn(`Checkout payment copy failed: ${(e as Error).message}`));
+        }
+        this.refreshCheckoutPaymentSoon(order._id, orderData);
+      }
 
       if (order.status === 'pending') {
         this.employeeScoringService.scoreDepositDetection(order).catch((err) =>
@@ -1926,6 +2014,8 @@ export class ShopifyService {
       discountCode: order.discountCode || '',
       discountCodeType: order.discountType || '',
       shopifyDiscountCodes: order.shopifyDiscountCodes?.length ? order.shopifyDiscountCodes : shopifyDiscountCodesOf(order.rawData),
+      // How the customer chose to pay at checkout — display only (the vault is `payment`/`depMethod`).
+      checkoutPayment: (order as any).checkoutPayment || checkoutPaymentFromNames(order.rawData),
       appliedBundles: confirmedSmartBundles,
       // التعليقات تنتقل مع الأوردر إلى حركته فتبقى مقروءة بعد التحوّل لفاتورة، ومربوطة
       // برقم الأوردر عبر shopifyOrderId/ref أدناه.
@@ -2328,7 +2418,7 @@ export class ShopifyService {
         changes.push(source === 'shopify' ? 'استخدام أصناف Shopify المتعارضة' : 'الاحتفاظ بأصناف النظام');
       }
       // Shopify line id + bundle fields come from the stored lines, never from the request.
-      patch.items = carryShopifyLineFields(order.items || [], validEditItems(items!));
+      patch.items = carryShopifyLineFields(order.items || [], carryLineIds(order.items || [], validEditItems(items!)) as any[]);
       // Bundle protection (Phase 3, shared/bundle-guard.util.ts): parts keep Shopify's price, never grow;
       // a removed/reduced part breaks the bundle → the rest at their standalone price on the ORDER's day.
       if (hasBundleLines(order.items || [])) {

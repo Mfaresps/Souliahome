@@ -477,6 +477,63 @@ describe('After-sales atomic workflow (isolated Mongo replica set)', () => {
       items: [{ lineIndex: 0, qty: 2, ...ISSUE, unitIds: [unitId] }, { lineIndex: 1, qty: 1, ...ISSUE }], exchangeItems: [{ productId, qty: 3 }] });
     expect(result.quote).toMatchObject({ credit: 99.98, replacement: 99.98, collectDue: 0, refundDue: 0 });
   });
+  describe('each product carries its own discount (#3178, Dec 7, 2026)', () => {
+    let otherId: string;
+    // A Shopify code of 390 on the second product alone: the customer paid 1,482 for it, and full price for the rest.
+    const items = [{ lineId: 'line0', code: 'REST', name: 'Rest', qty: 1, price: 2500, total: 2500, shopifyLineDiscount: 0 },
+      { lineId: 'line1', code: 'ITEM', name: 'Twist', qty: 1, price: 1872, total: 1872, shopifyLineDiscount: 390 }];
+    const ask = (extra: any = {}) => ({ ...request('exchange'), customerFee: 0, items: [{ lineIndex: 1, qty: 1, ...ISSUE, unitIds: [unitId] }], exchangeItems: [{ productId: otherId, qty: 1 }], ...extra });
+    beforeEach(async () => {
+      const other = oid(); otherId = String(other);
+      await mongo.connection.collection('products').insertOne({ _id: other, code: 'OTHER', name: 'Other', sellPrice: 3249, buyPrice: 900, openingBalance: 10 });
+      await Tx.updateOne({ _id: saleId }, { $set: { total: 4127, shipCost: 145, discount: 390 } });
+      // Raw: `shopifyLineDiscount` as the confirmed Shopify sale stores it.
+      await mongo.connection.collection('transactions').updateOne({ _id: new Types.ObjectId(saleId) }, { $set: { items } });
+    });
+    it('credits the discounted product net of the whole code, and an undiscounted one in full', async () => {
+      expect((await service.quote(ask())).quote).toMatchObject({ credit: 1482, replacement: 3249, collectDue: 1767 });
+      expect((await service.quote(ask({ items: [{ lineIndex: 0, qty: 1, ...ISSUE }] }))).quote.credit).toBe(2500);
+    });
+    it('never takes a free-shipping discount off the returned product', async () => {
+      await mongo.connection.collection('transactions').updateOne({ _id: new Types.ObjectId(saleId) }, { $set: { discount: 535, shippingDiscount: 145, total: 3982 } });
+      expect((await service.quote(ask())).quote.credit).toBe(1482);
+    });
+    /** The case as it was approved under the old rule. */
+    const oldCase = async () => {
+      const row: any = await service.create(ask(), actor), approved: any = await service.approve(String(row._id), op(), actor);
+      const w = approved.workflow, line = { ...approved.items[0], price: 1705.01, total: 1705.01 };
+      await mongo.connection.collection('returnrequests').updateOne({ _id: row._id }, { $set: { items: [line], total: 1705.01, itemsTotal: 1705.01,
+        'workflow.selectedLines': [line], 'workflow.quote': { ...w.quote, credit: 1705.01, creditApplied: 1705.01, collectDue: 1543.99 } } });
+      await mongo.connection.collection('transactions').updateOne({ _id: new Types.ObjectId(w.replacementTxId) }, { $set: { deposit: 1705.01, remaining: 1543.99, 'afterSales.creditApplied': 1705.01 } });
+      return { id: String(row._id), replacementId: w.replacementTxId };
+    };
+    const fixBody = (extra: any = {}) => op({ customerFee: 50, note: 'Shipping fee was left out', confirmed: true, ...extra });
+    it('revalues an approved exchange together with its fee, keeping a deposit already paid', async () => {
+      const { id, replacementId } = await oldCase();
+      await mongo.connection.collection('transactions').updateOne({ _id: new Types.ObjectId(replacementId) }, { $set: { deposit: 2205.01, remaining: 1043.99, deposits: [{ id: 'd1', amount: 500, method: 'كاش', source: 'deposit-receipt' }] } });
+      expect((await service.get(id) as any).creditFix).toEqual({ from: 1705.01, to: 1482 });
+      const fixed: any = await service.correctFee(id, fixBody({ recalcCredit: true }), actor);
+      expect(fixed.workflow.quote).toMatchObject({ credit: 1482, creditApplied: 1482, customerFee: 50, collectDue: 1817 });
+      expect(fixed.items[0]).toMatchObject({ total: 1482, price: 1482, code: 'ITEM', unitIds: [unitId] });
+      expect(fixed).toMatchObject({ total: 1482, priceDifference: 1817 });
+      expect(fixed.workflow.feeCorrections[0]).toMatchObject({ from: 0, to: 50, creditFrom: 1705.01, creditTo: 1482 });
+      expect(await Tx.findById(replacementId).lean()).toMatchObject({ total: 3299, shipCost: 50, deposit: 1982, remaining: 1317, afterSales: { creditApplied: 1482 } });
+      const view: any = await service.get(id);
+      expect(view.creditFix).toBeUndefined();
+      expect(view.accounting).toMatchObject({ exchangeRemaining: 1317 });
+      expect(await Vault.countDocuments()).toBe(0);
+      await expect(service.correctFee(id, fixBody({ recalcCredit: true }), actor)).rejects.toThrow('إعادة حساب');
+    });
+    it('leaves the credit alone unless asked, and refuses once the waybill exists', async () => {
+      const { id, replacementId } = await oldCase();
+      const fixed: any = await service.correctFee(id, fixBody(), actor);
+      expect(fixed.workflow.quote).toMatchObject({ credit: 1705.01, collectDue: 1593.99 });
+      expect(await Tx.findById(replacementId).lean()).toMatchObject({ deposit: 1705.01, remaining: 1593.99 });
+      await mongo.connection.collection('returnrequests').updateOne({ _id: new Types.ObjectId(id) }, { $set: { 'workflow.shipment': { status: 'created', exchangeCod: 1593.99 } } });
+      expect((await service.get(id) as any).creditFix).toBeUndefined();
+      await expect(service.correctFee(id, fixBody({ recalcCredit: true }), actor)).rejects.toThrow('إعادة حساب');
+    });
+  });
   it('still prices a different replacement at its catalog price', async () => {
     const other = oid();
     await mongo.connection.collection('products').insertOne({ _id: other, code: 'OTHER', name: 'Other', sellPrice: 750 });

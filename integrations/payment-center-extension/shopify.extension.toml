@@ -1,0 +1,93 @@
+api_version = "2026-10"
+
+[[extensions]]
+name = "Soulia Payment Center"
+handle = "soulia-payment-block"
+type = "ui_extension"
+uid = "9d8023d4-6e0d-b841-6e16-45860c8627ac9326e321"
+
+[[extensions.targeting]]
+module = "./src/Checkout.jsx"
+target = "purchase.thank-you.block.render"
+
+[extensions.capabilities]
+api_access = true
+network_access = true
+
+[extensions.settings]
+
+[[extensions.settings.fields]]
+key = "payment_url"
+type = "single_line_text_field"
+name = "InstaPay Payment URL"
+
+[[extensions.settings.fields]]
+key = "heading"
+type = "single_line_text_field"
+name = "Payment Heading"
+
+[[extensions.settings.fields]]
+key = "button_label"
+type = "single_line_text_field"
+name = "Payment Button Text"
+
+[[extensions.settings.fields]]
+key = "description"
+type = "multi_line_text_field"
+name = "Payment Description"
+[[extensions.settings.fields]]
+key = "instapay_handle"
+type = "single_line_text_field"
+name = "InstaPay Payment Handle"
+[[extensions.settings.fields]]
+key = "enable_deposit"
+type = "boolean"
+name = "Enable Deposit Payment"
+
+[[extensions.settings.fields]]
+key = "deposit_amount"
+type = "number_decimal"
+name = "Deposit Amount"
+
+[[extensions.settings.fields]]
+key = "logo_url"
+type = "single_line_text_field"
+name = "InstaPay Logo URL"
+
+[[extensions.settings.fields]]
+key = "deposit_label"
+type = "single_line_text_field"
+name = "Deposit Option Text"
+
+[[extensions.settings.fields]]
+key = "full_payment_label"
+type = "single_line_text_field"
+name = "Full Payment Option Text"
+[[extensions.settings.fields]]
+key = "wallets_logo_url"
+type = "single_line_text_field"
+name = "Electronic Wallets Logo URL"
+
+[[extensions.settings.fields]]
+key = "show_wallets_logo"
+type = "boolean"
+name = "Show Electronic Wallets Logo"
+[[extensions.settings.fields]]
+key = "enable_whatsapp"
+type = "boolean"
+name = "Enable WhatsApp Receipt"
+
+[[extensions.settings.fields]]
+key = "whatsapp_number"
+type = "single_line_text_field"
+name = "WhatsApp Number"
+
+[[extensions.settings.fields]]
+key = "whatsapp_heading"
+type = "single_line_text_field"
+name = "WhatsApp Receipt Heading"
+
+[[extensions.settings.fields]]
+key = "whatsapp_description"
+type = "single_line_text_field"
+name = "WhatsApp Receipt Description"

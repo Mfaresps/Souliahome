@@ -18,6 +18,7 @@ import { isDuplicateProductKey, productCodePrefix } from './product-code.util';
 import { setPrimarySupplier } from '../suppliers/primary-supplier.util';
 import { offersOverlap, offerStatusOn, PriceOffer } from '../shared/price-offer.util';
 import { cairoToday } from '../transactions/sales-overview';
+import { cleanProductPacking } from '../shared/packaging.util';
 
 @Injectable()
 export class ProductsService {
@@ -314,7 +315,7 @@ export class ProductsService {
     for (let attempt = 0; attempt < 50; attempt++) {
       if (generated) code = await this.suggestProductCode(name);
       try {
-        created = await this.productModel.create({ ...dto, code, name, openingBalance, createdBy: actor });
+        created = await this.productModel.create({ ...dto, code, name, openingBalance, packing: cleanProductPacking(dto.packing), createdBy: actor });
         break;
       } catch (error) {
         // The database unique index arbitrates across processes. Never retry name/other failures.
@@ -342,6 +343,7 @@ export class ProductsService {
     await this.validateStorageLocation(dto.storageLocationId);
     if (!isValidObjectId(id)) throw new BadRequestException(`معرّف الصنف غير صالح: "${id}"`);
     const patch: Record<string, unknown> = { ...dto };
+    if (dto.packing !== undefined) patch.packing = cleanProductPacking(dto.packing);
 
     const current = await this.productModel.findById(id).exec();
     if (!current) throw new NotFoundException('الصنف غير موجود');
@@ -386,6 +388,7 @@ export class ProductsService {
       sizeType: 'نوع المقاس',
       size: 'المقاس',
       dimensions: 'الأبعاد',
+      packing: 'بيانات التغليف',
       tags: 'الوسوم',
     };
     // Use `patch` (already trimmed/normalized for name/code/openingBalance above), not the raw
@@ -611,6 +614,7 @@ export class ProductsService {
     const product = await this.productModel.findById(id).exec();
     if (!product) throw new NotFoundException('الصنف غير موجود');
     this.assertSkuUnchanged(product, dto.changes);
+    if (dto.changes && dto.changes.packing !== undefined) dto.changes = { ...dto.changes, packing: cleanProductPacking(dto.changes.packing) };
     if (product.editRequest && product.editRequest.status === 'معلق') {
       throw new BadRequestException('يوجد طلب تعديل معلق بالفعل لهذا الصنف');
     }
@@ -638,6 +642,7 @@ export class ProductsService {
       sizeType: 'نوع المقاس',
       size: 'المقاس',
       dimensions: 'الأبعاد',
+      packing: 'بيانات التغليف',
       tags: 'الوسوم',
     };
 
@@ -679,6 +684,7 @@ export class ProductsService {
       this.assertSkuUnchanged(product, { [change.field]: change.newValue });
       if (change.field !== 'code') patch[change.field] = change.newValue;
     }
+    if (patch.packing !== undefined) patch.packing = cleanProductPacking(patch.packing);
     if (patch.openingBalance !== undefined) {
       patch.openingBalance = Math.max(0, Math.floor(Number(patch.openingBalance)));
     }

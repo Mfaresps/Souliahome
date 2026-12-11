@@ -119,6 +119,11 @@ export class Product {
   @Prop({ type: Object, default: null })
   dimensions: ProductDimensions | null;
 
+  /** The PACKED piece (a foldable basket folded): cm + kg + rigid. Feeds the packaging size
+   *  suggestion in the prep workspace only — display. shared/packaging.util.ts cleanProductPacking. */
+  @Prop({ type: Object, default: null })
+  packing: { length?: number; width?: number; height?: number; weight?: number; rigid?: boolean } | null;
+
   @Prop({ type: [String], default: [] })
   tags: string[];
 

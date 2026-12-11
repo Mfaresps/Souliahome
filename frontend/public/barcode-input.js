@@ -51,6 +51,7 @@
     if (input.dataset.unitCodeMounted || !input.parentElement) return;
     input.dataset.unitCodeMounted = 'true';
     const initial = input.value || '';
+    const hadFocus = document.activeElement === input; // moving the input below drops its focus
     const wrap = document.createElement('div'); wrap.className = 'bm-code-entry';
     const sourceWrap = document.createElement('div'); sourceWrap.className = 'bm-code-raw'; sourceWrap.hidden = true;
     input.parentElement.insertBefore(wrap, input);
@@ -124,7 +125,7 @@
         if(event.key==='-'||keyValue==='-'){event.preventDefault();const filled=cells.findIndex(d=>!d);slots[filled<0?8:filled<4?0:filled<8?4:8].focus();return;}
         if(index===0&&(keyValue==='u'||keyValue==='U')){event.preventDefault();return;}
         if(keyValue.length===1&&!/^\d$/.test(keyValue)){event.preventDefault();showRaw(cells.join('')+keyValue);return;}
-        if(index===8&&/^\d$/.test(keyValue)){event.preventDefault();showRaw(cells.join('')+keyValue);return;}
+        if(index===8&&cells[8]&&/^\d$/.test(keyValue)){event.preventDefault();showRaw(cells.join('')+keyValue);return;}
         if(keyValue!==event.key&&/^\d$/.test(keyValue)){event.preventDefault();addDigit(index,keyValue);}
       });
       cell.addEventListener('paste',event=>{event.preventDefault();paste(event.clipboardData?.getData('text'),index);});
@@ -134,14 +135,14 @@
     input.classList.add('bm-code-native');
     input.addEventListener('focus',()=>{if(mode==='unit')(slots.find(cell=>!cell.value)||slots[8]).focus();});
     const form=input.closest('form');
-      form?.addEventListener('submit',event=>{if(mode==='unit'&&cells.some(d=>!d)){event.preventDefault();event.stopImmediatePropagation();hint.dataset.level='error';hint.textContent=arabic()?'أكمل الأرقام التسعة أو اختر إدخال باركود كامل.':'Enter all 9 digits or switch to full barcode.';slots.find((_,i)=>!cells[i])?.focus();}},true);
+      form?.addEventListener('submit',event=>{if(!input.isConnected||!wrap.isConnected||input.form!==form)return;if(mode==='unit'&&cells.some(d=>!d)){event.preventDefault();event.stopImmediatePropagation();hint.dataset.level='error';hint.textContent=arabic()?'أكمل الأرقام التسعة أو اختر إدخال باركود كامل.':'Enter all 9 digits or switch to full barcode.';slots.find((_,i)=>!cells[i])?.focus();}},true);
     input.__unitCodeUi={clear(){cells.fill('');slots.forEach(cell=>cell.value='');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));if(mode==='unit')slots[0].focus();}};
     modeLabel();
     if(initial){
       const match=/^(?:U-?)?([0-9\s-]{1,20})$/i.exec(initial.trim());
       if(match){paste(initial,0);}else showRaw(initial);
     }
-    if(document.activeElement===input&&mode==='unit') (slots.find(cell=>!cell.value)||slots[0]).focus();
+    if((hadFocus||document.activeElement===input)&&mode==='unit') (slots.find(cell=>!cell.value)||slots[0]).focus();
     const observer=new MutationObserver(()=>{if(!input.isConnected){observer.disconnect();return;} if(input.disabled){slots.forEach(cell=>cell.disabled=true);toggle.disabled=true;}else{slots.forEach(cell=>cell.disabled=false);toggle.disabled=false;}});
     observer.observe(input,{attributes:true,attributeFilter:['disabled']});
   }

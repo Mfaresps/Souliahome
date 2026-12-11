@@ -701,6 +701,18 @@ body.dark-mode .as-tip-pop{background:var(--surface2,#1f2620);box-shadow:0 10px 
 .as-draft-state[data-state="error"]{color:var(--red,#dc2626)}
 
 /* Replacement items in the case view: the same table as the returned items + its total (Dec 6, 2026). */
+/* Returned and replacement items: one set of columns for both tables (owner, Dec 7, 2026). Quantity is centred; the value is
+   right-aligned in BOTH languages (physical), so the digits stand under each other. The #main prefix beats the page's table rules. */
+.as-items-table{margin-top:10px}
+.as-items-table .as-table{table-layout:fixed;width:100%;min-width:0}
+.as-items-table .as-table :is(th,td){vertical-align:middle;padding:10px 12px;line-height:1.5}
+.as-items-table .as-table th:nth-child(2){width:90px}
+.as-items-table .as-table th:nth-child(3){width:150px}
+#main .as-items-table .as-table :is(th,td):nth-child(2),.as-items-table .as-table :is(th,td):nth-child(2){text-align:center}
+#main .as-items-table .as-table :is(th,td):nth-child(3),.as-items-table .as-table :is(th,td):nth-child(3){text-align:right;white-space:nowrap}
+.as-items-table .as-table td:nth-child(n+2){font-size:14px;font-variant-numeric:tabular-nums}
+.as-items-table .as-product:has(.as-issue-view){align-items:flex-start}
+@media(max-width:520px){.as-items-table .as-table :is(th,td){padding:9px 6px}.as-items-table .as-table th:nth-child(2){width:54px}.as-items-table .as-table th:nth-child(3){width:98px}.as-items-table .as-table td:nth-child(n+2){font-size:13px}}
 .as-rep-table{margin-top:14px}
 .as-rep-table tfoot td{font-weight:700;border-bottom:0;border-top:1px solid var(--border,#e2e8f0)}
 .as-unit-price{display:block;font-size:.72rem;line-height:1.6}

@@ -7,6 +7,7 @@ import {
   IsBoolean,
   ValidateNested,
   Min,
+  Max,
   ArrayMaxSize,
   IsIn,
   Matches,
@@ -28,6 +29,14 @@ export class ProductDimensionsDto {
   @Min(0)
   @IsOptional()
   readonly height?: number;
+}
+
+export class ProductPackingDto {
+  @IsNumber() @Min(0) @Max(500) @IsOptional() readonly length?: number;
+  @IsNumber() @Min(0) @Max(500) @IsOptional() readonly width?: number;
+  @IsNumber() @Min(0) @Max(500) @IsOptional() readonly height?: number;
+  @IsNumber() @Min(0) @Max(200) @IsOptional() readonly weight?: number;
+  @IsBoolean() @IsOptional() readonly rigid?: boolean;
 }
 
 export class CreateProductDto {
@@ -127,6 +136,12 @@ export class CreateProductDto {
   @Type(() => ProductDimensionsDto)
   @IsOptional()
   readonly dimensions?: ProductDimensionsDto;
+
+  /** null clears it. */
+  @ValidateNested()
+  @Type(() => ProductPackingDto)
+  @IsOptional()
+  readonly packing?: ProductPackingDto | null;
 
   @IsArray()
   @IsString({ each: true })
@@ -236,6 +251,12 @@ export class UpdateProductDto {
   @Type(() => ProductDimensionsDto)
   @IsOptional()
   readonly dimensions?: ProductDimensionsDto;
+
+  /** null clears it. */
+  @ValidateNested()
+  @Type(() => ProductPackingDto)
+  @IsOptional()
+  readonly packing?: ProductPackingDto | null;
 
   @IsArray()
   @IsString({ each: true })
@@ -414,6 +435,7 @@ export class RequestProductEditDto {
     sizeType?: string;
     size?: string;
     dimensions?: { length?: number; width?: number; height?: number };
+    packing?: { length?: number; width?: number; height?: number; weight?: number; rigid?: boolean } | null;
     tags?: string[];
   };
 }

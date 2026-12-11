@@ -11,6 +11,18 @@
 .sp-edit-status.is-rejected{background:#fff1f1;border-color:#efcccc;color:#a33c3c}
 .sp-edit-status>span:first-child{flex:none;font-size:1rem}
 .sp-card>.sp-edit-status{align-self:flex-start;margin-block:2px}
+/* The row mark is a bare pencil in every state; only its colour changes (rejected = muted red, waiting = amber). */
+.sp-edit-status.is-compact.is-rejected,.sp-edit-status.is-compact.is-pending{border:0;background:transparent}
+.sp-edit-status.is-compact.is-rejected{color:#b4534f}
+.sp-edit-status.is-compact.is-pending{color:#b7791f}
+.sp-edit-status.is-compact.is-admin.is-pending{color:#6d55a8}
+.sp-edit-status.is-compact.is-rejected:hover{background:#fdeeee}
+.sp-edit-status.is-compact.is-pending:hover{background:#fdf5e4}
+body.dark-mode .sp-edit-status.is-compact:hover{background:rgba(255,255,255,.08)}
+body.dark-mode .sp-edit-status.is-compact.is-approved{color:#7fd3a2}
+body.dark-mode .sp-edit-status.is-compact.is-rejected{color:#f0a19c}
+body.dark-mode .sp-edit-status.is-compact.is-pending{color:#f0c36d}
+body.dark-mode .sp-edit-status.is-compact.is-admin.is-pending{color:#b9a6ec}
 .edit-proposal-dialog{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:16px;width:100%;max-width:620px;max-height:88dvh;overflow:auto;padding:22px;box-sizing:border-box}
 .edit-proposal-dialog h3{margin:0 0 16px;line-height:1.6}
 #modal-overlay.shopify-edit-review .modal{width:min(620px,95vw);max-width:620px;padding:24px;max-height:90dvh;overflow:auto;box-sizing:border-box}

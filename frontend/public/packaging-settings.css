@@ -1,0 +1,42 @@
+/* Settings ← الشحن ← «مقاسات التغليف» — packaging-settings.js */
+#stg-packaging-card .pks-form { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--bg-alt); display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+#stg-packaging-card .pks-form-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+#stg-packaging-card .pks-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; background: var(--surface); }
+#stg-packaging-card .pks-seg button { width: auto; min-height: 32px; padding: 0 14px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+#stg-packaging-card .pks-seg button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
+#stg-packaging-card .pks-seg button:disabled { cursor: default; opacity: .6; }
+#stg-packaging-card .pks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+#stg-packaging-card .pks-f { display: flex; flex-direction: column; gap: 4px; font-size: .76rem; color: var(--muted); margin: 0; }
+#stg-packaging-card .pks-f input { width: 100%; box-sizing: border-box; height: 38px; font-size: .9rem; }
+#stg-packaging-card .pks-form-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#stg-packaging-card .pks-hint { font-size: .74rem; color: var(--muted); line-height: 1.6; margin: 0; }
+#stg-packaging-card .pks-err { margin: 0; font-size: .8rem; color: #b42318; }
+body.dark-mode #stg-packaging-card .pks-err { color: #ff9b8f; }
+#stg-packaging-card .pks-group { margin-bottom: 14px; }
+#stg-packaging-card h3 { margin: 0 0 8px; font-size: .86rem; display: flex; align-items: center; gap: 6px; }
+#stg-packaging-card h3 > span { font-size: .72rem; font-weight: 600; color: var(--muted); background: var(--bg-alt); border-radius: 10px; padding: 1px 7px; }
+#stg-packaging-card .pks-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+#stg-packaging-card .pks-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .82rem; }
+#stg-packaging-card .pks-table th, #stg-packaging-card .pks-table td { padding: 8px 10px; text-align: start; vertical-align: middle; border-bottom: 1px solid var(--border); white-space: nowrap; }
+#stg-packaging-card .pks-table thead th { background: var(--bg-alt); color: var(--muted); font-weight: 600; font-size: .74rem; }
+#stg-packaging-card .pks-table tbody tr:last-child > * { border-bottom: 0; }
+#stg-packaging-card .pks-table tr.is-off td, #stg-packaging-card .pks-table tr.is-off th { color: var(--muted); }
+#stg-packaging-card .pks-code { font-family: Inter, system-ui, sans-serif; }
+#stg-packaging-card .pks-num { font-family: Inter, system-ui, sans-serif; unicode-bidi: isolate; }
+#stg-packaging-card .pks-pill { font-size: .72rem; padding: 2px 8px; border-radius: 20px; background: #e8f2ec; color: #174a35; }
+#stg-packaging-card .pks-pill.is-off { background: var(--bg-alt); color: var(--muted); }
+body.dark-mode #stg-packaging-card .pks-pill { background: #1d3328; color: #a7dcbd; }
+#stg-packaging-card .pks-acts { display: flex; gap: 6px; justify-content: flex-end; }
+#stg-packaging-card .pks-acts .btn { width: auto; }
+#stg-packaging-card .pks-del { color: #b42318; }
+body.dark-mode #stg-packaging-card .pks-del { color: #ff9b8f; }
+#stg-packaging-card .pks-empty { margin: 0; font-size: .8rem; color: var(--muted); padding: 10px 0; }
+#stg-packaging-card .pks-rules { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+#stg-packaging-card .pks-check { display: flex; align-items: center; gap: 8px; font-size: .84rem; cursor: pointer; margin: 0; }
+#stg-packaging-card .pks-check input { position: static; width: 18px; min-width: 18px; height: 18px; margin: 0; accent-color: var(--accent, #22684b); flex: none; }
+
+/* Product page «بيانات التغليف» card (index.html, spec cards) */
+#pm-packing-picker .pm-dim-row { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 6px; }
+@media (max-width: 520px) { #pm-packing-picker .pm-dim-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pm-pack-rigid { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: .82rem; cursor: pointer; }
+.pm-pack-rigid input { position: static; width: 18px; min-width: 18px; max-width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent, #22684b); }

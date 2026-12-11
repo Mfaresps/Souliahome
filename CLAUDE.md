@@ -227,6 +227,34 @@ routes `/paymob/*`, registered inside ShopifyModule); frontend `paymob.js/.css` 
   Mongo; revert-checked: dropping the receipt-id guard, the shipping-kept rule or the overpayment limit each fails),
   `test/browser/paymob.cjs` (80, ar/en, dark, 390; #3354 quick view + deposit-log window; header controls neither overlap nor spill; settings card, key save/refuse; wordmark never white-on-white). **Not deployed; not run against a live order end to end.**
 
+## «طريقة الدفع المختارة» — the Method the Customer Chose at Shopify Checkout (Dec 10, 2026)
+
+Shown on the invoice page (payment card), the invoice window (meta chip) and the Shopify quick view (payment card).
+Display only — the sale's `payment`/`depMethod` (the vault) and the deposit receipts are untouched.
+- ⚠ `payment_gateway_names` lists every method TRIED: 19 local orders carry «Paymob» + «COD»/«InstaPay» (card failed,
+  then the customer chose another). Shopify's order transactions settle it: one `sale` per attempt, failed ones
+  `status: error`, the chosen one the first that did not fail (`pending` for COD/InstaPay, `success` for a card).
+  Checked on the live store (#3345, #3352, #3320…): the name list is in the same order → its LAST name is the choice.
+- Rules: `shopify/checkout-payment.util.ts` (`checkoutPaymentFromTransactions` / `…FromNames`, kinds cod · instapay ·
+  wallet · card · manual · other). Stored as `checkoutPayment {gateway, kind, source transactions|gateway-names,
+  status, card {brand,last4}, test, tried[{gateway, attempts, test}], namesKey, readAt}` on ShopifyOrder AND the sale
+  (copied at `approveOrder`; `saveCheckoutPayment` keeps the sale in step afterwards). Both `@Prop({type:Object})`.
+- Transactions are read (`getOrderTransactions`, read-only) only when the list cannot say it alone: several names, or a
+  card (brand + last 4). Webhook create/update → `refreshCheckoutPaymentSoon` (3 s, background); an update rewrites the
+  method only when Shopify's name list changed. Start-up `backfillCheckoutPayments` fills every old order once; orders
+  that fell back to the list (Shopify unreachable) are re-read, 100 per start.
+- ⚠ `mapPaymentMethod` (the order's `payment`) reads `order.payment_gateway`, which Shopify never sends — every order
+  is «كاش». Not changed (it feeds the sale's payment terms); `checkoutPayment` is the real answer.
+- Frontend `_checkoutPayLabel/_checkoutPayIcon/_checkoutPayHtml/_checkoutPayHead` — before the «Shopify Orders»
+  marker (the invoice parts call them). Simplified (owner, same day): one row «اختار العميل | [icon] الدفع عند الاستلام»,
+  label + value side by side, 14px icon, weight 500; an abandoned method is one small amber line «جرّب قبلها: بطاقة بنكية»
+  (short names only); Shopify's own wording, attempt counts and «test» are in the tooltip only. Not on the printed
+  invoice / invoice image (customer copies never name the gateway).
+- Local copy (dry run, Dec 10): 1,189 orders → 1,010 COD, 152 InstaPay, 20 Vodafone Cash, 5 card, 2 manual; the 22
+  transaction reads agree with the name rule 21/21 (#9999 = a test order with nothing completed).
+- Tests: `test/unit/checkout-payment.spec.ts` (9; revert-checked: choosing the last transaction fails 3),
+  `test/browser/checkout-payment-display.cjs` (22, ar / en dark).
+
 ## Supplier Return Labels — «ملصقات المرتجع», RTV (Dec 6, 2026)
 
 Owner's request: after a supplier return, print a label per returned piece. `frontend/public/supplier-return-labels.js/.css`
@@ -260,6 +288,18 @@ piece was linked, so its code stayed «available». Local copy: 16 products. The
 - ⚠ Display only. A missing piece must NOT be added (it left with the unscanned order); marking it «مفقودة» subtracts it twice from ready.
 - Not done: linking a left-behind code to its unscanned order; stopping «بدون مسح» when every piece has a code. No data was changed.
 - Tests: 1 case each in `inventory-breakdown.spec.ts`, `global-search-scanner-ui.spec.ts`; `inventory-overview.cjs` (43).
+
+## A Returned Product Carries Its Own Discount (Dec 7, 2026)
+
+#3178: a Shopify code of 390 on Twist Basket alone was spread over all five products, so the exchange credited 1,705.01 where
+the customer had paid 1,482. `invoiceLineNets(tx)` (shared/sale-discount.util.ts) is the rule for after-sales credit (returns and
+exchanges): Shopify's own line discount (`shopifyLineDiscount`) off that line only → the rest of the product discount spread by what
+is left → ⚠ a free-shipping discount never lowers a product's credit (it did here). Nets always sum to items − product discount.
+- A request approved before keeps its stored credit. `describe()` sends `creditFix {from, to}` while it can still change (exchange,
+  approved, no waybill / receipt / settlement, not like-for-like) → «تصحيح الرسوم» shows a ticked «إعادة حساب قيمة القطع المرتجعة» →
+  `correct-fee {recalcCredit:true}` (`creditRevaluation`) rewrites the case lines, quote and the replacement's `deposit` / `creditApplied`.
+- The legacy `/returns` ceiling (`computeRefundCeiling`) and reports still spread by value.
+- Tests: `test/unit/invoice-line-nets.spec.ts` (5), 4 cases in `after-sales.spec.ts` (revert-checked), `after-sales-statement.cjs` (64).
 
 ## Complaints: an Employee Chooses «خطة الحل», a Manager Approves the Request (Dec 6, 2026)
 
@@ -1532,6 +1572,11 @@ changed nothing: every discount (Shopify + codes + extra) is capped at the items
 - **PDF file name** = `_expPrintTitle(e)` (index.html): the expense title («مرتب Fares — لشهر نوفمبر 2026»), + the
   party if the title lacks it, + the date when there is no period; `\/:*?"<>|` removed. It is the `<title>` of both
   print pages; `printSalary` also sets the app's `document.title` while printing from its frame (restored on afterprint).
+- **Expense name in the list (Dec 9, 2026, owner)**: shown whole (no 180px cut — wraps in its column), plain
+  weight; `_expNameHtml(desc)` splits the title at « — »: the first part in ink (500), the rest muted on the same
+  line. Cell is `unicode-bidi:plaintext`, alignment pinned to the page; ⚠ no `<bdi>` around the parts — it turned
+  «Paymob · 6 ديسمبر» left-to-right inside an Arabic title. Expense number + party tag share one meta line. The
+  form's date is the app calendar (`.sdp-input` in `.dmy-date`). Test: `test/browser/expense-name-display.cjs` (42).
 - **Order analysis** picks ad expenses by the period they pay for (`expenseWindowClause`; rows with no period by date),
   shows agency + period, searches by agency.
 - **Form**: amount is a text field with live thousands separators (`_expAmountInput` / `_expAmountValue` — read it with
@@ -2076,6 +2121,149 @@ Owner: «طريقة عرض أفضل للقوائم والتابات الداخل
 the row. ⚠ `openOrderView` now takes the order object as a fallback: the board's orders are often not in `transactions`,
 and it used to do nothing; the invoice page reads the full record by id. Test: `test/browser/pickup-pending-ref-link.cjs` (24).
 
+## Prep Workspace — «طاولة التغليف» + «لا تنسَ البوليصة» (Dec 10, 2026)
+
+Owner-approved design (canvas «Pickup prep workspace — redesign plan»), phase 1 = interface only.
+`frontend/public/prep-bench.js/.css` (`window.SouliaPrepBench`, classes `pwb-*`). ⚠ Display only: it reads the
+order + the picking summary the screen already loaded (`_pwBarcodePickStates`) and writes nothing; no id, function or
+request of the workspace changed.
+- **Where**: the top of the notes column (`.pw-side`, first thing in `_pwRenderWork`'s aside), prep column only — ⚠ NOT
+  beside the scan station: the station is one 56 px row and a 200 px bench there pushed the products down 150 px
+  (`prep-workspace-compact.cjs` «products start high»). ≤1200 px (notes stack above the items, max 170 px) it is one
+  compact row: status + slots, no scene.
+- **Full-screen layout (owner, Dec 10, 2026)**: `prep-studio.css` (loaded LAST, every rule scoped to
+  `#pu-card-orders-modal[data-workspace="prep"]`): full screen — orders list (start) · products (middle, the largest) ·
+  packing bench + instructions (end, 310px; the bench opens `.pw-side` again). The scanner is ONE slim row above the
+  products (`.pws-station`: next item · scan bar · counters · remaining; owner: «Scan next» was too big), progress and
+  results under it in page order (no fixed grid rows — they left empty rows). Cards: vertical, the whole photo in a
+  SQUARE frame (`aspect-ratio:1`, `contain` — owner: «FIT»), «N ×» and «امسح الآن» (`.pws-next`) on the photo's top
+  corners, a large check when done; the grid gets `--pws-n` = item count and is never wider than N cards of 400px,
+  centred; `pws-lg` (1–4) · `pws-md` (5–8) · `pws-list` (9+, one row each). Bottom buttons carry labels (`.pws-lbl`).
+  ⚠ `.pw-item-pic` is left-to-right, so its corner labels are placed by PHYSICAL side per `html[dir]`.
+  ≤1240px the scan bar drops under the next item; ≤860px the old one-panel phone flow. No id, function or request changed.
+- **The mailer drawn like the real bag (owner, same day — from «Soulia-Flyer-Design.html»)**: `bagHtml()` in prep-bench.js,
+  one builder for the current bag and the departing one (each keeps its own `f-flyer|f-box` + `z-s…z-xxl`). White
+  polyethylene film (gloss, irregular highlights, wrinkles, heat-sealed edges), charcoal lining in the spread mouth, a
+  raised adhesive flap with its release liner; the film bulges with `--pwb-fill` (pieces in ÷ pieces); sealed = the flap
+  folds over the mouth and the seam shows. The OFFICIAL wordmark `soulia-label-logo.svg` (drawn white → CSS mask in
+  #1f4d36) centred on the film; the size mark (the size's code) bottom-left and the order label bottom-right — by PHYSICAL
+  side (the label is left-to-right, so logical insets flipped it onto the size mark). Five drawn sizes S…XXL: a configured
+  size takes its own code when it is one of them, else its rank (`drawnOf`). Each new piece: a 56px copy of the card's
+  photo flies to the mouth and slips behind the front lip (clip-path), the in-bag thumbnail drops in after it
+  (`fly()`, `.pwb-fly`, off under reduced motion). Kraft box unchanged in look. `prep-bench.cjs` now 102 (revert-checked).
+- **Round 3 (owner, same day)**: order card = the order number large (Inter 800, no pill), the customer under it, the
+  total small and muted; «استبدال / استرجاع» (`AfterSales.orderBadge`) a solid blue pill and the TAGs a pill in their
+  own colour with a dot, together in `.pws-oc-chips`. Product photos FILL their square frame (`object-fit: cover` —
+  owner: the side bands looked empty). A finished product turns softly black and white with a large white check on a
+  green disc. Per-piece marks are true circles: dashed = waiting, green + check = scanned, amber + check = prepared
+  without a scan (⚠ scan-station-redesign.css styles the filled states as rounded squares through
+  `.pw-piece-progress … i:is(.matched,.skipped)` — the override uses the same selector; prep-studio.css loads later).
+  The scan bar is one short line (next item · ready + «إدخال باركود يدوي» · remaining); the work area is dotted graph
+  paper (`.pw-work` background; `.pw-body2` / `.pw-items-wrap` transparent so it shows everywhere).
+- **Round 4 (owner, Dec 11, 2026)**: the scan bar moved INTO the order header (`.pws-station.is-in-head`): from 1501px it is
+  a compact unit (≤540px) grouped with «تحضير» at the header's end — stretched across a wide screen it read as one empty
+  slab; below 1501px it takes its own row under the customer. The header always wraps; the customer block keeps ≥360px,
+  and the «review the items» note takes its own line, hidden while the scan bar already says it (it crushed the customer
+  details into a narrow column).
+  Card meta is one line (`.pws-meta`: SKU · unit price · total). Card foot is one row: 34px dashed piece circles · count ·
+  a small «بدون مسح» pill (full wording in `title`). The done check is a 64px green disc with an opaque white ring and a
+  drawn check, centred by PHYSICAL sides — ⚠ an `inset-inline-*: auto` written after `left:50%` cancels it inside the
+  left-to-right photo box. Header button reads «تحضير» (locked: white + a conic progress ring `--pw-tick-p`, count
+  chip) → «اعتماد التحضير» (solid green, a soft breathing glow); «نقل للجاهز #ref» / «نقل N للجاهز» with an arrow that
+  slides on hover (full sentences kept in `title`, translation keys unchanged). «استبدال» on order cards is plain blue
+  text + icon (no pill). The flyer's mouth is light (no dark lining). Packing types gain «شنطة بيضاء كبيرة» (`tote`, a
+  large white shopping bag with two handles; fixed — no sizes, never suggested; handles close together when sealed).
+- **Window size + right-click quick actions (owner, Dec 11, 2026)**: `#pw-winsize-btn` beside × (⚠ NOT class `pw-x` —
+  `pickup-card-workspace.cjs` closes with the first `.pw-x`) toggles `.pw-windowed` (centred window ≤1480×920 over the
+  board; remembered per user, `_colsPrefKey('soulia_pw_windowed')`, applied by `_pwApplyWindowSize()` in
+  `openPuCardOrdersModal`; hidden ≤860px). Right-click anywhere in `#pw-work` except fields / links / order cards →
+  `_pwQuickActions`: edit order (`_pwQuickEdit` → the usual `openEditMovement` ON TOP of the prep window, which stays open;
+  the row is added to `transactions` first because `openEditMovement` returns silently for an id it does not hold) ·
+  message the customer on Vrobo (`_fdVroboUrl`) · open in Shopify admin · view invoice · copy number / phone · window size.
+  A saved edit calls `_pwRefreshAfterEdit(id)` (both save paths) → `_rtFetchTx` → the prep window repaints with the change.
+  ⚠ `_puCtxScroll` now closes a menu only when the right-clicked element moved (`el._anchor`) — the prep window's repaint
+  restores its scroll and fired a scroll event that closed every menu at once. Manual entry inside the header bar keeps
+  its height: the nine boxes replace «امسح التالي» on the same row, no hint, no mode button (typing a letter or a tenth
+  digit switches to full barcode by itself). Test: `test/browser/prep-quick-actions.cjs` (26; revert-checked: the old
+  scroll rule fails it).
+- **Internal comments = a compact chat card (owner, Dec 11)**: in the prep side column `.pw-note.is-thread` no longer
+  fills the column (`flex:none`; it was `flex:1` from index.html): rounded 18px card, comments as bubbles beside a 24px
+  avatar (latest tinted green), list ≤260px then scrolls, @ / product as round icons, the field a rounded pill with a round
+  send button. CSS only (prep-studio.css), scoped to `.pw-side`.
+  The comment count is a small red badge (#e5484d) wherever it shows in the prep window: on the chat icon's corner,
+  in the header's «راجع التعليقات الداخلية» button, and on the order cards (`[data-pw-cmt-n]`).
+  The quantity badge on each product photo says the unit (`.pw-mult-u`): «1 قطعة · 2 قطعتان · 3 قطع · 11 قطعة» /
+  «1 unit · 3 units»; in Arabic the badge reads right to left.
+- **Card round 5 (owner, Dec 11)**: the quantity badge is «2×» (`.pw-mult-q`, `dir=ltr`) + a small unit word, frosted glass
+  on the photo. ⚠ **The location pin was removed: the badge IS the location button** (`.pw-mult.pw-location-toggle`,
+  role=button, Enter/Space) — `pwToggleItemLocation` finds the first `.pw-location-toggle` in the card front, so the badge
+  must keep that class (a `place-items` reset there killed the badge's baseline alignment). Every card has the same three
+  rows that never wrap (`.pw-item-body` is container `pwcard`): name (one line) · SKU + unit price (`.pws-unit-price`,
+  hidden under 360px) + total · circles + count + «بدون مسح» (status words hidden under 320px; 4+ circles shrink to 22px;
+  scanned codes not listed). The header's scan bar and «تحضير» are both 52px, radius 14 (the progress line sits on the
+  bar's bottom edge). ⚠ `pickup-prep-lock.cjs` now waits for the window's `.active`: the window focuses × one frame after
+  opening and raced the test's «focus moves to the button».
+- **Line ids kept across an edit (Dec 11, 2026)**: `validEditItems` dropped `lineId`, so after any Shopify-sale edit every
+  line looked new — the prep notice listed every product as «حُذف» + «أُضيف» (owner: «added 2 Riva, it says I removed
+  NEST») and pieces already scanned were released. `shared/line-identity.util.ts` `carryLineIds(stored, next)`: an
+  incoming id is kept only if a stored line has it, same code, claimed once; an id-less line takes the stored id of the
+  same code when the pairing is unambiguous; anything else gets none. Used in `TransactionsService.update()` and the
+  pending-order edit (`prepareOrderEdit`); `validEditItems` now passes `lineId` as a key. Test:
+  `test/unit/line-identity.spec.ts` (5, incl. the notice diff; revert-checked: 4 fail without the rule).
+- **Manual code entry fixed (same day)** — it could never send a U code: (1) barcode-input.js switched to «full barcode»
+  on the NINTH digit (now only on a digit typed after the ninth box is full) → the input held «123456789» and Enter sent
+  nothing; (2) a re-render while typing rebuilt the nine boxes and the old widget's submit check stayed on the form,
+  blocking every submit (now it ignores a detached input; `_pwUpdateWork` also keeps an open `.pw-manual-form` as it is);
+  (3) building the boxes moved the focused input and lost the cursor (it is handed to the first box now). This file is
+  shared — sales and inventory scanners get the fixes too. Test: `test/browser/prep-manual-entry.cjs` (20, ar/en;
+  revert-checked: the old ninth-digit rule fails it). Layout tests: `prep-bench.cjs`, `prep-workspace-compact.cjs`.
+- **Bag**: a mailer (or kraft box) with an open mouth; each handled piece (scanned or «تجهيز بدون مسح») drops in
+  (last 5 photos + «+N»); label on the front = `#ref`, client, COD. One slot per piece under it («في الكيس 1 من 2»,
+  max 12 + «+N»). Seals (flap folds) when the order is approved. ⚠ A Bosta order stays selected through send + print
+  (`waitForPrint` in `_pucoTickOrderImpl`), so it seals in place; when the workspace then moves to the next order the
+  sealed bag leaves on the belt while the new one arrives (`departing`, ≤1.3 s, only for an order approved on this
+  screen within 2 min). ⚠ `_pwUpdateWork` morphs same-order renders: images are keyed by their piece number (first
+  class `pwb-p<n>`) so only the new one is inserted, and `is-new` is held 600 ms (`dropped`) — removing it on the
+  next quick render cut the drop short.
+- **Packaging** (phase 2, same day): the chip reads «مقترح: فلاير M · 35 × 45 سم»; it opens the type + the configured
+  sizes; a choice stays on this screen for that order (memory only, never saved). A line under the chip only when
+  something is off: «تقديري · بيانات التغليف ناقصة لـ N قطعة» (amber), «لا يوجد مقاس يتسع…» (red); the normal reason
+  («حسب أبعاد القطع») is in the chip's tooltip — a permanent line made the bench taller than the notes column allows.
+  No sizes in Settings → the phase-1 count rule (≤2 M, ≤4 L, else box L) with «أضف المقاسات من الإعدادات».
+  - **Rule** `frontend/public/packaging-suggest.js` (`window.SouliaPackaging`, also `require`d by the unit test): one
+    product per piece; packed size = «بيانات التغليف», else the product's own custom `dimensions`; pieces stacked —
+    footprint = the largest two sides, thickness = Σ smallest sides, + margin each side; a flyer fits when
+    (A + T + 2m, B + T + 2m) fits (width, length) either way; a box when the three sorted sides fit; rigid → box
+    (rule), more pieces than `maxFlyerPieces` → box, too heavy → next size (rule); the SMALLEST that fits, flyer
+    before box; nothing fits → the largest + `none`; nothing measured → by count among the configured sizes.
+  - **Settings ← الشحن ← «مقاسات التغليف»** (`#stg-packaging-card`, `packaging-settings.js/.css`, admin): add / edit /
+    turn off / delete flyers (W × L) and boxes (W × L × H) with a code, name and max weight; rules (margin, max pieces
+    in a flyer, rigid → box, overweight → bigger) saved on change. ⚠ The shipping inner page shows only the cards in
+    `STG_INNER_PAGES.shipping.targets` — the new card had to be added there or it stays `display:none`.
+  - **Server**: settings `packagingSizes` (`[Object]`) + `packagingRules` (`Object`), checked by
+    `shared/packaging.util.ts` `cleanPackagingSizes` / `cleanPackagingRules` in `updateSettings` (kind, code unique per
+    kind, sizes required, 0–500 cm, 0–200 kg, ids kept/made). Product `packing {length,width,height,weight,rigid}`
+    (`Object`, `ProductPackingDto` on create/update, null clears) cleaned by `cleanProductPacking` in create, update,
+    the staff edit request and its approval; label «بيانات التغليف» in both TRACKED/FIELD maps.
+  - **Product page**: spec card «بيانات التغليف» (`#pm-packing-picker`: L × W × H cm, weight kg, «صلب لا يُطوى»).
+    ⚠ `_pmReadPacking` builds the object in the server's key order and 0.1 rounding and returns null when empty, so an
+    untouched card is never a change for `_diffRecord` / `changedFields` (manager-code edits). Not in Excel export/import.
+- **Hide**: × → a small «التغليف» button; remembered per user (`_colsPrefKey('soulia_pw_bench_hidden')`).
+- **Order list**: a progress line «1 / 2» on each card whose pieces are known (`queueHtml`, kept current by
+  `syncQueueRow` after each scan — the list is not redrawn per scan).
+- **Product photo** in the prep cards is now `object-fit: contain` (the whole photo), replacing the Nov 26 crop.
+- **«لا تنسَ البوليصة»**: `printBostaAwb` is wrapped (`__pwbWrapped`); a label printed while the prep workspace is open
+  (button, ⋯ menu, send-to-Bosta dialog) shows ONE short line (owner, Dec 11): a drawn waybill mark · «ضع البوليصة على
+  #ref» · an amber «تحصيل X» pill when something is due · «✓ تم». 6 s, paused on hover (3 s after). z-index 100003.
+- Fixed here: `_pwSiblingNoteHtml` threw «idx.get is not a function» when `_unshippedSiblingIndex` (lazy Shopify
+  bridge) was still a Promise while `_unshippedSiblingsFor` was already real — skips the note until both are.
+- Tests: `test/unit/packaging.spec.ts` (13: the rule, cleaning, validation pipe, change parity; revert-checked: dropping
+  rigid → box fails 1), `test/browser/packaging-settings.cjs` (39: settings card ar / en dark / 390, product page),
+  `test/browser/prep-bench.cjs` (92, ar/en, 1440 / 1100 dark / 390; nothing written). Existing prep suites pass
+  (lock, compact, scan-sound, edited, bosta-later, sort, multi-select, context-menu, permissions, location-flip).
+  ⚠ `pickup-preparation-flow.cjs` «feedback preserves typed input» fails with the bench removed too (pre-existing).
+  Not tried on live.
+
 ## Prep Window: Several Orders at Once + «تم الشحن» Drawn Lazily (Nov 23, 2026)
 
 **Multi-select in a prep group window** (`pwOrderClick`, `_pwMulti`): Ctrl/⌘+click toggles an order,
@@ -2369,6 +2557,38 @@ The PO-conversion form (`conv`) keeps the old link-after-save checkbox — PO co
   no clipping; applies to the prep workspace too). Test: `test/browser/scan-sound-player.cjs` (10).
 - After saving: summary window (per line: N scanned · M new barcodes) with «طباعة الباركود الجديد» →
   `openPurchaseReceiptLabels` (the normal receipt label path).
+- **Receiving window (owner, Dec 11, 2026 — the prep-workspace idea)**: turning scan mode on opens `#psr-ws`, a full-screen
+  layer (z 1250: under the product picker 1400 and every confirm) drawn by `renderWorkspace()` in purchase-scan-receive.js:
+  header (supplier · warehouse from the form), one scan row (status · field · counters), the result + notices strip, a dotted
+  work area with ONE card per product (square photo, «N قطعة» badge, SKU, purchase price + line total, «N ممسوحة», «بدون ملصق
+  − n +» → `adjustTxItemQty`, removable code chips, × → `removeTxItem` after a question when it has scans), an «إضافة صنف»
+  tile → `openProductPicker`, footer with the receipt value + «تم — مراجعة الفاتورة». Presentation only: every change goes
+  through the same functions; nothing new is sent. Cards are keyed by product (`data-psr-key`) — an unchanged card keeps its
+  node, so photos never reload on a scan. ⚠ Only ONE `#psr-code` exists: while the window is open the form panel shows just
+  its bar + counts + «فتح شاشة الاستلام». Escape / × / «تم» close it (lines stay on the invoice); turning scan mode off,
+  `reset()` and leaving the page hide it. Handlers are delegated once per container (`bindRoot`). Inside the window
+  `addManual` writes to the result strip instead of a toast (the toast covered the scan field). API: `openWorkspace`,
+  `closeWorkspace`, `workspaceOpen`.
+  **Round 2 (owner, same day)**: the grid has no max-width — `auto-fill, minmax(262px,1fr)`, as many cards as fit, all the
+  same height (name one line, codes in one fixed row at the foot). Up to 2 code chips; from the 3rd a button «N أكواد ممسوحة
+  + latest code» opens a floating list (`#psr-ws-codes`, `renderCodes`, `codesFor`) with remove per code — Escape / outside
+  click / board scroll close the list before the window. Price + line total = one quiet line (`dl.psr-ws-money` kept).
+  A scan scrolls the board so its card is centred when not fully visible, rings it and shows «+N» on its photo. The result is
+  a fixed slot (`wsFeedbackHtml`, `.psr-wsfb`: idle «بانتظار المسحة التالية» → photo, product, «+N · أصبحت M», the label's
+  manual code — ⚠ never the raw QR text —, «عرض الكارت», «تراجع» = `undoLast` removes exactly that scan). ⚠ The result's
+  text is built when shown (`feedbackText`) — it used to be frozen at scan time and mixed languages after a switch.
+  «+N» runs are `dir=ltr` (read «1+» in Arabic).
+  **Round 3 — one aligned top bar (owner)**: `.psr-ws-top` is a 3-column grid — title | centre column (≤680px: scan field,
+  and the result slot exactly under it, same edges) | counters + ×. The «scanner ready» sentence is a status dot inside the
+  field (text for screen readers + tooltip); «جارٍ التحقق · N بالانتظار» is a pill in the field. Notices sit full width
+  below the bar (`.psr-ws-msgs` = `[data-ws-notices]`). ≤1180px the field + result take their own row; ≤760px the counters
+  get a row too. The window sets `box-sizing:border-box` and `form{margin:0}` itself.
+  ⚠ **The grid is updated in place, never with `replaceChildren`** (owner, Dec 11: «+» without a scan threw the work area to
+  the top): swapping every child emptied the grid for a moment — in the real app the board's scroll fell to 0 (1952 → 0,
+  measured) and the pressed button lost focus. Now only a changed card is replaced, nodes move only when the order changes,
+  the scroll is restored only if it moved (never during a smooth scroll to a scanned card) and the focus goes back to the same
+  control on the redrawn card. Real-app check in `purchase-form-layout.cjs` (revert-checked). Tests: 20 + 18 checks in `purchase-scan-receive.cjs` (window ar 1440, en dark 390);
+  `purchase-form-layout.cjs` captures the window in the real app (`artifacts/purchase-form-layout/scan-window-*`).
 - Tests: 5 cases in `test/integration/purchase-receiving.spec.ts` (mixed receipt + retry, 7 refusals leaving vault/
   stock/units/labels untouched, concurrent claim, scan-check, HTTP perms/DTO); `test/browser/purchase-scan-receive.cjs`
   (38, ar + en 390; revert-checked: dropping the duplicate guard fails); full-form case in
@@ -7310,6 +7530,20 @@ load 250ms + worker start 290ms + `toDataURL` 120ms. Now:
   `createOrder`, no duplicate deletion), 11 browser assertions (order of events,
   legacy reconstruction, per-label prints, a burst of id-only updates → one repaint).
 
+### A deleted shipment keeps the order where it was (Dec 12, 2026)
+- The status-sync 404 path and the `isDeleted` delivery update used to write
+  `pickupStatus: 'Ready'` unconditionally, so an order sent from the prep workspace (which
+  stays «Preparing» on purpose) jumped out of its prep group into «جاهز للشحن» when its
+  shipment was deleted at Bosta. Deleting a waybill does not move the parcel.
+- One rule, `shared/bosta-deleted-stage.util.ts` `stageAfterBostaDelete(tx)`: the stage and
+  `pickupRef` are left alone; only a «Shipped» order goes back to «Ready» (+ `shippedAt: null`),
+  since Bosta deletes only shipments the courier has not collected. `markAsDeleted` and the
+  city-fix tool never touched the stage and still don't.
+- The board already marks it: «حُذفت الشحنة» chip and «إعادة الإرسال لبوسطة» in the prep workspace.
+  ⚠ A deletion because the customer cancelled is NOT a cancellation — cancel the order in the system.
+- Tests: 6 cases in `bosta-shipment-events.spec.ts` (both paths × preparing / ready / shipped;
+  revert-checked: the old hard-coded «Ready» fails 4).
+
 ### Round 5 — the search result states the order's REAL state
 - The order chip in the header search was `bostaStatusLabel` alone. A shipment
   deleted at Bosta keeps «محذوف من Bosta» forever, so an order back to Ready (or
@@ -7846,6 +8080,8 @@ idea as «تجهيز بدون مسح» in the prep workspace.
 
 | Date | Change | Impact |
 |------|--------|--------|
+| Dec 10, 2026 | Prep workspace: «طاولة التغليف» at the top of the notes column — the bag fills with each piece's photo, seals on approval and leaves for the next order; packaging suggestion by piece count; progress line per order in the list; whole product photo; «لا تنسَ البوليصة» reminder after a label is printed. Display only | See "Prep Workspace — «طاولة التغليف»" above |
+| Dec 10, 2026 | Packaging sizes: Settings ← الشحن ← «مقاسات التغليف» (flyers / boxes + rules), «بيانات التغليف» on the product page (packed L × W × H, weight, rigid), and the bench now suggests the smallest real size that fits the order's pieces | See "Prep Workspace — «طاولة التغليف»" → Packaging |
 | Dec 6, 2026 | «خدمة ما بعد البيع»: returns and exchanges moved from a Movements pop-up to their own page under Customer Service — pending requests with approve/reject first, case files with stage filters, report and policy tabs, and «طلب استرجاع / استبدال جديد» as a two-step page (find the invoice, then the form) | See "«خدمة ما بعد البيع» — Returns and Exchanges Have Their Own Page" above |
 | Dec 6, 2026 | Failed delivery: customer fault → carrier fee + packaging deducted from the refund and a redelivery fee on its own invoice line; courier fault → full refund, Soulia bears it, carrier-compensation claims; failed waybill fees counted in the Bosta transfer and in profit; a refused cancellation refund no longer leaves the order cancelled | See "Failed Delivery — Who Pays, Redelivery Fee, Carrier Compensation" above |
 | Dec 5, 2026 | Returns/exchanges: the request form opens with a 1 KB reply instead of 134 KB + a full stock recount; the replacement list loads apart; steps no longer re-download all transactions; managers approve/reject in one small window from the approvals page or the case | See "Returns / Exchanges — Faster Request Form, Decisions in One Small Window" above |

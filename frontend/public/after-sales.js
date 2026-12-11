@@ -7,12 +7,12 @@
   const key = () => 'after-sales:' + crypto.randomUUID();
   const admin = () => typeof isAdmin === 'function' && isAdmin();
   const allowed = perm => admin() || typeof hasPerm === 'function' && hasPerm(perm);
-  function productCard(item) {
+  function productCard(item, extra = '') {
     const catalog = typeof products !== 'undefined' && Array.isArray(products) ? products.find(p => p._id === item.productId || p.code === item.code) : null;
     const name = item.name || catalog?.name || item.code || tr('منتج','Product');
     const url = item.imageUrl || catalog?.imageUrl || catalog?.images?.[0] || '';
     const safe = /^(https?:\/\/|\/(?!\/)|data:image\/(png|jpeg|webp|gif);base64,)/i.test(url);
-    return `<div class="as-product"><span class="as-thumb">${safe ? `<img src="${esc(url)}" alt="${esc(name)}" loading="lazy" onerror="this.hidden=true">` : '<span aria-hidden="true">▧</span>'}</span><span class="as-product-info"><strong>${esc(name)}</strong><small>${esc(item.code || catalog?.code || '')}</small></span></div>`;
+    return `<div class="as-product"><span class="as-thumb">${safe ? `<img src="${esc(url)}" alt="${esc(name)}" loading="lazy" onerror="this.hidden=true">` : '<span aria-hidden="true">▧</span>'}</span><span class="as-product-info"><strong>${esc(name)}</strong><small>${esc(item.code || catalog?.code || '')}</small>${extra}</span></div>`;
   }
   // A problem on the case (owner, Dec 6, 2026). ⚠ Mirrors backend after-sales/carrier-exception.util.ts: a problem Bosta
   // reported shows only while Bosta still reports it (older rows stored Bosta's English state, «بوسطة: Exception»); a
@@ -138,10 +138,20 @@
   /* The replacement drawn like the returned items above: piece · quantity · value (owner, Dec 6, 2026 —
      it was a list of «× 1» chips with no price). A line with several pieces states the piece price under
      its value; the total closes the table. Values are the case's stored lines (price × qty = total). */
+  /* Both tables come from here, so quantity and value stand under each other from one table to the next
+     (fixed column widths in after-sales.css — the browser used to size each table from its own names). */
+  function itemsTable(title, rows, foot='', cls=''){
+    return `<div class="as-table-wrap as-items-table${cls?' '+cls:''}"><table class="as-table"><thead><tr><th>${title}</th><th>${tr('الكمية','Qty')}</th><th>${tr('القيمة','Value')}</th></tr></thead><tbody>${rows}</tbody>${foot}</table></div>`;
+  }
+  // The piece's condition and problem sit under its name, beside the photo — never under the photo.
+  function returnedTable(items){
+    return itemsTable(tr('القطعة المرتجعة','Returned item'), items.map(i=>`<tr><td>${productCard(i,(i.condition?`<small>${esc(i.condition)}</small>`:'')+itemIssueHtml(i))}</td><td>${Number(i.qty)||0}</td><td>${amount(i.total)}</td></tr>`).join(''));
+  }
   function replacementTable(items){
     const lineTotal=i=>Number(i.total)||(Number(i.price)||0)*(Number(i.qty)||0);
     const sum=items.reduce((s,i)=>s+lineTotal(i),0);
-    return `<div class="as-table-wrap as-rep-table"><table class="as-table"><thead><tr><th>${tr('القطعة البديلة','Replacement item')}</th><th>${tr('الكمية','Qty')}</th><th>${tr('القيمة','Value')}</th></tr></thead><tbody>${items.map(i=>`<tr><td>${productCard(i)}</td><td>${Number(i.qty)||0}</td><td>${amount(lineTotal(i))}${Number(i.qty)>1&&Number(i.price)>0?`<small class="as-muted as-unit-price">${tr('سعر القطعة','Per piece')} ${amount(i.price)}</small>`:''}</td></tr>`).join('')}</tbody><tfoot><tr><td>${tr('إجمالي البديل','Replacement total')}</td><td>${items.reduce((s,i)=>s+(Number(i.qty)||0),0)}</td><td>${amount(sum)}</td></tr></tfoot></table></div>`;
+    return itemsTable(tr('القطعة البديلة','Replacement item'), items.map(i=>`<tr><td>${productCard(i)}</td><td>${Number(i.qty)||0}</td><td>${amount(lineTotal(i))}${Number(i.qty)>1&&Number(i.price)>0?`<small class="as-muted as-unit-price">${tr('سعر القطعة','Per piece')} ${amount(i.price)}</small>`:''}</td></tr>`).join(''),
+      `<tfoot><tr><td>${tr('إجمالي البديل','Replacement total')}</td><td>${items.reduce((s,i)=>s+(Number(i.qty)||0),0)}</td><td>${amount(sum)}</td></tr></tfoot>`, 'as-rep-table');
   }
   function itemIssueHtml(item) {
     const photos = (item?.photos || []).filter(u => OUR_PHOTO.test(u));
@@ -780,7 +790,7 @@
     const line=(label,value,cls='',note='')=>`<div class="as-st-line ${cls}"><span>${label}${note?`<small>${note}</small>`:''}</span><b>${value}</b></div>`;
     const usual=feeAboveUsual(q.customerFee,w.policy,row.requestKind);
     const feeWarn=usual!==null?`<p class="as-fee-warn">${tr(`الرسوم أعلى من المعتاد في السياسة (${amount(usual)}). تأكد منها قبل التسوية.`,`The fee is above the policy's usual fee (${amount(usual)}). Check it before settling.`)}${actions&&feeCorrectable(row)?` <button type="button" class="as-link" data-as-fix-fee>${tr('تصحيح الرسوم','Correct the fee')}</button>`:''}</p>`:'';
-    const corrections=(w.feeCorrections||[]).map(c=>`<p class="as-muted as-st-foot">${tr(`صُحّحت الرسوم من ${amount(c.from)} إلى ${amount(c.to)}`,`Fee corrected from ${amount(c.from)} to ${amount(c.to)}`)} · ${esc(c.by||'')} · ${date(c.at)}${c.note?` — ${esc(c.note)}`:''}</p>`).join('');
+    const corrections=(w.feeCorrections||[]).map(c=>`<p class="as-muted as-st-foot">${[Number(c.from)!==Number(c.to)||c.creditTo==null?tr(`صُحّحت الرسوم من ${amount(c.from)} إلى ${amount(c.to)}`,`Fee corrected from ${amount(c.from)} to ${amount(c.to)}`):'',c.creditTo!=null?tr(`أُعيد حساب قيمة القطع المرتجعة من ${amount(c.creditFrom)} إلى ${amount(c.creditTo)}`,`Returned items revalued from ${amount(c.creditFrom)} to ${amount(c.creditTo)}`):''].filter(Boolean).join(' · ')} · ${esc(c.by||'')} · ${date(c.at)}${c.note?` — ${esc(c.note)}`:''}</p>`).join('');
     const credit=Number(q.creditApplied ?? q.credit)||0, fee=Number(q.customerFee)||0;
     const creditNote=returnedItemsNote((row.items||[]).map(i=>({name:i.name||i.code,qty:i.qty})),row.originalRef);
     const rows=[];
@@ -1623,7 +1633,7 @@
         `${caseFacts(row)}${flowSteps(row)}${next.html}
         ${carrierExceptionBanner(w)}${(row.complaints||[]).map(complaintCard).join('')}
         ${admin()&&!closed&&row.rollback&&!row.rollback.available&&row.rollback.reason?`<p class="as-muted as-flow-note">${tr('الرجوع للخطوة السابقة: ','Undo previous step: ')}${esc(row.rollback.reason)}</p>`:''}
-        <div class="as-grid"><div><section class="as-card" data-as-section="status" tabindex="-1"><div class="as-row"><h3>${tr('حالة الطلب','Case status')}</h3>${stageChip(row,'as-badge')}</div><div class="as-actions">${links(row)}</div>${row.requestKind==='exchange'&&w.replacementTxId?`<div class="as-banner">${tr('حالة طلب البديل','Replacement order status')}: ${SouliaOrderStatus.badge(SouliaOrderStatus.resolve({pickupStatus:w.replacementPickupStatus||'Pending',bostaOrderId:w.shipment?.deliveryId,bostaStatus:w.shipment?.carrierStatus,afterSales:{caseId:String(row._id),kind:row.requestKind,received:!!row.workflow?.receivedAt}},'transaction',tr('ar','en')))}${w.shipment?'':`<button type="button" class="btn btn-outline" data-as-orders>${tr('فتح الطلبات والتجهيز','Open orders and preparation')}</button>`}</div>`:''}<p class="as-muted">${tr('سبب الطلب','Reason')}: ${esc(reasonLabel(row.reason))}${row.reasonDetails?' · '+esc(row.reasonDetails):''}</p><div class="as-table-wrap"><table class="as-table"><thead><tr><th>${tr('القطعة المرتجعة','Returned item')}</th><th>${tr('الكمية','Qty')}</th><th>${tr('القيمة','Value')}</th></tr></thead><tbody>${row.items.map(i=>`<tr><td>${productCard(i)}<small class="as-muted"> ${esc(i.condition||'')}</small>${itemIssueHtml(i)}</td><td>${i.qty}</td><td>${amount(i.total)}</td></tr>`).join('')}</tbody></table></div>${row.requestKind==='exchange'&&row.exchangeItems?.length?replacementTable(row.exchangeItems):''}</section>
+        <div class="as-grid"><div><section class="as-card" data-as-section="status" tabindex="-1"><div class="as-row"><h3>${tr('حالة الطلب','Case status')}</h3>${stageChip(row,'as-badge')}</div><div class="as-actions">${links(row)}</div>${row.requestKind==='exchange'&&w.replacementTxId?`<div class="as-banner">${tr('حالة طلب البديل','Replacement order status')}: ${SouliaOrderStatus.badge(SouliaOrderStatus.resolve({pickupStatus:w.replacementPickupStatus||'Pending',bostaOrderId:w.shipment?.deliveryId,bostaStatus:w.shipment?.carrierStatus,afterSales:{caseId:String(row._id),kind:row.requestKind,received:!!row.workflow?.receivedAt}},'transaction',tr('ar','en')))}${w.shipment?'':`<button type="button" class="btn btn-outline" data-as-orders>${tr('فتح الطلبات والتجهيز','Open orders and preparation')}</button>`}</div>`:''}<p class="as-muted">${tr('سبب الطلب','Reason')}: ${esc(reasonLabel(row.reason))}${row.reasonDetails?' · '+esc(row.reasonDetails):''}</p>${returnedTable(row.items)}${row.requestKind==='exchange'&&row.exchangeItems?.length?replacementTable(row.exchangeItems):''}</section>
         <section class="as-card" data-as-section="shipment" tabindex="-1"><h3>${tr('الشحن والاستلام','Shipment and receipt')}</h3><p>${esc(w.shipment?.trackingNumber||tr('لم تُنشأ بوليصة بعد','No waybill yet'))} ${w.shipment?.carrierLabel||w.shipment?.status?`<span class="as-badge">${esc(w.shipment.carrierLabel||w.shipment.status)}</span>`:''}</p><p class="as-muted">${tr('استلام المخزن','Warehouse receipt')}: ${date(w.receivedAt)}${row.requestKind==='exchange'?`<br>${tr('تسليم البديل','Replacement delivery')}: ${date(w.replacementDeliveredAt)}` : ''}</p>${w.shipment?.trackingNumber?`<a class="as-link" href="https://bosta.co/ar-eg/tracking-shipments?shipment-number=${encodeURIComponent(w.shipment.trackingNumber)}" target="_blank" rel="noopener">${tr('تتبع بوسطة','Track Bosta')}</a>`:''}</section>${bundleSection(row)}${caseActionsHtml(actions,next.used)}</div>
         <aside><section class="as-card" data-as-section="financial" tabindex="-1"><h3>${tr('التسوية المالية','Financial settlement')}</h3>${caseStatement(row)}</section><section class="as-card"><h3>${tr('سجل الطلب','Case history')}</h3>${historyHtml(row)}</section></aside></div>`);
       if(el('[data-as-orders]'))el('[data-as-orders]').onclick=()=>{closeDialog();navigateTo('pickup-orders');};
@@ -1686,8 +1696,11 @@
   function correctFee(row) {
     const w=row.workflow,q=w.quote,exchange=row.requestKind==='exchange',usual=usualFee(w.policy,row.requestKind)??0;
     const paid=Number(row.advance?.paid)||0,cod=w.shipment?.exchangeCod;
+    // `row.creditFix` (server): the pieces' value when each product carries its own discount differs from the approved one.
+    const fixCredit=row.creditFix;
     show(tr('تصحيح الرسوم','Correct the fee'),w.ref,`<form data-as-fee-fix><div class="as-banner">${tr('صحّح الرسوم إذا كُتبت بالخطأ (مثل كتابة المبلغ المتبقي على العميل في خانة الرسوم). يُعاد حساب الفرق وفاتورة البديل، وما دفعه العميل زيادةً يُرد له في التسوية.','Correct a fee typed by mistake (such as the amount still due typed as the fee). The difference and the replacement invoice are recalculated; anything the customer paid above it is refunded at settlement.')}</div>
       <div class="as-two"><label class="as-field">${tr('الرسوم الحالية','Current fee')}<input class="as-input" value="${esc(amount(q.customerFee))}" disabled></label><label class="as-field">${tr('الرسوم الصحيحة','Correct fee')}<input class="as-input" type="number" name="fee" min="0" step="0.01" value="${usual}" required></label></div>
+      ${fixCredit?`<label class="as-check" data-as-credit-fix><input type="checkbox" name="recalcCredit" checked><span>${tr(`إعادة حساب قيمة القطع المرتجعة بخصم كل منتج على حدة: <bdi>${amount(fixCredit.to)}</bdi> بدلًا من <bdi>${amount(fixCredit.from)}</bdi>`,`Revalue the returned items with each product's own discount: <bdi>${amount(fixCredit.to)}</bdi> instead of <bdi>${amount(fixCredit.from)}</bdi>`)}</span></label>`:''}
       <div class="as-summary as-statement" data-as-fee-preview></div>
       <label class="as-field">${tr('سبب التصحيح','Reason for the correction')}<textarea name="note" rows="2" maxlength="1000" required minlength="5"></textarea></label>
       <label class="as-check"><input type="checkbox" name="confirmed" required>${tr('راجعت الأرقام، وأؤكد تصحيح الرسوم.','I reviewed the figures and confirm the correction.')}</label>
@@ -1697,7 +1710,8 @@
     const draw=()=>{
       const fee=Math.max(0,Number(form.elements.fee.value)||0);
       if(!exchange){const due=Math.max(0,Number(q.credit)-fee);preview.innerHTML=line(tr('المستحق للعميل بعد التصحيح','Due to the customer after the correction'),money(due),'as-total');return;}
-      const diff=Math.round((Number(q.replacement)-Number(q.creditApplied??q.credit)+fee)*100)/100,collect=Math.max(0,diff),payNow=paid+(cod==null?0:Number(cod)||0),over=Math.max(0,Math.round((payNow-collect)*100)/100);
+      const recalc=!!form.elements.recalcCredit?.checked,credit=recalc?Number(fixCredit.to):Number(q.credit??q.creditApplied)||0;
+      const diff=Math.round((Number(q.replacement)-(Number(q.discount)||0)-credit+fee)*100)/100,collect=Math.max(0,diff),payNow=paid+(cod==null?0:Number(cod)||0),over=Math.max(0,Math.round((payNow-collect)*100)/100);
       preview.innerHTML=line(tr('فرق الاستبدال بعد التصحيح','Exchange difference after the correction'),money(collect),'is-sub')
         +(paid?line(tr('عربون مدفوع على الفرق','Deposit paid on the difference'),signed('−',paid),'is-minus'):'')
         +(cod!=null?line(tr('تحصّله بوسطة (مبلغ البوليصة لا يتغير)','Bosta collects (the waybill amount does not change)'),signed('−',cod),'is-minus'):'')
@@ -1706,7 +1720,7 @@
     form.oninput=draw;draw();
     el('[data-as-back]').onclick=()=>open(row._id,true);
     form.onsubmit=async event=>{event.preventDefault();if(busy)return;setBusy(true);
-      try{const result=await post('correct-fee',row._id,{customerFee:Number(form.elements.fee.value),note:form.elements.note.value.trim(),confirmed:form.elements.confirmed.checked});await savedStep(result,row._id,['returns','transactions']);message(tr('صُحّحت الرسوم وأُعيد حساب الطلب.','Fee corrected; the case was recalculated.'),false);}
+      try{const result=await post('correct-fee',row._id,{customerFee:Number(form.elements.fee.value),...(form.elements.recalcCredit?.checked?{recalcCredit:true}:{}),note:form.elements.note.value.trim(),confirmed:form.elements.confirmed.checked});await savedStep(result,row._id,['returns','transactions']);message(tr('صُحّحت الرسوم وأُعيد حساب الطلب.','Fee corrected; the case was recalculated.'),false);}
       catch(error){message(error.message);}finally{setBusy(false);}};
   }
   /** One returned piece at receipt: condition (per piece when the line is identified piece by piece), label check. */

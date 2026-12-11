@@ -56,6 +56,27 @@ async function open(browser, { lang = 'ar', width = 1440, dark = false } = {}) {
       await page.evaluate(() => PurchaseScanReceive.addManual('p1'));
       await new Promise(r => setTimeout(r, 400));
       const name = `${label}-${view.lang}-${view.width}${view.dark ? '-dark' : ''}`;
+      // The receiving window opens with scan mode; capture it with the app's real styles, then return to the form.
+      if (label === 'after') {
+        assert.ok(await page.evaluate(() => PurchaseScanReceive.workspaceOpen() && document.querySelectorAll('#psr-ws .psr-ws-card').length === 1), name + ' receiving window shows the scanned product');
+        await page.screenshot({ path: path.join(output, 'scan-window-' + name + '.png') });
+        if (view.width === 1440 && !view.dark) {
+          // Reported: «+» (a piece without a label) on a lower card threw the work area back to the top.
+          await page.evaluate(() => {
+            for (let i = 0; i < 26; i++) { const id = 'q' + i; products.push({ _id: id, code: 'Q-' + i, name: 'Probe ' + i, buyPrice: 10, isActive: true }); txItems.push({ productId: id, qty: 1, price: 10, _autoPrice: 10 }); }
+            renderTxItems(); calcTxSummary(); PurchaseScanReceive.changed();
+          });
+          await page.evaluate(() => { const b = document.querySelector('[data-ws-board]'); b.scrollTop = b.scrollHeight; });
+          await new Promise(r => setTimeout(r, 300));
+          const keep = await page.evaluate(() => document.querySelector('[data-ws-board]').scrollTop);
+          await page.click('#psr-ws [data-psr-key="q24"] [data-psr-loose$=":1"]');
+          await new Promise(r => setTimeout(r, 400));
+          const kept = await page.evaluate(() => ({ top: document.querySelector('[data-ws-board]').scrollTop, focus: document.activeElement.getAttribute('data-psr-loose'), want: txItems.findIndex(i => i.productId === 'q24') + ':1' }));
+          assert.ok(keep > 500 && Math.abs(kept.top - keep) < 2 && kept.focus === kept.want, name + ' «+» on a lower card keeps the scroll position and focus ' + JSON.stringify({ keep, kept }));
+          await page.evaluate(() => { txItems.splice(1); products.splice(2); renderTxItems(); calcTxSummary(); });
+        }
+        await page.evaluate(() => PurchaseScanReceive.closeWorkspace());
+      }
       const box = await page.evaluate(() => { const a = document.querySelector('#tx-fields') || document.querySelector('#page-transaction'); const r = a.getBoundingClientRect(); return { y: r.top + scrollY }; });
       await page.screenshot({ path: path.join(output, name + '.png'), fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

@@ -1,0 +1,253 @@
+/* «طاولة التغليف» + the label reminder — prep-bench.js. Loaded after prep-workspace-compact.css.
+   Display only. Physical objects (bag, box, label, belt) keep their own colours in dark mode;
+   the frame around them follows the theme. */
+
+/* The bench opens the notes column (beside the items), so it never pushes the products down. */
+.pwb { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; margin-bottom: 10px; }
+.pwb-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.pwb-head > b { flex: 1; }
+.pwb-head > b { font-size: .84rem; }
+.pwb-sug { order: 3; flex: 1 1 100%; min-width: 0; display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 26px; border: 0; font: inherit; font-size: .74rem; font-weight: 600; color: #174a35; background: #e8f2ec; border-radius: 6px; padding: 0 8px; cursor: pointer; }
+.pwb-sug > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pwb-sug > svg { flex: none; transition: transform .2s; }
+.pwb-sug[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.pwb-opts[hidden] { display: none !important; }
+body.dark-mode .pwb-sug { color: #a7dcbd; background: #1d3328; }
+.pwb-x { flex: none; width: 28px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.pwb-x:hover { background: var(--bg-alt); color: var(--text); }
+.pwb-show { margin-bottom: 10px; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 1px dashed var(--border); border-radius: 9px; background: var(--surface); color: var(--muted); font: inherit; font-size: .78rem; cursor: pointer; white-space: nowrap; }
+.pwb-show:hover { color: var(--text); border-color: var(--accent, #22684b); }
+
+/* The scene: floor, belt, bag. The bag is drawn per its own kind / size (f-flyer|f-box, z-s…z-xxl)
+   so a departing bag keeps its own look while the next order's bag arrives. */
+.pwb-scene { position: relative; height: 188px; overflow: hidden; border-radius: 10px; background: linear-gradient(#eef0eb 0 80%, #dfe2dc 80%); }
+body.dark-mode .pwb-scene { background: linear-gradient(#2a332e 0 80%, #222a25 80%); }
+.pwb-bag {
+  --bw: 156px; --bh: 118px;
+  position: absolute; bottom: 20px; inset-inline-start: 50%; width: var(--bw); height: var(--bh); margin-inline-start: calc(var(--bw) / -2);
+  perspective: 420px; animation: pwb-arrive .35s ease-out backwards;
+}
+.pwb-bag.z-s { --bw: 126px; --bh: 100px; }
+.pwb-bag.z-m { --bw: 156px; --bh: 118px; }
+.pwb-bag.z-l { --bw: 182px; --bh: 128px; }
+.pwb-bag.z-xl { --bw: 206px; --bh: 138px; }
+.pwb-bag.z-xxl { --bw: 230px; --bh: 146px; }
+.pwb-bag > i, .pwb-bag > span { position: absolute; display: block; }
+.pwb-sh { inset: auto -7% -9px; height: 16px; background: radial-gradient(ellipse at center, #1c2a225e, transparent 70%); }
+.pwb-in { top: 4%; inset-inline: 16%; height: 34%; z-index: 2; display: flex !important; justify-content: center; align-items: flex-start; gap: 3px; overflow: hidden; }
+.pwb-in img { width: 26px; height: 32px; object-fit: contain; background: #f1eee8; border-radius: 5px; box-shadow: 0 1px 3px #0007; }
+.pwb-in img.is-new { animation: pwb-drop .42s ease-in .42s both; }   /* after the photo's flight reaches the mouth */
+.pwb-plus { align-self: center; font: 700 .68rem/1 Inter, system-ui, sans-serif; color: #fff; background: #1d2924cc; border-radius: 9px; padding: 3px 6px; }
+.pwb-flap { transform-origin: bottom center; transform-style: preserve-3d; transition: transform .34s ease-in; }
+.pwb-fi, .pwb-fo { position: absolute; inset: 0; display: block; backface-visibility: hidden; }
+.pwb-fo { transform: rotateX(180deg); }
+.pwb.is-sealing .pwb-bag:not(.pwb-dep) { animation: pwb-press .3s .34s backwards; }
+.pwb-film, .pwb-logo, .pwb-sz { position: absolute; display: block; pointer-events: none; }
+/* The order label: a separate sticker, never over the logo. */
+.pwb-lbl {
+  position: absolute; bottom: 8%; right: 7%; left: auto; width: 33%; min-width: 48px; max-width: 86px; z-index: 3;
+  background: #fff; border-radius: 2px; padding: 3px 4px; box-shadow: 0 1px 2px #3a4a3f55; transform: rotate(2deg);
+  font: 500 7px/1.2 Inter, system-ui, sans-serif; color: #1d2924; direction: ltr; overflow: hidden;
+}
+.pwb-lbl b { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pwb-lbl i { display: block; height: 7px; margin: 2px 0; background: repeating-linear-gradient(90deg, #111 0 1px, #fff 1px 3px, #111 3px 5px, #fff 5px 6px, #111 6px 7px, #fff 7px 9px); }
+.pwb-lbl span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+/* The Soulia Home wordmark (official asset), printed in deep green on the film. */
+.pwb-logo {
+  top: 16%; left: 25%; right: 25%; height: 21%; z-index: 1;
+  background: #1f4d36; -webkit-mask: url(/soulia-label-logo.svg) center / contain no-repeat; mask: url(/soulia-label-logo.svg) center / contain no-repeat;
+  opacity: .92;
+}
+.pwb-sz { bottom: 11%; left: 8%; right: auto; z-index: 1; font: 800 9px/1 Inter, system-ui, sans-serif; letter-spacing: .04em; color: #1f4d36; opacity: .85; }
+
+/* ── Mailer: white polyethylene, charcoal lining, adhesive flap ─────────── */
+.pwb-bag.f-flyer { filter: drop-shadow(2px 7px 6px #24372c40); }
+.pwb-bag.f-flyer .pwb-back {
+  top: 0; inset-inline: 2%; height: 44%;
+  clip-path: polygon(0 12%, 9% 5%, 26% 8%, 46% 2%, 64% 7%, 82% 3%, 100% 10%, 100% 100%, 0 100%);
+  background: linear-gradient(176deg, #fbfcfb, #dfe4e1 55%, #c9d0cc);
+}
+/* the open mouth: the bag's own white plastic in soft shadow — no dark lining (owner) */
+.pwb-bag.f-flyer .pwb-mouth {
+  top: 9%; inset-inline: 6%; height: 30%; z-index: 1; border-radius: 48% 48% 40% 40% / 70% 70% 30% 30%;
+  background:
+    linear-gradient(104deg, transparent 10%, #ffffff80 14%, transparent 22%, transparent 66%, #ffffff66 70%, transparent 76%),
+    radial-gradient(ellipse at 52% 85%, #c9d0cc 12%, #dde2df 50%, #eef1ef 82%, #e3e8e5);
+  box-shadow: inset 0 4px 6px #24372c26, inset 0 -5px 8px #24372c1f;
+}
+/* the adhesive flap, raised behind the mouth while the bag is open */
+.pwb-bag.f-flyer .pwb-flap { top: -20%; inset-inline: 4%; height: 28%; z-index: 0; transform: rotateX(14deg); }
+.pwb-bag.f-flyer .pwb-fi {
+  clip-path: polygon(3% 8%, 97% 4%, 100% 100%, 0 100%);
+  background: linear-gradient(#e6eae8, #f7f8f7 30%, #d9dfdb);
+}
+.pwb-bag.f-flyer .pwb-fi::after {   /* the adhesive strip under its release liner */
+  content: ''; position: absolute; inset-inline: 9%; top: 30%; height: 34%; border-radius: 2px;
+  background: repeating-linear-gradient(90deg, #fdfeff 0 9px, #e8f1f7 9px 11px); box-shadow: 0 0 0 1px #c6d6e2, inset 0 1px #fff;
+}
+.pwb-bag.f-flyer .pwb-fo { clip-path: polygon(3% 8%, 97% 4%, 100% 100%, 0 100%); background: linear-gradient(#d9dfdb, #f4f6f4 45%, #e3e8e5); }
+/* the front film: soft gloss, irregular highlights, light wrinkles, heat-sealed edges;
+   it bulges a little as the pieces go in (--pwb-fill 0 → 1) */
+.pwb-bag.f-flyer .pwb-front {
+  top: 31%; bottom: 0; inset-inline: 0; z-index: 3; overflow: hidden;
+  clip-path: polygon(0 8%, 8% 3%, 22% 6%, 38% 1%, 55% 5%, 72% 1%, 88% 5%, 100% 8%, 99% 30%, 100% 62%, 99% 96%, 94% 100%, 6% 100%, 1% 97%, 0 64%, 1% 30%);
+  border-radius: 0 0 9px 9px;
+  background:
+    linear-gradient(116deg, transparent 20%, #ffffffd9 25%, #ffffff40 29%, transparent 34%),
+    linear-gradient(64deg, transparent 58%, #ffffff9e 62%, transparent 68%),
+    radial-gradient(130% 75% at 50% 118%, rgba(96, 110, 102, calc(.18 + .16 * var(--pwb-fill, 0))), transparent 62%),
+    radial-gradient(80% 55% at 30% 26%, #ffffffe6, transparent 70%),
+    linear-gradient(180deg, #f8f9f7, #ecefed 55%, #dde2df);
+  box-shadow: inset 0 3px 1px #ffffffe0, inset 0 -5px 7px #6c7d7140;
+  transform-origin: 50% 100%; transform: scale(calc(1 + .035 * var(--pwb-fill, 0)), calc(1 + .03 * var(--pwb-fill, 0)));
+  transition: transform .4s ease-out;
+}
+.pwb-bag.f-flyer .pwb-film {   /* wrinkles + the heat seals along both sides and the bottom */
+  inset: 0;
+  background:
+    linear-gradient(141deg, transparent 30%, #a9b3ad55 47%, #ffffffc0 50%, transparent 55%) 0 12% / 28% 52% no-repeat,
+    linear-gradient(38deg, transparent 42%, #7d8b8245 50%, #ffffff99 52%, transparent 57%) 100% 22% / 26% 54% no-repeat,
+    linear-gradient(163deg, transparent 40%, #9caa9f50 48%, #ffffffc0 51%, transparent 57%) 10% 100% / 62% 26% no-repeat,
+    linear-gradient(90deg, #8f9c9455 0 1px, transparent 1px calc(100% - 1px), #8f9c9455 calc(100% - 1px));
+  box-shadow: inset 0 -4px 0 -2px #8f9c944d, inset 0 -6px 0 -4px #ffffffb0;
+}
+/* sealed: the flap folds down over the mouth, the seam shows along the top */
+.pwb.is-sealed .pwb-bag.f-flyer:not(.pwb-dep) .pwb-flap, .pwb-bag.f-flyer.pwb-dep .pwb-flap { transform: rotateX(-174deg); z-index: 4; }
+.pwb.is-sealed .pwb-bag:not(.pwb-dep) .pwb-in, .pwb.is-sealed .pwb-bag:not(.pwb-dep) .pwb-mouth { visibility: hidden; }
+.pwb.is-sealed .pwb-bag.f-flyer:not(.pwb-dep) .pwb-front, .pwb-bag.f-flyer.pwb-dep .pwb-front { box-shadow: inset 0 3px 0 #c9d1cc, inset 0 5px 1px #ffffffd0, inset 0 -5px 7px #6c7d7140; }
+
+/* ── Kraft box ──────────────────────────────────────────────────────────── */
+.pwb-bag.f-box .pwb-back { top: 0; inset-inline: 5%; height: 56%; border-radius: 2px; background: linear-gradient(#c9a476, #9e7a4d); }
+.pwb-bag.f-box .pwb-mouth { top: 12%; inset-inline: 11%; height: 30%; border-radius: 2px; background: linear-gradient(#3b2a15, #6d5233); }
+.pwb-bag.f-box .pwb-front { top: 30%; bottom: 0; inset-inline: 0; z-index: 3; border-radius: 2px; background: linear-gradient(118deg, transparent 30%, #ffffff2e 34%, transparent 40%), linear-gradient(105deg, #b08b5d, #e3c69b 50%, #bf9966); }
+.pwb-bag.f-box .pwb-flap { top: -30%; inset-inline: 4%; height: 36%; z-index: 1; }
+.pwb-bag.f-box .pwb-fi, .pwb-bag.f-box .pwb-fo { border-radius: 2px; background: linear-gradient(#d8b685, #b48e5e); }
+.pwb-bag.f-box .pwb-fi::after { content: ''; position: absolute; inset-inline: 8%; top: 30%; height: 30%; background: #c49a63; }
+.pwb.is-sealed .pwb-bag.f-box:not(.pwb-dep) .pwb-flap, .pwb-bag.f-box.pwb-dep .pwb-flap { transform: rotateX(-178deg); z-index: 4; }
+.pwb-bag.f-box .pwb-logo { background: #3b2a15; opacity: .55; }
+.pwb-bag.f-box .pwb-sz { color: #3b2a15; }
+
+/* ── «شنطة بيضاء كبيرة»: a large white shopping bag with two handles (owner) ── */
+.pwb-bag.z-tote { --bw: 188px; --bh: 152px; }
+.pwb-bag.f-tote { filter: drop-shadow(2px 7px 6px #24372c38); }
+.pwb-bag.f-tote .pwb-back {   /* the inside of the back panel + both handles rising from it */
+  top: 22%; inset-inline: 3%; height: 30%; border-radius: 2px;
+  background: linear-gradient(#e4e8e5, #f4f6f4);
+}
+.pwb-bag.f-tote .pwb-back::before, .pwb-bag.f-tote .pwb-back::after {
+  content: ''; position: absolute; bottom: 70%; width: 30%; height: 95%; box-sizing: border-box;
+  border: 5px solid #f3f5f3; border-bottom: 0; border-radius: 48% 48% 0 0 / 70% 70% 0 0;
+  box-shadow: 0 -1px 0 #c3ccc6, inset 0 1px 0 #c3ccc6;
+}
+.pwb-bag.f-tote .pwb-back::before { left: 14%; }
+.pwb-bag.f-tote .pwb-back::after { right: 14%; }
+.pwb-bag.f-tote .pwb-mouth { top: 24%; inset-inline: 5%; height: 14%; z-index: 1; border-radius: 2px; background: linear-gradient(#cfd6d2, #e7ebe8); }
+.pwb-bag.f-tote .pwb-flap { display: none !important; }
+.pwb-bag.f-tote .pwb-in { top: 12%; inset-inline: 10%; height: 30%; }
+.pwb-bag.f-tote .pwb-front {
+  top: 34%; bottom: 0; inset-inline: 0; z-index: 3; overflow: hidden; border-radius: 2px 2px 4px 4px;
+  background:
+    linear-gradient(90deg, #00000012 0 7%, transparent 7% 93%, #00000012 93%),          /* side gussets */
+    linear-gradient(116deg, transparent 22%, #ffffffb0 27%, transparent 33%),
+    linear-gradient(180deg, #fdfdfc, #f1f3f1 60%, #e4e8e5);
+  box-shadow: inset 0 2px 0 #ffffff, inset 0 -4px 6px #6c7d7130;
+  transform-origin: 50% 100%; transform: scale(calc(1 + .03 * var(--pwb-fill, 0)), calc(1 + .02 * var(--pwb-fill, 0)));
+  transition: transform .4s ease-out;
+}
+.pwb-bag.f-tote .pwb-logo { top: 22%; }
+.pwb-bag.f-tote .pwb-sz { display: none; }
+/* sealed: the handles come together over the top */
+.pwb.is-sealed .pwb-bag.f-tote:not(.pwb-dep) .pwb-back::before, .pwb-bag.f-tote.pwb-dep .pwb-back::before { left: 30%; }
+.pwb.is-sealed .pwb-bag.f-tote:not(.pwb-dep) .pwb-back::after, .pwb-bag.f-tote.pwb-dep .pwb-back::after { right: 30%; }
+.pwb-bag.f-tote .pwb-back::before, .pwb-bag.f-tote .pwb-back::after { transition: left .34s ease-in, right .34s ease-in; }
+@media (prefers-reduced-motion: reduce) { .pwb-bag.f-tote .pwb-back::before, .pwb-bag.f-tote .pwb-back::after { transition: none; } }
+
+.pwb-belt { position: absolute; display: block; inset: auto 0 5px; height: 13px; background: repeating-linear-gradient(90deg, #2a332e 0 2px, #8c968f 2px 9px, #5d6862 9px 16px); }
+.pwb.is-sealing .pwb-belt { animation: pwb-roll .3s linear 5; }
+
+/* the photo in flight from the product card to the bag (prep-bench.js fly) */
+.pwb-fly { position: fixed; z-index: 1350; width: 56px; height: 56px; object-fit: contain; background: #f1eee8; border-radius: 8px; box-shadow: 0 6px 14px #17291e59; pointer-events: none; will-change: transform, clip-path; }
+
+/* «في الكيس 1 من 2» — one slot per piece */
+.pwb-slots { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.pwb-st { font-size: .74rem; color: var(--muted); margin-inline-end: 2px; }
+.pwb.is-full .pwb-st { color: #19683f; font-weight: 700; }
+body.dark-mode .pwb.is-full .pwb-st { color: #8fd3ab; }
+.pwb-slot { position: relative; width: 28px; height: 28px; border-radius: 6px; border: 1.5px dashed #b9c2bb; background: var(--bg-alt); overflow: hidden; box-sizing: border-box; }
+.pwb-slot img { width: 100%; height: 100%; object-fit: contain; filter: grayscale(1); opacity: .35; }
+.pwb-slot.is-in { border: 1.5px solid #22684b; background: #f1eee8; }
+.pwb-slot.is-in img { filter: none; opacity: 1; }
+.pwb-slot.is-in::after { content: ''; position: absolute; bottom: 1px; inset-inline-end: 1px; width: 8px; height: 8px; border-radius: 50%; background: #22684b; box-shadow: 0 0 0 1.5px #fff; }
+.pwb-more { font: 600 .72rem Inter, system-ui, sans-serif; color: var(--muted); }
+
+.pwb-opts { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.pwb-t { min-height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-size: .74rem; cursor: pointer; }
+.pwb-t:hover { border-color: var(--accent, #22684b); }
+.pwb-t.is-on { background: var(--text); border-color: var(--text); color: var(--surface); }
+.pwb-sep { width: 1px; height: 16px; background: var(--border); margin-inline: 2px; }
+/* In the notes column: type on one row, size on the next. */
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pwb-sep { flex-basis: 100%; width: auto; height: 0; margin: 0; background: none; }
+#pu-card-orders-modal[data-workspace="prep"] .pw-side .pwb-t { flex: 1; }
+.pwb-x:focus-visible, .pwb-t:focus-visible, .pwb-show:focus-visible, .pwb-sug:focus-visible { outline: 2px solid var(--accent, #22684b); outline-offset: 2px; }
+
+/* Narrower screens stack the notes column above the items (max 170 px): the bench becomes
+   one compact row there — status + slots, no scene. */
+@media (max-width: 1200px) {
+  #pu-card-orders-modal[data-workspace="prep"] .pw-side .pwb { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; margin-bottom: 8px; }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-side .pwb-scene { display: none; }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-side .pwb-head { flex-wrap: nowrap; flex: 1 1 220px; }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-side .pwb-head > b { flex: none; }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-side .pwb-sug { order: 0; flex: 1 1 auto; }
+  #pu-card-orders-modal[data-workspace="prep"] .pw-side .pwb-opts { flex-basis: 100%; }
+}
+
+/* Order list: a thin progress line under the client name. */
+.pwb-qrow { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.pwb-q { flex: 1; height: 4px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.pwb-q > i { display: block; height: 100%; border-radius: 4px; background: #22684b; }
+.pwb-qn { font: 600 .68rem Inter, system-ui, sans-serif; color: var(--muted); }
+
+/* The whole product photo, not a crop (owner, Dec 10, 2026). */
+#pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .product-thumb img { object-fit: contain; background: #f1eee8; }
+body.dark-mode #pu-card-orders-modal[data-workspace="prep"] #pw-work .pw-item .pw-item-pic .product-thumb img { background: #e9e6df; }
+
+/* «ضع البوليصة» — one short line with the waybill mark */
+.pwb-toast {
+  position: fixed; bottom: 96px; inset-inline-end: 28px; z-index: 100003; max-width: calc(100vw - 24px); box-sizing: border-box;
+  display: flex; align-items: center; gap: 10px; padding: 7px 7px 7px 10px; border-radius: 12px; background: #1d2924; color: #fff;
+  box-shadow: 0 10px 24px #1d292440; font-family: inherit; font-size: .86rem; animation: pwb-toast-in .26s ease-out both;
+}
+.pwb-toast[dir="rtl"] { padding: 7px 10px 7px 7px; }
+.pwb-toast.is-out { animation: pwb-toast-out .2s ease-in both; }
+.pwb-t-ic { flex: none; display: inline-flex; filter: drop-shadow(0 1px 1px #0004); transform: rotate(-4deg); }
+.pwb-t-txt { white-space: nowrap; font-weight: 600; }
+.pwb-t-txt bdi { font-family: Inter, system-ui, sans-serif; font-weight: 800; }
+.pwb-t-cod { white-space: nowrap; padding: 2px 8px; border-radius: 999px; background: #ffffff1a; color: #ffd98a; font-size: .76rem; font-weight: 600; }
+.pwb-toast [data-pwb-done] { flex: none; min-height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: #fff; color: #1d2924; font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; }
+.pwb-toast [data-pwb-done]:focus-visible { outline: 2px solid #9fe0bd; outline-offset: 2px; }
+@media (max-width: 600px) { .pwb-toast { inset-inline: 12px; bottom: 96px; } .pwb-t-txt { white-space: normal; } }
+
+.pwb-dep { z-index: 5; animation: pwb-leave 1.1s ease-in both; }
+html[dir="ltr"] .pwb-dep { animation-name: pwb-leave-ltr; }
+.pwb.has-dep .pwb-belt { animation: pwb-roll .3s linear 4; }
+.pwb.has-dep .pwb-bag:not(.pwb-dep) { animation-delay: .55s; }
+@keyframes pwb-leave { 0%, 25% { transform: none; opacity: 1; } 100% { transform: translateX(-190%); opacity: 0; } }
+@keyframes pwb-leave-ltr { 0%, 25% { transform: none; opacity: 1; } 100% { transform: translateX(190%); opacity: 0; } }
+@keyframes pwb-drop { from { transform: translateY(-56px) scale(1.3); opacity: 0; } 55% { opacity: 1; } to { transform: none; } }
+@keyframes pwb-arrive { from { transform: translateX(40%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes pwb-press { 50% { transform: scale(1.03, .96); } }
+@keyframes pwb-roll { to { background-position: -16px 0; } }
+@keyframes pwb-toast-in { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes pwb-toast-out { to { transform: translateY(10px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .pwb *, .pwb-bag, .pwb-toast { animation: none !important; transition: none !important; }
+  .pwb-fly { display: none; }
+}
+
+/* Why this size — under the chip (phase 2: sizes from Settings + products' packed sizes). */
+.pwb-why { order: 4; flex: 1 1 100%; font-size: .7rem; line-height: 1.45; color: var(--muted); }
+.pwb-why.is-soft { color: #8a5a00; }
+.pwb-why.is-warn { color: #b42318; font-weight: 600; }
+body.dark-mode .pwb-why.is-soft { color: #f0c36a; }
+body.dark-mode .pwb-why.is-warn { color: #ff9b8f; }
+@media (max-width: 1200px) { #pu-card-orders-modal[data-workspace="prep"] .pw-side .pwb-why { display: none; } }

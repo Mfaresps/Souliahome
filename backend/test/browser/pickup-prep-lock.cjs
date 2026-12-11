@@ -46,6 +46,8 @@ const ok = (c, m) => { assert.ok(c, m); passed++; };
       await page.goto('http://localhost:8080/#pickup-orders', { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('#pu-prep-col .pu-group');
       await page.evaluate(() => { _awbPrepareSoon = () => {}; _awbWarm = () => {}; openPuCardOrdersModal('PREP-K', 'prep'); });
+      // The window focuses × one frame after it opens; act only once it has finished opening.
+      await page.waitForFunction(() => document.querySelector('#pu-card-orders-modal')?.classList.contains('active'));
       await page.waitForFunction(() => !!_pwPickState(_pwSelId).summary);
       await page.waitForSelector('#pw-work .pw-tick-count');
       const btn = () => page.$eval('#pw-work .pw-head-tick', el => ({ disabled: el.disabled, cls: el.className, text: el.innerText.replace(/\s+/g, ' '), bg: getComputedStyle(el).backgroundColor }));
@@ -74,7 +76,8 @@ const ok = (c, m) => { assert.ok(c, m); passed++; };
       ok(/pw-tick-unlock/.test(b.cls), 'unlock animation class on that render');
       ok(!/\d\/\d/.test(b.text), 'counter gone once unlocked');
       ok(await page.$eval('#pw-work .pw-head-tick .pw-tickhead-c polyline', el => !!el), 'the tick is drawn in the circle');
-      ok(await page.evaluate(() => document.activeElement?.matches('.pw-head-tick')), 'focus moves to the button');
+      // Focus moves in the same step's `finally`, just after the render that enables the button.
+      ok(await page.waitForFunction(() => document.activeElement?.matches('.pw-head-tick'), { timeout: 2000 }).then(() => true, () => false), 'focus moves to the button (' + await page.evaluate(() => (document.activeElement?.tagName || '') + '.' + (document.activeElement?.className || '') + '#' + (document.activeElement?.id || '')) + ')');
       await page.screenshot({ path: path.join(__dirname, `../../../artifacts/prep-lock-unlocked-${lang}.png`) }).catch(() => {});
       await new Promise(r => setTimeout(r, 1000));
       await page.screenshot({ path: path.join(__dirname, `../../../artifacts/prep-lock-ready-${lang}.png`), clip: { x: 0, y: 120, width: 1440, height: 160 } }).catch(() => {});

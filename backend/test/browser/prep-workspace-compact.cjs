@@ -63,10 +63,12 @@ const ok = (c, m) => { assert.ok(c, m); passed++; };
       // Nothing scanned yet → locked (grey, with the piece counter); the green state is covered by pickup-prep-lock.cjs
       ok(m.locked && m.tickBg !== m.accent && /0\/2/.test(m.tickText), `prepare button is locked until the pieces are handled (${m.tickBg})`);
       ok(m.tickH >= 40, 'prepare button is a full-size target');
+      // The approved full-screen design (prep-studio.css, Dec 10, 2026): a header band that holds the
+      // scan bar (beside the customer from 1501px, under it below), then the products on the first screen.
       if (width >= 1024) {
-        ok(m.head < 110, `header is slim (${Math.round(m.head)}px)`);
-        ok(m.station < (width >= 1101 ? 80 : 120), `scan station is compact (${Math.round(m.station)}px)`);
-        if (width > 1100) ok(m.firstItemTop < 300, `products start high (${Math.round(m.firstItemTop)}px below the header top)`);
+        ok(m.head < (width >= 1501 ? 150 : 230), `header stays one band (${Math.round(m.head)}px)`);
+        ok(m.station < (width >= 1101 ? 300 : 200), `scan station fits its row (${Math.round(m.station)}px)`);
+        if (width > 1100) ok(m.firstItemTop < 480, `products start on the first screen (${Math.round(m.firstItemTop)}px below the header top)`);
       }
       ok(!m.overflow, 'no sideways overflow');
       ok(errors.length === 0, 'no page errors: ' + errors.join(' | '));

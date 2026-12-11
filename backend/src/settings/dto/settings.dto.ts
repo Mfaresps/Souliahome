@@ -110,6 +110,16 @@ export class UpdateSettingsDto {
   @IsOptional()
   readonly shipCos?: { code?: string; name: string; cairo: number; gov: number }[];
 
+  /** Checked and cleaned by cleanPackagingSizes in SettingsService.updateSettings. */
+  @IsArray()
+  @IsOptional()
+  readonly packagingSizes?: Record<string, unknown>[];
+
+  /** Checked and cleaned by cleanPackagingRules in SettingsService.updateSettings. */
+  @IsObject()
+  @IsOptional()
+  readonly packagingRules?: Record<string, unknown>;
+
   /**
    * ⚠ لازم يتعرّف هنا وإلا الـ whitelist pipe بيشيله بصمت عند الحفظ — نفس الفخ
    * اللي وقعت فيه حقول هوية الشركة. القيمة بتتخزن كما هي (Object) لأن شكل القالب

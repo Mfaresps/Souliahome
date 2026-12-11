@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException, Logger, NotFoundException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { cleanPackagingRules, cleanPackagingSizes } from '../shared/packaging.util';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, ClientSession } from 'mongoose';
 import { FULL_WIPE_REQUIRED, FULL_WIPE_TRACKING, assertInventoryUnitMaintenance, fillLaterInventoryDatasets } from '../inventory-units/inventory-unit-maintenance';
@@ -756,6 +757,8 @@ export class SettingsService {
     }
     const existing = await this.getSettings();
     const $set: Record<string, unknown> = { ...(dto as Record<string, unknown>) };
+    if (dto.packagingSizes !== undefined) $set.packagingSizes = cleanPackagingSizes(dto.packagingSizes);
+    if (dto.packagingRules !== undefined) $set.packagingRules = cleanPackagingRules(dto.packagingRules);
     // The first switch-on fixes the date from which deliveries settle by themselves. Older
     // deliveries are never swept up automatically — they settle only when a user selects them.
     if (dto.autoSettleEnabled === true && !(existing as any).autoSettleSince) {

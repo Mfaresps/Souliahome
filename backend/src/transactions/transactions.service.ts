@@ -10,6 +10,7 @@ import { notifyApproval } from '../notifications/admin-events';
 import { pickingExceptions } from '../inventory-units/picking-exceptions';
 import { resetPickupPreparation } from '../inventory-units/pickup-preparation-reset';
 import { reconcilePickingAfterEdit } from '../inventory-units/picking-edit-reconcile';
+import { carryLineIds } from '../shared/line-identity.util';
 import { BostaService } from '../bosta/bosta.service';
 import { shipmentEditPayload, shipmentLocallyEditable } from '../shared/bosta-shipment-edit.util';
 import { checkReturnedIdentities, finishFailedDeliveryIdentities, identityCondition, ReturnedIdentity } from '../inventory-units/failed-delivery-identities';
@@ -1065,7 +1066,7 @@ export class TransactionsService implements ClassificationInit {
     '_id', 'type', 'ref', 'date', 'transactionDate', 'createdAt', 'updatedAt',
     'client', 'phone', 'notes', 'employee', 'total', 'itemsTotal', 'deposit',
     'initialDeposit', 'remaining', 'discount', 'discountCode', 'discountCodeId',
-    'discountCodeType', 'shopifyDiscountCodes', 'manualDiscount', 'manualDiscountType', 'shipCost',
+    'discountCodeType', 'shopifyDiscountCodes', 'checkoutPayment', 'manualDiscount', 'manualDiscountType', 'shipCost',
     'actualShipCost', 'shipLoss', 'shipSaving', 'depMethod', 'collectMethod',
     // «شحن مجاني» in the list's shipping cell (`_freeShipOf`): the waived amount and Shopify's shipping discount.
     'freeShipping', 'shippingDiscount', 'shippingDiscountSource', 'shippingDiscountCodes',
@@ -2315,7 +2316,8 @@ export class TransactionsService implements ClassificationInit {
     // بتتنقل من السطور المخزّنة — ومابتتاخدش أبدًا من الطلب. انظر shared/line-cost.util.ts
     if (dto.items !== undefined && existing.type !== 'مشتريات') {
       // Shopify line id + bundle fields: carried from the stored lines (the DTO drops them) — shared/shopify-line.util.ts.
-      let items = carryLineCosts(existing.items as any[], carryShopifyLineFields(existing.items as any[], dto.items as any[]) as any[]);
+      // lineId: kept from the stored line (scans, skips and the prep-edit notice are keyed by it) — shared/line-identity.util.ts.
+      let items = carryLineCosts(existing.items as any[], carryLineIds(existing.items as any[], carryShopifyLineFields(existing.items as any[], dto.items as any[]) as any[]) as any[]);
       // خطوة 2: سطر جديد (مالقاش تكلفة يتنقل منها) ياخد التكلفة الحالية.
       if (existing.type === 'مبيعات') {
         const products = await this.productsService.findAll();

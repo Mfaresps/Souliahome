@@ -36,7 +36,7 @@ function ui() {
     window: { SouliaManagerOtp: { ask: jest.fn(async () => 'f'.repeat(24)) } },
   };
   vm.createContext(context);
-  vm.runInContext(['saveProduct', '_pmToggleLock', 'generateProductCodePreview', '_canEditBuyPrice', '_canEditSellPrice', '_prodEditMode', '_diffRecord', '_editSummary', '_canSeeSupplier'].map(shipped).join('\n'), context);
+  vm.runInContext(['saveProduct', '_pmToggleLock', 'generateProductCodePreview', '_canEditBuyPrice', '_canEditSellPrice', '_prodEditMode', '_diffRecord', '_editSummary', '_canSeeSupplier', '_pmReadPacking'].map(shipped).join('\n'), context);
   return { context, values };
 }
 

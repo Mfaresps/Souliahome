@@ -46,6 +46,8 @@ export function validEditItems(items: any[]): any[] {
       ...(Number.isFinite(Number(item.shopifyPrice)) ? { shopifyPrice: Number(item.shopifyPrice) } : {}),
       // A KEY only: the bundle/Shopify fields themselves are copied from the stored line (shared/shopify-line.util.ts).
       ...(item.shopifyLineId ? { shopifyLineId: String(item.shopifyLineId) } : {}),
+      // A KEY only: kept by the server only when a stored line has it (shared/line-identity.util.ts).
+      ...(item.lineId ? { lineId: String(item.lineId).slice(0, 80) } : {}),
       // «العرض اتشال من السطر» — cleaned here, decided by settleOfferRemovals (perm + coherence).
       ...(cleanOfferRemoval(item.offerRemoved) ? { offerRemoved: cleanOfferRemoval(item.offerRemoved) } : {}) };
   });

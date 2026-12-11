@@ -1,0 +1,171 @@
+Soulia Payment Center verification module — local implementation
+Reviewed 2026-12-10. NOT DEPLOYED. Production and live Vrobo flows unchanged.
+
+Implemented scope
+- Existing NestJS process, MongoDB, Shopify settings/client, and webhook-synchronized
+  ShopifyOrder identities. No separate backend or hosting.
+- GET /api/payment-center/confirmation?orderId=<numeric ID or Shopify Order GID>
+  Authorization: Bearer <Payment Center checkout-extension session JWT>.
+  Success body ONLY: { state: pending|confirmed|cancelled|unavailable,
+  canOpenInstapay: boolean }. Cache-Control: no-store; no customer/financial data.
+- Signed-in customers: validate HS256, exact app audience/shop, time claims and
+  nonce; compare customer sub against synchronized AND current Shopify ownership.
+  The request's order ID is never itself treated as ownership proof. Missing sync
+  waits safely after authoritative ownership succeeds, without importing orders.
+- Current Shopify ownership/cancellation is read with the existing Admin client:
+  2026-10 GET, fields=id,customer,cancelled_at, 4-second socket timeout. Existing
+  callers keep their original API version/behavior. Existing token renewal uses
+  its existing 10-second timeout. No positive stale cache on failed reads.
+- POST /api/payment-center/vrobo-confirmations: optional, OFF by default;
+  dedicated Bearer secret; strict DTO; allowlisted Shopify shop/integration;
+  rejects manual/call/source mismatches. Body contract:
+  { shopifyOrderId: "111", vroboOrderId: "original-vrobo-id", source: "shopify",
+    replyMethod: "whatsapp", state: "confirmed" | "cancelled" }.
+  This is a trusted adapter assertion, NOT independently verified WhatsApp proof.
+  Do not enable until Vrobo binding is demonstrated as described below.
+- Dedicated paymentcenter_evidence collection, unique (shop, orderId) and
+  (shop, vroboOrderId). Atomic $max status makes duplicate confirms idempotent,
+  cancellation terminal, and delayed confirmation unable to reopen an order.
+  Different Vrobo/Shopify mappings conflict. No TTL on terminal cancellation.
+- Callback may arrive before order sync: evidence is saved separately, but
+  customer access/unlock still requires synchronized identity plus Shopify read.
+- Rate limits: 60 status reads/minute per peer+hashed bearer token; callback uses
+  the existing default limit. Tokens are hashed so nginx's shared peer address
+  does not merge every buyer into a single quota. These limits are in-process;
+  apply ingress limits/load validation before any public rollout. No raw secrets
+  are placed in logs or rate-limit keys.
+- Extension polls on mount with a 7-second start-to-start target, times
+  out an attempt after 5 seconds, retrieves a fresh Shopify session token on each
+  request, prevents overlapping polls, aborts on unmount, and ignores late results.
+  Request time is deducted from the next delay to keep slow requests within cadence.
+  Continues checking after confirmation to observe cancellation. Terminal cancelled
+  or unauthorized states stop polling. The Shopify worker lifecycle governs
+  background/hidden-page scheduling; no unsupported document.visibility API used.
+- Confirmed status shows a semantic success checkmark and unlocks the existing
+  InstaPay URL. Every other state removes href and disables the button. Network
+  failures relock on the next failed/timed-out check, not instantaneously at the
+  remote cancellation moment. WhatsApp receipt card and all payment amounts,
+  settings, and deposit display choices are preserved.
+
+Security boundary / guest experience
+No OTP, guest grant, magic link, receipt handling, or sign-in flow was added.
+Anonymous Shopify session JWTs have no signed customer sub or order identity.
+Guests receive 403 and remain locked BEFORE any order lookup. A phone number,
+order number, browser order ID, generic confirmed tag, or latest-order lookup
+does not authorize an order. Generic ERP confirmation fields/tags are not used
+as evidence of Vrobo WhatsApp confirmation.
+
+The existing WhatsApp interaction can identify the confirmed order, but does
+not currently provide a documented proof that authorizes the open browser.
+To avoid OTP, Vrobo would need either a documented browser-pairing capability
+or a securely delivered, short-lived order-scoped capability/magic link that
+the extension can redeem through a supported API. Such a contract was not
+found. Do not expose a public grant-creation endpoint based on caller input.
+If neither capability is supported, an additional ownership step is required
+(for example an OTP delivered only to the authoritative order contact, or
+customer sign-in). Explain that choice to the merchant before implementing it.
+
+Vrobo investigation and remaining blockers
+Read-only tools: get_store_setup, read_flow_guide, read_flow_node_catalog,
+list_templates; prior audit also read active flow graphs. No customer order
+queries or outbound messages, and no live flow/template changes.
+- order.id/order_guid are VROBO INTERNAL IDs. order.source_id is the Shopify ID.
+  Never submit order.id as the Shopify order ID.
+- order_updated provides exact order context plus previous_order values.
+  Documented values include reply_status=confirmed/cancelled and
+  reply_method=whatsapp/call/website/manually. http_request supports static
+  headers/body. These are candidates for the callback adapter.
+- Proposed mapping: shopifyOrderId <- order.source_id; vroboOrderId <- order.id;
+  source <- order.source; replyMethod <- order.reply_method. Use an order_updated
+  reply_status_change event, require WhatsApp, and handle confirmation/cancellation.
+  These are documented variables, NOT a saved or tested flow.
+- lookup_order explicitly loads the contact's MOST RECENT order. Never insert it
+  into this adapter or derive authorization from the general confirmation keyword.
+- The active sending flow has order_id but retries use lookup_order. The visible
+  keyword acknowledgment graph only sends text. Backend confirmation processing
+  beyond these graphs is not exposed by the available tools.
+- Vrobo must demonstrate that a reply to order A while order B is newer changes
+  A's context only, that reply_method is trustworthy, and that source_id is exact.
+  Also verify callbacks retry on network/non-2xx failure, secrets stay private,
+  historical state can be reconciled without using a latest-order lookup, and
+  old confirmations are not mislabeled as new WhatsApp replies.
+- No documented stable event version/time was found. This minimal adapter handles
+  reordering by making cancellation permanent; reopening/reset is deliberately
+  unsupported. There is no invented event timestamp field.
+- General confirmed tags cannot establish WhatsApp provenance. No verified
+  existing marker was found to derive this signal from Shopify updates alone.
+  Reuse existing sync for identity/cancellation, with the optional isolated
+  callback for provenance, rather than changing operational sync semantics.
+- No evidence backfill or periodic Vrobo reconciliation was implemented. A missing
+  confirmation callback leaves the order locked. Validate retries/reconciliation
+  before enabling the adapter. An existing order already confirmed before the
+  adapter is enabled will not unlock automatically without verified backfill.
+
+Configuration (none enabled or installed in production)
+PAYMENT_CENTER_ENABLED=true
+PAYMENT_CENTER_SHOP=<exact canonical lowercase shop>.myshopify.com
+PAYMENT_CENTER_CLIENT_ID=<Payment Center app client ID>
+PAYMENT_CENTER_CLIENT_SECRET=<Payment Center app secret, minimum 32 characters>
+PAYMENT_CENTER_VROBO_ENABLED=true   ONLY after provider contract validation
+PAYMENT_CENTER_VROBO_SECRET=<dedicated random URL-safe secret, minimum 32 chars>
+The existing stored Shopify storeName must match PAYMENT_CENTER_SHOP. There is
+no fallback to ERP JWT, Shopify integration app secret, or webhook secret.
+Callback secret must be a URL-safe token matching [A-Za-z0-9_.-]+. Keep it only
+on the ERP server and trusted Vrobo HTTP node; never in extension settings.
+Feature and adapter are OFF unless their exact environment flags are true.
+Environment passthrough to containers is not configured by this local change.
+Do not enable until guest UX and the provider acceptance evidence are resolved.
+
+Extension artifacts
+Canonical reviewable files in integrations/payment-center-extension/ mirror
+the local app extension changes. Runtime source files are Checkout.jsx and
+confirmation-polling.mjs plus shopify.extension.toml network_access=true.
+The compiled trusted endpoint is https://admin.soulia.store/api/payment-center/
+confirmation; merchant/browser settings cannot redirect JWTs to another host.
+Local tests intercept requests: no production ERP request was sent.
+No Order Status target or separate hosted verification page was added.
+An already known/shared InstaPay URL remains usable outside this UI; this module
+controls the Payment Center button, not the external transfer network.
+
+Isolation
+PaymentCenterModule imports no ShopifyModule, Transactions, Vault, Inventory,
+DepositReceipts, OCR, employee scoring, or approval services. It provides a
+read-only consumer of ShopifyAdminService and registers the existing Shopify
+order schema for reads. Only its own evidence collection is written. Employees
+continue registering deposits and approving payments exactly as before.
+
+Validation
+66 backend tests passed: new HTTP/security boundary, real disposable MongoDB
+concurrency, scoped Shopify read, existing webhook ingress/token renewal tests.
+9 polling tests passed. Headless browser verifies locked -> confirmed green
+check/link -> network failure relock -> recovery -> cancellation; receipt card
+outerHTML stays identical. Backend production TypeScript and extension checks
+are run separately from unrelated pre-existing whole-repository test-type errors.
+Shopify Toolkit was installed in the agent host per the app's AGENTS.md. Its
+search succeeded; validator could not resolve the installed target/Preact
+declarations after its missing dependencies were supplied. Direct TypeScript
+validation against the app's actual Shopify 2026.10.3/Preact declarations passes.
+The browser test uses actual Preact and mocked Shopify APIs/custom-element host,
+not a live installed Shopify checkout. End-to-end provider/store acceptance is
+still outstanding. No live Shopify order, production database, or receipt used.
+
+Useful local commands
+cd backend
+node node_modules/typescript/bin/tsc --noEmit --incremental false -p tsconfig.build.json
+node node_modules/jest/bin/jest.js --runInBand test/integration/payment-center.spec.ts test/integration/payment-center.mongo.spec.ts test/integration/payment-center-shopify-read.spec.ts test/integration/shopify-token-retry.spec.ts test/integration/shopify-webhook-ingress.spec.ts
+From repository root:
+node --test integrations/payment-center-extension/confirmation-polling.test.mjs
+node integrations/payment-center-extension/check-extension.cjs
+node integrations/payment-center-extension/browser.test.cjs
+Override PAYMENT_CENTER_APP_PATH to point at another local Payment Center repo.
+
+Platform sources
+https://shopify.dev/docs/api/checkout-ui-extensions/latest/target-apis/platform-apis/session-token-api
+https://shopify.dev/docs/apps/build/checkout/capabilities
+https://shopify.dev/docs/apps/build/webhooks
+
+Rollback
+Keep feature flags off. Remove PaymentCenterModule registration to remove its
+routes; reverse the small extension changes reviewed in integrations/payment-center-extension/.
+No financial or inventory migration/backfill/rollback is involved. Verification
+evidence has no effect on ERP sales or money. No production deployment performed.

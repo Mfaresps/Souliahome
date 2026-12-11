@@ -34,6 +34,7 @@ import { ExtendPickupDto } from './dto/extend-pickup.dto';
 import { pickupSchedule, pickupDateReason, pickupReasonMessage, pickupCarrierReason, pickupClock } from './pickup-schedule.util';
 import { bostaDelayFlag } from './bosta-delay.util';
 import { bostaCollectedAt, collectedDateCorrection, courierCollectedUpdate } from '../shared/courier-collected.util';
+import { stageAfterBostaDelete } from '../shared/bosta-deleted-stage.util';
 
 // ── Bosta status → Arabic label map ────────────────────────────────────────
 const BOSTA_STATUS_LABELS: Record<string, string> = {
@@ -1349,8 +1350,7 @@ export class BostaService {
           bostaStatusLabel: 'محذوف من Bosta',
           bostaOrderId: '',
           bostaLastSync: new Date().toISOString(),
-          pickupStatus: 'Ready',
-          shippedAt: null,
+          ...stageAfterBostaDelete(tx),
           ...this.deletedEventPush(tx, 'sync'),
         });
         this.emit('tx:updated', { _id: txId });
@@ -1551,8 +1551,7 @@ export class BostaService {
         bostaStatusLabel: 'محذوف من Bosta',
         bostaOrderId: '',
         bostaLastSync: new Date().toISOString(),
-        pickupStatus: 'Ready',
-        shippedAt: null,
+        ...stageAfterBostaDelete(tx),
         ...this.deletedEventPush(tx, source),
       });
       this.emit('tx:updated', { _id: txId });
