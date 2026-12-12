@@ -67,7 +67,10 @@ export function notificationTitle(type: NotificationType, details: NotificationD
       : ['✏️', 'تم تعديل السجل', 'Record Modified'];
     else if (details.status === 'pending' && ['edit-tx', 'edit-shopify', 'product'].includes(details.actionKey || '')) title = ['✏️', 'طلب تعديل', 'Modification Request'];
   }
-  return `${title[0]} ${title[language === 'en' ? 2 : 1]}`;
+  // A new order paid online at checkout says so beside its title (owner, Dec 12, 2026) — the page draws this
+  // suffix as the «Paid online» badge (notification-feed.js), the phone shows it as written.
+  const online = type === 'order' && details.paidOnline && !test ? (language === 'en' ? ' · Paid online' : ' · مدفوع أونلاين') : '';
+  return `${title[0]} ${title[language === 'en' ? 2 : 1]}${online}`;
 }
 
 // Old inbox entries and queued pushes retain the title generated when created.

@@ -146,8 +146,15 @@ describe('helpers', () => {
     expect(step('2026-09-01T10:00:00', true)).toBe(24);
     expect(nextPaymobCheck('2026-05-01T10:00:00', now, true)).toBeNull();
   });
-  it('a new order is «paid online» only when Shopify says paid AND the gateway is Paymob (or a Paymob payment is booked)', () => {
+  it('a new order is «paid online» only when Shopify says paid AND an online gateway took it (or a Paymob payment is booked)', () => {
     expect(orderPaidOnlineAtCheckout({ rawData: { financial_status: 'paid', payment_gateway_names: ['Paymob'] } })).toBe(true);
+    // Any online gateway counts, not only Paymob (owner, Dec 12, 2026).
+    expect(orderPaidOnlineAtCheckout({ rawData: { financial_status: 'paid', payment_gateway_names: ['shopify_payments'] } })).toBe(true);
+    expect(orderPaidOnlineAtCheckout({ rawData: { financial_status: 'paid', payment_gateway_names: ['Valu'] } })).toBe(true);
+    expect(orderPaidOnlineAtCheckout({ rawData: { financial_status: 'partially_paid', payment_gateway_names: ['Valu'] } })).toBe(false);
+    // Offline methods never do, even when the order reads «paid» (a COD order after delivery, a draft marked paid).
+    expect(orderPaidOnlineAtCheckout({ rawData: { financial_status: 'paid', payment_gateway_names: ['manual'] } })).toBe(false);
+    expect(orderPaidOnlineAtCheckout({ rawData: { financial_status: 'paid', payment_gateway_names: ['InstaPay'] } })).toBe(false);
     expect(orderPaidOnlineAtCheckout({ rawData: { financial_status: 'pending', payment_gateway_names: ['Paymob - Native Checkout', 'Cash on Delivery (COD)'] } })).toBe(false);
     expect(orderPaidOnlineAtCheckout({ rawData: { financial_status: 'paid', payment_gateway_names: ['Cash on Delivery (COD)'] } })).toBe(false);
     expect(orderPaidOnlineAtCheckout({ depositReceipts: [{ source: 'paymob', status: 'معتمد', amount: 430 }] })).toBe(true);

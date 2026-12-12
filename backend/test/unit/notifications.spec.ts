@@ -1,4 +1,5 @@
 import { NotificationsService, DEFAULTS, TYPES, MANDATORY_TYPES, STAFF_TYPES, eligible, validatePreferences, validateSubscription, notificationBody } from '../../src/notifications/notifications.service';
+import { notificationTitle } from '../../src/notifications/notification-titles';
 import { MentionsService } from '../../src/mentions/mentions.service';
 import { NotificationsController } from '../../src/notifications/notifications.controller';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
@@ -443,9 +444,11 @@ describe('SOULIA notification message formats', () => {
   it('formats item quantities in both languages and omits invalid counts', () => {
     expect(notificationBody('order', '2771', { itemCount: 1 }, 'en')).toBe('Order #2771 · 1 item · New Order Received');
     expect(notificationBody('order', '2771', { itemCount: 5 }, 'ar')).toBe('الطلب #2771 · عدد القطع: 5 · تم استلام طلب جديد');
-    // Paid online at checkout (Paymob): the push says so.
-    expect(notificationBody('order', '3354', { orderTotal: 430, itemCount: 1, paidOnline: true }, 'en')).toBe('Order #3354 · EGP 430 · Paid online · 1 item · New Order Received');
-    expect(notificationBody('order', '3354', { orderTotal: 430, paidOnline: true }, 'ar')).toContain('· مدفوع أونلاين');
+    // Paid online at checkout: the push TITLE says so, beside «New Order»; the body does not repeat it.
+    expect(notificationBody('order', '3354', { orderTotal: 430, itemCount: 1, paidOnline: true }, 'en')).toBe('Order #3354 · EGP 430 · 1 item · New Order Received');
+    expect(notificationTitle('order', { paidOnline: true }, 'en')).toBe('🛍️ New Order · Paid online');
+    expect(notificationTitle('order', { paidOnline: true, assignedToYou: true }, 'ar')).toBe('🛍️ طلب جديد مُسند إليك · مدفوع أونلاين');
+    expect(notificationTitle('order', {}, 'en')).toBe('🛍️ New Order');
     expect(notificationBody('order', '2771', { itemCount: 5, assignedToYou: true }, 'en')).toBe('Order #2771 · 5 items · Assigned to You');
     for (const itemCount of [-1, NaN, Infinity, 1.5]) {
       expect(notificationBody('order', '2771', { itemCount }, 'en')).toBe('Order #2771 · New Order Received');

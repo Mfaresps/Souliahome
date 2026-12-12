@@ -288,17 +288,26 @@ export function nextPaymobCheck(paidAt: string, now: Date, done: boolean): strin
   return new Date(now.getTime() + stepH * 3_600_000).toISOString();
 }
 
+/** Gateways that are never an online payment: cash on delivery, InstaPay / bank transfer, a manual «mark as paid». */
+const OFFLINE_GATEWAY = /cash\s*on\s*delivery|\bcod\b|الدفع عند الاستلام|الدفع عند التسليم|insta\s*pay|انستا\s*باي|إنستا\s*باي|bank\s*(deposit|transfer)|تحويل بنكي|^manual$/i;
+
 /**
- * A new order paid online at checkout: Shopify says it is paid AND the gateway is Paymob, or a Paymob payment is
- * already booked on it. Only for the new-order notices («الدفع: مدفوع أونلاين», push «Paid online») — booking itself
- * is verified with Paymob. ⚠ `financial_status:'paid'` alone is not enough (COD orders become «paid» after delivery),
- * and the gateway list alone is not either (it lists every method TRIED, failed card attempts included).
+ * A new order paid online at checkout (owner, Dec 12, 2026: any online gateway, not only Paymob): Shopify says it
+ * is paid in full AND at least one gateway on it is an online one, or a Paymob payment is already booked on
+ * it. Only for the new-order notices («الدفع: مدفوع أونلاين», push title «Paid online») — booking itself is verified
+ * with Paymob. ⚠ `financial_status:'paid'` alone is not enough (COD orders become «paid» after delivery, a draft can
+ * be marked paid by hand), and the gateway list alone is not either (it lists every method TRIED, failed card
+ * attempts included).
  */
 export function orderPaidOnlineAtCheckout(order: any): boolean {
   if ((order?.depositReceipts || []).some((r: any) => r?.source === 'paymob' && r.status === 'معتمد')) return true;
   const raw = order?.rawData || {};
-  return String(raw.financial_status || '').toLowerCase() === 'paid'
-    && (raw.payment_gateway_names || []).some((g: unknown) => /paymob/i.test(String(g)));
+  // Paid in full only — the badge's tooltip says «nothing to collect».
+  if (String(raw.financial_status || '').toLowerCase() !== 'paid') return false;
+  return (raw.payment_gateway_names || []).some((g: unknown) => {
+    const name = String(g || '').trim();
+    return !!name && !OFFLINE_GATEWAY.test(name);
+  });
 }
 
 /**

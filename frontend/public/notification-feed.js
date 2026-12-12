@@ -94,7 +94,24 @@
       escHtml(date.toLocaleString(currentLang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn')) + '">' + window.souliaNotificationRelativeTime(iso) + '</time>';
   };
   window.souliaNotificationTone = n => n.eventId?.startsWith('followup-due:') ? 'notification-followup-due' : n.eventType === 'shopifyShipDue' ? 'notification-shopify-ship-due' : n.eventType === 'deliveryPostponed' ? 'notification-delivery-postponed' : n.eventType === 'delivered' ? 'notification-delivered' : n.eventType === 'deliveryProblem' ? 'notification-delivery-issue' : '';
-  window.souliaNotificationTitle = n => escHtml(['delivered', 'deliveryProblem', 'deliveryPostponed', 'shopifyShipDue'].includes(n.eventType) ? String(n.title || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '') : n.title || '');
+  // A new order paid online at checkout: the assignment notice carries the wire line \u00AB\u0627\u0644\u062F\u0641\u0639: \u0645\u062F\u0641\u0648\u0639 \u0623\u0648\u0646\u0644\u0627\u064A\u0646\u00BB,
+  // the push/inbox entry the title suffix \u00AB \u00B7 Paid online\u00BB / \u00AB \u00B7 \u0645\u062F\u0641\u0648\u0639 \u0623\u0648\u0646\u0644\u0627\u064A\u0646\u00BB (older entries: inside the body).
+  // Shown as the \u00ABPaid online\u00BB badge BESIDE the title (owner, Dec 12, 2026), and dropped from the text.
+  const PAID_ONLINE_RE = /\s*\u00B7\s*(?:Paid online|\u0645\u062F\u0641\u0648\u0639 \u0623\u0648\u0646\u0644\u0627\u064A\u0646)/gi;
+  const PAID_ONLINE_LINE_RE = /^\s*(?:\u0627\u0644\u062F\u0641\u0639|Payment)\s*:\s*(?:\u0645\u062F\u0641\u0648\u0639 \u0623\u0648\u0646\u0644\u0627\u064A\u0646|Paid online)\s*$/im;
+  const paidOnline = n => n.mention
+    ? PAID_ONLINE_LINE_RE.test(String(n.mention.commentText || ''))
+    : n.eventType === 'order' || /^order:/.test(String(n.eventId || ''))
+      ? /(?:Paid online|\u0645\u062F\u0641\u0648\u0639 \u0623\u0648\u0646\u0644\u0627\u064A\u0646)/i.test(String(n.title || '') + ' ' + String(n.desc || ''))
+      : false;
+  const paidOnlineTag = () => typeof _paidOnlineTagHtml === 'function' ? ' ' + _paidOnlineTagHtml() : '';
+  window.souliaNotificationPaidOnline = paidOnline;
+  window.souliaNotificationTitle = n => {
+    let title = ['delivered', 'deliveryProblem', 'deliveryPostponed', 'shopifyShipDue'].includes(n.eventType) ? String(n.title || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '') : String(n.title || '');
+    const online = paidOnline(n);
+    if (online) title = title.replace(PAID_ONLINE_RE, '').trim();
+    return escHtml(title) + (online ? paidOnlineTag() : '');
+  };
   window.souliaNotificationOtpHtml = function (n) {
     if (typeof _isNoImageDepositMention !== 'function' || !_isNoImageDepositMention(n.mention)) return '';
     const code = String(n.mention.commentText || '').match(/كود التحقق\s*[:\-]\s*(\d{4,8})\b/)?.[1];
@@ -110,6 +127,8 @@
       const facts = String(n.mention.commentText || '').split('\n').filter(line => /^(الموظف|الأوردر|العميل|المبلغ|الخزنة|السبب)\s*:/.test(line.trim()));
       description = (typeof _localizeSysText === 'function' ? _localizeSysText(facts.join('\n')) : facts.join('\n')).split('\n').join(' · ');
     }
+    // The «Paid online» fact is the badge beside the title — not repeated in the text.
+    if (paidOnline(n)) description = String(description).split('\n').filter(line => !PAID_ONLINE_LINE_RE.test(line)).join('\n').replace(PAID_ONLINE_RE, '');
     const money = /(?:\bEGP\s+([\d٠-٩۰-۹][\d٠-٩۰-۹,٬]*(?:[.٫][\d٠-٩۰-۹]+)?)|([\d٠-٩۰-۹][\d٠-٩۰-۹,٬]*(?:[.٫][\d٠-٩۰-۹]+)?)\s*ج\.\s*م\.?)/g;
     let formatted = '', offset = 0;
     for (const match of String(description).matchAll(money)) {

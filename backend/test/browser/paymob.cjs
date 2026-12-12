@@ -352,6 +352,50 @@ const PREVIEW = { date: '2026-12-06', expected: 1278.32, payments: [
     });
     check(newOrder.paid.includes('pmb-online-tag') && newOrder.paid.includes('مدفوع أونلاين') && !newOrder.cod.includes('pmb-online-tag'), 'new-order notice: «مدفوع أونلاين» badge only on an order paid at checkout');
     check(/Payment: Paid online/.test(newOrder.en) && />Paid online</.test(newOrder.enTag), '…«Paid online» in English');
+    // Beside the title (owner, Dec 12, 2026): the badge sits in the card's title row, the notification centre draws
+    // it next to the title and leaves it out of the text, for the mention AND the push/inbox entry.
+    const beside = await page.evaluate(() => {
+      const mk = (extra) => ({ id: 'n1', fromName: 'نظام التوزيع', txId: 'o1', txRef: '3354', commentId: 0, ts: Date.now(), read: false,
+        commentText: ['أوردر جديد مُسند إليك: #3354', 'العميل: Mohamed Fares', 'الإجمالي: 430 EGP', ...extra].join(String.fromCharCode(10)) });
+      const host = document.createElement('div'); host.innerHTML = _buildMentionCardHtml(mk(['الدفع: مدفوع أونلاين'])); document.body.appendChild(host);
+      const tag = host.querySelector('.pmb-online-tag'); const titleRow = tag && tag.parentElement;
+      const inTitleRow = !!titleRow && titleRow.textContent.includes(t('mcTitleOrderAssigned'));
+      const tagTop = tag ? Math.round(tag.getBoundingClientRect().top) : -1; const titleTop = titleRow ? Math.round(titleRow.firstElementChild.getBoundingClientRect().top) : -2;
+      host.remove();
+      const was = currentLang; currentLang = 'en';
+      const m = mk(['الدفع: مدفوع أونلاين']);
+      const mention = { mention: m, title: 'Order Distribution', desc: _localizeSysText(m.commentText), eventType: 'mention' };
+      const pushNew = { history: true, eventType: 'order', eventId: 'order:shopify:1', title: '🛍️ New Order · Paid online', desc: 'Order #3354 · EGP 430 · 1 item · New Order Received' };
+      const pushOld = { history: true, eventType: 'order', eventId: 'order:shopify:2', title: '🛍️ New Order', desc: 'Order #3354 · EGP 430 · Paid online · 1 item · New Order Received' };
+      const plain = { history: true, eventType: 'order', eventId: 'order:shopify:3', title: '🛍️ New Order', desc: 'Order #3355 · EGP 120 · New Order Received' };
+      const out = {
+        mT: souliaNotificationTitle(mention), mD: souliaNotificationDescription(mention),
+        nT: souliaNotificationTitle(pushNew), nD: souliaNotificationDescription(pushNew),
+        oT: souliaNotificationTitle(pushOld), oD: souliaNotificationDescription(pushOld),
+        pT: souliaNotificationTitle(plain),
+      };
+      currentLang = was;
+      return { inTitleRow, sameLine: Math.abs(tagTop - titleTop) < 8, ...out };
+    });
+    check(beside.inTitleRow && beside.sameLine, 'bell card: «مدفوع أونلاين» badge on the title line, not a line of its own');
+    check(beside.mT.includes('pmb-online-tag') && !/Paid online/.test(beside.mD.replace(/<[^>]+>/g, '')), 'notification centre (assignment): badge beside the title, not repeated in the text');
+    check(beside.nT.includes('pmb-online-tag') && !/· Paid online/.test(beside.nT.replace(/<[^>]+>/g, '')), 'notification centre (push entry): title suffix drawn as the badge');
+    check(beside.oT.includes('pmb-online-tag') && !/Paid online/.test(beside.oD.replace(/<[^>]+>/g, '')), '…older entries with «Paid online» in the body too');
+    check(!beside.pT.includes('pmb-online-tag'), '…and never on an order not paid online');
+    // The toast: the badge on the headline beside the order number.
+    await page.evaluate(() => {
+      const body = ['أوردر جديد مُسند إليك: #3354', 'العميل: Mohamed Fares', 'الإجمالي: 430 EGP', 'الدفع: مدفوع أونلاين'].join(String.fromCharCode(10));
+      mentionNotifier.notify({ id: 'toast-po', _id: 'toast-po', fromName: 'نظام التوزيع', txId: 'o-toast-1', txRef: '3354', commentText: body });
+    });
+    await new Promise(r => setTimeout(r, 500));
+    const toastInfo = await page.evaluate(() => {
+      const tag = document.querySelector('#soulia-toast-region .stz-headline .pmb-online-tag');
+      const ref = document.querySelector('#soulia-toast-region .stz-headline .stz-ref');
+      return { has: !!tag, sameLine: !!tag && !!ref && Math.abs(tag.getBoundingClientRect().top + tag.offsetHeight / 2 - (ref.getBoundingClientRect().top + ref.offsetHeight / 2)) < 8 };
+    });
+    check(toastInfo.has && toastInfo.sameLine, 'new-order toast: «مدفوع أونلاين» on the headline beside the order number');
+    const toastEl = await page.$('#soulia-toast-region .stz');
+    if (toastEl) await toastEl.screenshot({ path: path.join(__dirname, '../../../artifacts/paid-online-toast.png'), captureBeyondViewport: false }).catch(e => console.log('shot failed', e.message));
     // Order audit table («جدول التدقيق الكامل»): a Paymob order reads «مدفوع أونلاين», and the payment filter has it.
     const audit = await page.evaluate(() => {
       const pending = { registered: false, syncStatus: 'pending', depositApproved: 430, depositPending: 0, depositMethod: 'Paymob', paidOnline: true };

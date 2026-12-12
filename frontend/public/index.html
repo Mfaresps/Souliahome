@@ -13743,6 +13743,7 @@ body.dark-mode .stz-kind{color:#6fd49a}
 .stz-headline{display:flex;align-items:baseline;gap:12px;line-height:26px}
 .stz-ref{font-size:17px;font-weight:700;color:var(--text);white-space:nowrap}
 .stz-amt{margin-inline-start:auto;font-size:15px;font-weight:600;white-space:nowrap;direction:ltr;unicode-bidi:isolate}
+.stz-headline .pmb-online-tag{align-self:center;margin-inline-start:-4px}
 .stz-amt small{font-size:12px;font-weight:500;color:var(--stz-muted)}
 .stz-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;line-height:22px;color:var(--stz-muted)}
 .stz-strong{color:var(--text);font-weight:500}
@@ -17974,7 +17975,7 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
 <link rel="stylesheet" href="/picking-scan.css?v=20261020-always-ready">
 <link rel="stylesheet" href="/interface-motion.css?v=20261109-route-speed">
 <link rel="stylesheet" href="/approvals-compact.css?v=20261125-sheet">
-<link rel="stylesheet" href="/notification-feed.css?v=20261203-paymob">
+<link rel="stylesheet" href="/notification-feed.css?v=20261212-paidonline">
 <link rel="stylesheet" href="/order-audit-financials.css?v=20261020-1">
 <link rel="stylesheet" href="/order-audit-marketing.css?v=20261021-5">
 <link rel="stylesheet" href="/order-audit-insights.css?v=20261021-5">
@@ -37507,8 +37508,7 @@ window.mentionNotifier = (function () {
           <div class="stz-tile">${_STZ_ICONS.user}</div>
           <div class="stz-body">
             <div class="stz-eyebrow"><span class="stz-kind">${esc(t('stzNewAssignment'))}</span><span class="stz-src">· ${esc(_sysSenderLabel(payload.fromName))}</span><span class="stz-time">${esc(t('stzNow'))}</span></div>
-            <div class="stz-headline"><span class="stz-ref">${refHtml}</span>${amt}</div>
-            ${/مدفوع أونلاين/.test(_bodyField(body, 'الدفع')) ? `<div class="stz-meta">${_paidOnlineTagHtml()}</div>` : ''}
+            <div class="stz-headline"><span class="stz-ref">${refHtml}</span>${/مدفوع أونلاين/.test(_bodyField(body, 'الدفع')) ? _paidOnlineTagHtml() : ''}${amt}</div>
             <div class="stz-meta">${clientName ? `<bdi class="stz-strong">${esc(clientName)}</bdi>` : ''}${clientName && who ? '<span class="stz-sep">·</span>' : ''}${who}</div>
           </div>
         </div>`;
@@ -39813,9 +39813,8 @@ function _buildMentionCardHtml(m, cls = 'nc-mention-card') {
     const paidOnlineTag = /مدفوع أونلاين/.test(gv(lines, 'الدفع')) ? _paidOnlineTagHtml() : '';
     return `<div class="${cls}" style="position:relative;padding:10px 12px;padding-inline-start:${pad};cursor:pointer;${isUnread ? 'background:var(--bg-alt)' : ''}" ${clickAttr}>${unreadBarOf(color)}
       <div style="display:flex;gap:10px;align-items:flex-start">${iconBox(color, icon)}<div style="flex:1;min-width:0">
-        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px"><span style="font-size:.78rem;font-weight:700;color:var(--text);line-height:1.3;min-width:0">${esc(title)}</span><span style="font-size:.62rem;color:var(--muted);white-space:nowrap;flex-shrink:0">${ago}</span></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap"><span style="font-size:.78rem;font-weight:700;color:var(--text);line-height:1.3;min-width:0">${esc(title)}</span>${paidOnlineTag}</span><span style="font-size:.62rem;color:var(--muted);white-space:nowrap;flex-shrink:0">${ago}</span></div>
         <div style="font-size:.73rem;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${parts.join(' · ')}</div>
-        ${paidOnlineTag ? `<div style="margin-top:5px">${paidOnlineTag}</div>` : ''}
       </div></div></div>`;
   }
 
@@ -125419,7 +125418,7 @@ function _spRenderHistoryTab() {
 <script src="/bundle-analytics.js?v=2"></script>
 <script src="/promotions.js?v=6"></script>
 <script src="/push-navigation.js"></script>
-<script src="/notification-feed.js?v=20261205-abuse"></script>
+<script src="/notification-feed.js?v=20261212-paidonline"></script>
 <link rel="stylesheet" href="/followup-reminders.css?v=20261027-1">
 <script src="/followup-reminders.js?v=20261109-phase8"></script>
 <script src="/order-audit-financials.js?v=20261020-2"></script>

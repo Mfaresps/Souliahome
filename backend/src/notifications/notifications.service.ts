@@ -18,7 +18,7 @@ export const STAFF_TYPES = TYPES.filter(type => !(ADMIN_TYPES as readonly string
 export interface NotificationDetails { followupAt?: string; followupReason?: string; afterSalesAction?: string; editRequestId?: string; releaseVersion?: string; announcementText?: string; announcementCategory?: string; pointDelta?: number; pointReason?: string; weekly?: boolean; balance?: number; earned?: number; deducted?: number; assignedUserId?: string; assignedToYou?: boolean; actionKey?: string; status?: 'pending' | 'approved' | 'rejected' | 'modified'; changedFields?: string[]; expiresAt?: string; actorUserId?: string; actorName?: string; amount?: number; pendingApproval?: boolean; vaultName?: string; commentId?: string | number; receiptId?: string; depositId?: string; commentText?: string; followupComment?: boolean; orderTotal?: number; itemCount?: number; deliveryStatus?: string; }
 export interface NotificationDetails { postponedUntil?: string; deliveryReason?: string; deliveryReasonOriginal?: string; reaction?: string; }
 export interface NotificationDetails { prepRef?: string; orderCount?: number; postponedById?: string; }
-/** A new order already paid online (Paymob) at checkout — the push says so. */
+/** A new order already paid online at checkout — the push title says so («New Order · Paid online»). */
 export interface NotificationDetails { paidOnline?: boolean; }
 function cleanText(value: string | undefined, length: number) {
   return String(value || '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, length);
@@ -113,8 +113,8 @@ export function notificationBody(type: NotificationType, ref: string, details: N
     const status = details.assignedToYou ? language === 'en' ? 'Assigned to You' : 'مُسند إليك' : language === 'en' ? 'New Order Received' : 'تم استلام طلب جديد';
     const count = details.itemCount;
     const items = Number.isInteger(count) && count! >= 0 ? language === 'en' ? `${count} ${count === 1 ? 'item' : 'items'}` : `عدد القطع: ${count}` : '';
-    const online = details.paidOnline ? (language === 'en' ? ' · Paid online' : ' · مدفوع أونلاين') : '';
-    return `${orderLabel}${amount ? language === 'en' ? ` · EGP ${amount}` : ` · ${amount} ج.م.` : ''}${online}${items ? ` · ${items}` : ''} · ${status}`;
+    // «Paid online» lives in the title (notificationTitle), beside «New Order» — not repeated here.
+    return `${orderLabel}${amount ? language === 'en' ? ` · EGP ${amount}` : ` · ${amount} ج.م.` : ''}${items ? ` · ${items}` : ''} · ${status}`;
   }
   if (type === 'deliveryPostponed') {
     const raw = cleanText(details.postponedUntil, 80);

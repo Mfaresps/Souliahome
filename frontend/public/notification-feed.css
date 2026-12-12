@@ -82,6 +82,8 @@ html{scrollbar-gutter:stable}
 #nc-overlay .nc-item.unread-notif{background:color-mix(in srgb,var(--accent) 7%,var(--surface));box-shadow:none}
 #nc-overlay .nc-item-icon,#nc-overlay .notification-avatar{width:34px;height:34px;min-width:34px;min-height:34px;border-radius:50%}
 #nc-overlay .nc-item-title{font-size:13px;line-height:1.5;font-weight:600;margin:0 0 2px;overflow-wrap:anywhere}
+/* «Paid online» badge beside a new order's title (paymob.css .pmb-online-tag). */
+:is(.notif-title,.nc-item-title,.nc-detail-title) .pmb-online-tag{margin-inline-start:4px;font-size:11px;padding:1px 7px;white-space:nowrap;vertical-align:1px}
 #nc-overlay .nc-item-desc{font-size:12px;line-height:1.5;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 #nc-overlay .nc-item-time{font-size:11px;line-height:1.5;margin-top:4px}
 #nc-overlay .nc-unread-dot{width:6px;height:6px;margin-top:7px}
