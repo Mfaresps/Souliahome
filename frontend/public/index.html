@@ -12390,6 +12390,37 @@ body.dark-mode :is(.bsf-overlay,#soulia-modal-overlay.awb-print-check){--bsf-gre
 body.dark-mode .bsf-ps-l-co,body.dark-mode .bsf-ps-l-track{color:#0f1f16}
 .bsf-warn{margin-top:12px;font-size:.8rem;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px}
 body.dark-mode .bsf-warn{color:#fcd34d;background:rgba(245,158,11,.1);border-color:rgba(252,211,77,.3)}
+/* «السماح بفتح الشحنة» (Dec 13, 2026) — the send dialog, the invoice-page confirmation and bulk send. */
+.opk{margin-top:12px;border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--surface,#fff);text-align:start;transition:border-color .15s,background .15s}
+.opk.is-on{border-color:var(--accent,#1f7a4d);background:color-mix(in srgb,var(--accent,#1f7a4d) 6%,transparent)}
+.opk-row{display:flex;gap:10px;align-items:flex-start;cursor:pointer;margin:0}
+.opk-row input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.opk-box{flex:none;width:18px;height:18px;margin-top:1px;border:1.5px solid var(--muted,#94a3b8);border-radius:5px;display:grid;place-items:center;transition:background .15s,border-color .15s}
+.opk-row input:checked+.opk-box{background:var(--accent,#1f7a4d);border-color:var(--accent,#1f7a4d)}
+.opk-row input:checked+.opk-box::after{content:'';width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+.opk-row input:focus-visible+.opk-box{outline:2px solid var(--accent,#1f7a4d);outline-offset:2px}
+.opk-row input:disabled+.opk-box{opacity:.4}
+.opk.is-blocked .opk-row{cursor:not-allowed}
+.opk-t{display:flex;flex-direction:column;gap:2px;font-size:.84rem;line-height:1.45;min-width:0}
+.opk-t b{font-weight:600;color:var(--text)}
+.opk-hint,.opk-line{font-size:.78rem;color:var(--muted)}
+.opk-line b{color:var(--text);font-weight:600}
+.opk-line.is-absorbed{color:#b45309}
+body.dark-mode .opk-line.is-absorbed{color:#fcd34d}
+.opk-warn{margin-top:6px;font-size:.78rem;color:#b45309}
+body.dark-mode .opk-warn{color:#fcd34d}
+.opk-photos{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;padding-inline-start:28px}
+.opk-photos img{width:34px;height:34px;object-fit:cover;border-radius:6px;border:1px solid var(--border);background:var(--bg-alt)}
+.opk-more,.opk-note{font-size:.74rem;color:var(--muted)}
+.opk-in-confirm{margin-top:14px}
+.opk-chip-row{display:flex;margin-top:10px}
+.opk-confirm .opk-chip-row{margin-top:12px}
+.opk-chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:1px solid var(--border);border-radius:999px;background:transparent;color:var(--muted);font:inherit;font-size:.78rem;font-weight:500;cursor:pointer;width:auto;transition:color .15s,border-color .15s,background .15s}
+.opk-chip:hover:not(:disabled),.opk-chip:focus-visible{color:var(--accent,#1f7a4d);border-color:var(--accent,#1f7a4d);background:color-mix(in srgb,var(--accent,#1f7a4d) 6%,transparent)}
+.opk-chip:focus-visible{outline:2px solid var(--accent,#1f7a4d);outline-offset:2px}
+.opk-chip:disabled{opacity:.5;cursor:not-allowed}
+.opk-chip svg{flex:none}
+.opk-in-confirm[hidden],.opk-chip-row[hidden]{display:none!important}
 .bsf-actions{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
 .bsf-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:0 16px;border-radius:10px;border:1.5px solid var(--border);background:var(--bg);color:var(--text);font:inherit;font-size:.86rem;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,transform .12s,box-shadow .15s}
 .bsf-btn:hover:not([disabled]){background:var(--bg-alt)}
@@ -23335,6 +23366,9 @@ body.dark-mode .oa-payment-review{color:#fbbf24}
       </div>
       <div class="settings-card" id="stg-packaging-card" data-stg-keywords="packaging flyer mailer box size تغليف فلاير كرتونة كيس مقاس أبعاد"></div>
 
+      <!-- «فتح الشحنة» — rendered by renderOpenPkgSettingsCard() (values live in settings). -->
+      <div class="settings-card" id="stg-openpkg-card" data-stg-form="openpkg" data-stg-keywords="open package parcel bosta opening fee فتح الشحنة فتح الطرد معاينة رسوم الفتح"></div>
+
       <!-- Bosta Integration -->
       <div class="settings-section-label">
         <span class="bosta-icon" style="width:14px;height:14px"></span>
@@ -26321,7 +26355,7 @@ let currentLang = 'ar';
 
 const PERMS = ['dashboard','assistant','transaction','inventory','movements','clients','products','suppliers','expenses','complaints','complaints-plan','approvals','reports','reports-kpis','reports-charts','reports-discounts','reports-orderaudit','reports-cancellations','reports-shipping','reports-export','carrier-import','vault','users','settings','shopify-orders','shopify-prepare-ship','shopify-reassign','shopify-cancel','shopify-cancel-request','shopify-deposit-upload','shopify-deposit-no-image','shopify-deposit-no-image-otp','shopify-edit-direct','shopify-bundle-discount-override','shopify-free-shipping','shopify-followup-board','shopify-abandoned','shopify-abandoned-convert','csp-view','csp-create','csp-edit','csp-delete','csp-manage-folders','csp-analytics','csp-export','csp-import','delivery-manual-confirm','delivery-view-audit','purchase-create','purchase-view','purchase-edit-price','categories-view','categories-create','categories-edit','categories-delete','categories-assign-products','categories-link-suppliers',
   // Supplier account — six read tabs + six money actions. See supPerm() for the legacy alias rule.
-  'products-supplier-view','products-analytics','products-specs-view','products-specs-manage','approvals-history','approvals-otp-log','data-export','clients-browse','movements-filters','sales-collect','movements-browse','movements-collections','inventory-log-browse','customers-phone-view','delivery-issues-follow','delivery-issues-close','products-cost-view','products-edit-otp','products-price-sell','categories-edit-otp','pickup-orders','pickup-orders-prepare','pickup-orders-move','pickup-orders-cancel','pickup-orders-bosta','pickup-orders-bosta-cancel',
+  'products-supplier-view','products-analytics','products-specs-view','products-specs-manage','approvals-history','approvals-otp-log','data-export','clients-browse','movements-filters','sales-collect','movements-browse','movements-collections','inventory-log-browse','customers-phone-view','delivery-issues-follow','delivery-issues-close','products-cost-view','products-edit-otp','products-price-sell','categories-edit-otp','pickup-orders','pickup-orders-prepare','pickup-orders-move','pickup-orders-cancel','pickup-orders-bosta','pickup-orders-bosta-cancel','pickup-orders-bosta-open',
   'suppliers-tab-invoices','suppliers-tab-pos','suppliers-tab-sreturns','suppliers-tab-payments','suppliers-tab-ledger','suppliers-tab-activity',
   'suppliers-pay','suppliers-deposit','suppliers-ledger-adjust','suppliers-write-off','suppliers-reverse','suppliers-returns',
   // Bosta settlements — four levels of authority, mirrored on the backend controller.
@@ -26340,6 +26374,7 @@ const PERMS_AR = {dashboard:'الرئيسية',assistant:'مساعد SOULIA',tra
   'pickup-orders-cancel':'التجهيز والشحن - إلغاء الكارت',
   'pickup-orders-bosta':'التجهيز والشحن - طلب بوسطة للشحن',
   'pickup-orders-bosta-cancel':'التجهيز والشحن - إلغاء شحنة بوسطة',
+  'pickup-orders-bosta-open':'التجهيز والشحن - السماح بفتح الشحنة',
   'delivery-issues-follow':'مشاكل التوصيل - المتابعة وإعادة الشحن',
   'delivery-issues-close':'مشاكل التوصيل - تأكيد استلام المرتجع وإقفالها',
   'products-cost-view':'الأصناف - رؤية سعر الشراء والتكلفة',
@@ -28519,6 +28554,9 @@ const TRANSLATIONS = {
   editTxAfterSalesBlocked:{ar:'فاتورة المرتجع أو الاستبدال مرتبطة بملف خدمة ما بعد البيع؛ تابع التصحيح من ملف العملية حتى تظل الفاتورة والمخزون والخزنة متطابقة',en:'This return or exchange invoice is linked to an after-sales case. Make corrections through the case to keep the invoice, stock and vault in sync'},
   editTxAfterSalesOriginalBlocked:{ar:'هذه الفاتورة مرتبطة بطلب استرجاع أو استبدال؛ تابع التغييرات من ملف العملية',en:'This invoice has a linked return or exchange. Continue from the case workflow'},
   editTxAfterSalesLabel:{ar:'ملف الاسترجاع / الاستبدال',en:'return / exchange case'},
+  editTxSupplierReturnBlocked:{ar:'هذه المعاملة قيد آلي لمرتجع مورد — لا تُعدَّل من هنا. لتصحيحها افتح المرتجع واعكسه ثم سجّل مرتجعًا جديدًا',en:'This is the automatic entry of a supplier return and cannot be edited here. To correct it, open the return, reverse it, then record a new one'},
+  editTxSupplierReturnLabel:{ar:'مرتجع مورد',en:'supplier return'},
+  ivOpenSupplierReturn:{ar:'فتح المرتجع {v}',en:'Open return {v}'},
   movEditLockDelivered:{ar:'تم التسليم',en:'delivered'},
   movEditLockTransit:{ar:'في الطريق',en:'in transit'},
   editTxDeliveredBlocked:{ar:'الطلب تم تسليمه — لا يمكن تعديله. لأي تصحيح استخدم مرتجعاً',en:'This order has been delivered and can no longer be edited. Use a return for any correction'},
@@ -29410,6 +29448,28 @@ const TRANSLATIONS = {
   fdReshipLastCharge:{ar:'رسوم إعادة توصيل {v}',en:'Redelivery fee {v}'},
   fdReshipLastFee:{ar:'رسوم الشحنة الفاشلة {v}',en:'Failed waybill {v}'},
   ivRedeliveryFee:{ar:'رسوم إعادة التوصيل',en:'Redelivery fee'},
+  ivOpenPackageFee:{ar:'رسوم فتح الشحنة',en:'Parcel opening fee'},
+  opkLabel:{ar:'السماح للعميل بفتح الشحنة قبل الاستلام',en:'Let the customer open the parcel before accepting it'},
+  opkHint:{ar:'تُضاف {fee} ج «رسوم فتح الشحنة» إلى فاتورة العميل',en:'Adds a {fee} EGP opening fee to the customer\'s invoice'},
+  opkAdds:{ar:'تُضاف {fee} ج رسوم فتح إلى الفاتورة',en:'+{fee} EGP opening fee on the invoice'},
+  opkCod:{ar:'يصبح المبلغ المحصّل',en:'Cash on delivery becomes'},
+  opkAbsorbed:{ar:'الطلب مدفوع بالكامل — تتحمّل الشركة رسوم الفتح ولا يُحصَّل شيء من العميل',en:'Fully paid — we bear the opening fee; nothing is collected from the customer'},
+  opkNoPhotos:{ar:'لا توجد صور لمنتجات هذا الطلب، وبوسطة تشترط الصور للسماح بفتح الشحنة',en:'This order has no product photos — Bosta needs them to allow opening'},
+  opkPhotosTitle:{ar:'الصور التي تُرسل إلى بوسطة',en:'Photos sent to Bosta'},
+  opkSomeMissing:{ar:'{n} صنف بلا صورة',en:'{n} item(s) without a photo'},
+  opkChip:{ar:'السماح بفتح الشحنة',en:'Allow opening'},
+  opkPhotosAuto:{ar:'تُرسل صور المنتجات إلى بوسطة تلقائيًا',en:'Product photos are sent to Bosta automatically'},
+  opkToastAdded:{ar:'سُمح بفتح الشحنة — أُضيفت {fee} ج إلى الفاتورة',en:'Opening allowed — {fee} EGP added to the invoice'},
+  opkToastAbsorbed:{ar:'سُمح بفتح الشحنة — الطلب مدفوع بالكامل والرسوم على الشركة',en:'Opening allowed — the order is fully paid, we bear the fee'},
+  opkBulkHint:{ar:'اختيار واحد لكل الطلبات المحددة: تُضاف {fee} ج إلى فاتورة كل طلب عليه مبلغ متبقٍ، وتتحمّل الشركة الرسوم في الطلبات المدفوعة بالكامل',en:'One choice for every selected order: {fee} EGP is added to each order with something left to collect; we bear it on fully paid orders'},
+  opkBulkSkipped:{ar:'أُرسل {n} طلب بدون السماح بالفتح لعدم وجود صور لمنتجاتها',en:'{n} order(s) were sent without opening — no product photos'},
+  opkStgTitle:{ar:'فتح الشحنة',en:'Parcel opening'},
+  opkStgDesc:{ar:'يظهر خيار «السماح للعميل بفتح الشحنة» عند الإرسال إلى بوسطة. تأخذ بوسطة 7 ج + ضريبة (7.98 ج) لكل شحنة تُفتح.',en:'Offers «let the customer open the parcel» when sending to Bosta. Bosta charges 7 EGP + VAT (7.98) per opened parcel.'},
+  opkStgEnabled:{ar:'عرض خيار فتح الشحنة عند الإرسال',en:'Offer parcel opening when sending'},
+  opkStgFee:{ar:'رسوم الفتح على العميل (ج)',en:'Opening fee charged to the customer (EGP)'},
+  opkStgFeeHint:{ar:'تُضاف إلى فاتورة العميل ويحصّلها المندوب. إذا كان الطلب مدفوعًا بالكامل تتحمّلها الشركة.',en:'Added to the invoice and collected by the courier. On a fully paid order we bear it.'},
+  opkStgWho:{ar:'يستخدمه مدير النظام والمدير دائمًا، وباقي الموظفين بصلاحية «السماح بفتح الشحنة» في صفحة الأدوار.',en:'Admins and managers always; other staff with the «Allow opening the parcel» permission on the Roles page.'},
+  opkStgSaved:{ar:'حُفظت إعدادات فتح الشحنة',en:'Parcel opening settings saved'},
   fdModalTitle:{ar:'إنهاء معالجة فشل التوصيل',en:'Close failed delivery'},
   fdOr:{ar:'أو',en:'or'},
   fdQtyPieces:{ar:'{v} قطعة',en:'{v} pcs'},
@@ -45513,6 +45573,11 @@ function txEditGate(tx) {
   if (tx.afterSales?.caseId) return { ok: false, reason: 'editTxAfterSalesBlocked' };
   if (tx.afterSales?.hasCases) return { ok: false, reason: 'editTxAfterSalesOriginalBlocked' };
   if (tx.purchaseDetailsHidden) return { ok: false, reason: 'editTxAdminOnly' };
+  // «مرتجع مشتريات» is written by the supplier return (SR-…) when it completes: its items took
+  // the pieces out of stock, its settlement lowered the supplier's debt and invoices. Editing the
+  // copy here would move stock and money while the return, the ledger and the invoices stay as
+  // they were. Corrections go through the return: reverse it, then record a new one.
+  if (tx.type === 'مرتجع مشتريات') return { ok: false, reason: 'editTxSupplierReturnBlocked' };
   if (tx.cancelled || isStatusCancelled(tx.payStatus)) return { ok: false, reason: 'editTxCancelledBlocked' };
   if (isStatusFrozen(tx.payStatus)) return { ok: false, reason: 'editTxCancelledBlocked' };
   if (isExchangeSalePendingCollect(tx)) return { ok: false, reason: '_exchange' };
@@ -54133,6 +54198,7 @@ function renderMovementTxRow(tx) {
   const editLocked = !_rowGate.ok;
   const _editLockLabel = _rowGate.reason === '_exchange' ? t('lockedPlain')
     : _rowGate.reason?.startsWith('editTxAfterSales') ? t('editTxAfterSalesLabel')
+    : _rowGate.reason === 'editTxSupplierReturnBlocked' ? t('editTxSupplierReturnLabel')
     : _rowGate.reason === 'editTxDeliveredBlocked' ? t('movEditLockDelivered')
     : _rowGate.reason === 'editTxInTransitBlocked' ? t('movEditLockTransit')
     : t('cancelled');
@@ -56789,12 +56855,27 @@ function _saleShipDisc(tx) {
 }
 function _saleShipCharged(tx) {
   // + «رسوم إعادة التوصيل» — shipping, never product sales (⚠ mirror of invoiceShipCharged).
-  return Math.max(0, (Number(tx?.shipCost) || 0) - _saleShipDisc(tx)) + _redeliveryFeeOf(tx);
+  return Math.max(0, (Number(tx?.shipCost) || 0) - _saleShipDisc(tx)) + _redeliveryFeeOf(tx) + _openPackageFeeOf(tx);
 }
 /** «رسوم إعادة التوصيل» on a sale (Dec 6, 2026) — its own invoice line, inside total and remaining. */
 function _redeliveryFeeOf(tx) {
   return Math.max(0, Number(tx?.redeliveryFee) || 0);
 }
+/** «رسوم فتح الشحنة» (Dec 13, 2026) — what the customer pays to open the parcel; inside total and remaining.
+    ⚠ Mirror of openPackageFeeOf (shared/open-package.util.ts). Written only by the Bosta send. */
+function _openPackageFeeOf(tx) {
+  return Math.max(0, Number(tx?.openPackageFee) || 0);
+}
+/** Fees the system put on a sale after it was written — kept as they are by the edit window. */
+function _saleAddedFeesOf(tx) {
+  return _redeliveryFeeOf(tx) + _openPackageFeeOf(tx);
+}
+/** «السماح بفتح الشحنة» — admins always; others with the role key (⚠ ≡ canAllowOpenPackage on the server). */
+function _canAllowOpenPackage() {
+  return isAdmin() || hasPerm('pickup-orders-bosta-open');
+}
+function _openPackageOn() { return (settings || {}).openPackageEnabled !== false; }
+function _openPackageConfiguredFee() { const f = Number((settings || {}).openPackageFee); return Number.isFinite(f) && f >= 0 ? f : 10; }
 /** ⚠ Mirror of isDeliveredToCustomer (shared/failed-delivery-accounting.util.ts) — one rule for both paths. */
 function _isDeliveredToCustomer(tx) {
   return !!tx && (!!tx.deliveredAt || String(tx.bostaStatus || '').toUpperCase() === 'DELIVERED' || tx.pickupStatus === 'Delivered');
@@ -58760,7 +58841,9 @@ function recalcEditTx() {
   const shipCost = isPurTx ? 0 : (Number(qs('#edit-tx-shipcost')?.value) || 0);
   // «رسوم إعادة التوصيل» — set by a reship after a customer-caused failure, read-only here, inside the total.
   const redelivery = isSaleTx ? _redeliveryFeeOf(origTx) : 0;
-  const total = Math.max(0, itemsTotal - discount + shipCost + redelivery);
+  // «رسوم فتح الشحنة» — set when the order was sent to Bosta, read-only here, inside the total.
+  const openFee = isSaleTx ? _openPackageFeeOf(origTx) : 0;
+  const total = Math.max(0, itemsTotal - discount + shipCost + redelivery + openFee);
   const depInput = qs('#edit-tx-deposit');
   const depositRaw = Number(depInput?.value) || 0;
   const depositExceedsTotal = depositRaw > total && total > 0;
@@ -58872,6 +58955,7 @@ function recalcEditTx() {
       ${shipCost ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>${t('ivShippingCost')}</span><span>+ ${fmtJ(shipCost)}</span></div>` : ''}
       ${_eSd > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>${esc(t('sdFreeShipping'))}</span><span style="color:var(--red)">- ${fmtJ(_eSd)}</span></div>` : ''}
       ${redelivery > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>${t('ivRedeliveryFee')}</span><span>+ ${fmtJ(redelivery)}</span></div>` : ''}
+      ${openFee > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>${t('ivOpenPackageFee')}</span><span>+ ${fmtJ(openFee)}</span></div>` : ''}
       <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>${t('colDeposit')}${isSaleTx && depMethod ? ` <span class="text-xs text-muted">(${esc(depMethod)})</span>` : ''}</span><span style="color:${depositExceedsTotal ? 'var(--red)' : 'var(--green)'}">${fmtJ(deposit)}</span></div>
       <div style="display:flex;justify-content:space-between;padding-top:6px;border-top:2px solid var(--border);font-size:1rem;margin-bottom:4px"><strong>${t('editTxFinalTotal')}</strong><strong style="color:var(--primary)">${fmtJ(total)}</strong></div>
       <div style="display:flex;justify-content:space-between;margin-top:4px"><span>${t('colRemaining')}</span><strong style="color:${remaining > 0 ? 'var(--red)' : 'var(--green)'}">${remaining > 0 ? fmtJ(remaining) : '<svg viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;flex-shrink:0;width:1em;height:1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg> ' + t('txFullyPaidLabel')}</strong></div>
@@ -58888,7 +58972,7 @@ let _editOpenBaseline = null;
 function _editCurrentTotals(id) {
   const items = (editTxItems || []).filter(it => it.name || it.productId).reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
   const discount = Math.min(Math.max(0, Number(qs('#edit-tx-discount')?.value) || 0), items);
-  const total = Math.max(0, items - discount + (Number(qs('#edit-tx-shipcost')?.value) || 0) + _redeliveryFeeOf(_editTx()));
+  const total = Math.max(0, items - discount + (Number(qs('#edit-tx-shipcost')?.value) || 0) + _saleAddedFeesOf(_editTx()));
   return { id, total, deposit: Math.min(Number(qs('#edit-tx-deposit')?.value) || 0, total) };
 }
 async function saveEditMovement(id) {
@@ -58987,7 +59071,7 @@ async function _saveEditMovementImpl(id) {
   if (discountRaw > itemsTotal) { toast(`الخصم (${fmtN(discountRaw)} ج) يتجاوز إجمالي الأصناف (${fmtN(itemsTotal)} ج) — يرجى تعديل الخصم قبل الحفظ`, true); return; }
   const discount = Math.min(Math.max(0, discountRaw), itemsTotal);
   const shipCost = Number(qs('#edit-tx-shipcost')?.value) || 0;
-  const total = Math.max(0, itemsTotal - discount + shipCost + (tx.type === 'مبيعات' ? _redeliveryFeeOf(tx) : 0));
+  const total = Math.max(0, itemsTotal - discount + shipCost + (tx.type === 'مبيعات' ? _saleAddedFeesOf(tx) : 0));
   if (total <= 0 && tx.type !== 'مشتريات') { toast('الإجمالي النهائي يجب أن يكون أكبر من صفر', true); return; }
   const depositRaw = Number(qs('#edit-tx-deposit').value) || 0;
   if (depositRaw > total) { toggleEditMetaPanel(true); toast('العربون لا يمكن أن يتجاوز إجمالي الفاتورة', true); qs('#edit-tx-deposit')?.focus(); return; }
@@ -60723,10 +60807,15 @@ async function sendToBosta(id) {
   const confirmMsg = resendable
     ? `إعادة إرسال الطلب #${tx.ref || id.slice(-6)} للعميل "${tx.client || '—'}" إلى Bosta؟`
     : `إرسال الطلب #${tx.ref || id.slice(-6)} للعميل "${tx.client || '—'}" إلى Bosta للشحن؟`;
-  const confirmed = await showConfirm(confirmMsg, { title: `إرسال إلى ${_BOSTA_ICON} bosta`, icon: 'info' });
+  // «السماح بفتح الشحنة» — the same choice as the prep dialog, inside this confirmation (unticked by default).
+  window._opkChoice = false;
+  const opkHtml = _openPkgOffered() ? _openPkgConfirmHtml(tx) : '';
+  const confirmed = await showConfirm(esc(confirmMsg) + opkHtml, { title: `إرسال إلى ${_BOSTA_ICON} bosta`, icon: 'info' });
   if (!confirmed) return;
+  const allowOpenPackage = !!window._opkChoice && !!opkHtml;
   try {
-    const res = await api(`/shipping/create-order/${id}`, { method: 'POST' });
+    const res = await api(`/shipping/create-order/${id}`, { method: 'POST', body: JSON.stringify({ allowOpenPackage }) });
+    _openPkgApply(id, res);
     const tracking = res.trackingNumber || res.bostaTrackingNumber || '';
     if (tracking) {
       toast(`تم الإرسال إلى Bosta — رقم التتبع: ${tracking}`);
@@ -61284,6 +61373,107 @@ function _bsfPrintScene(tracking) {
     <div class="bsf-ps-slot"></div>
   </div>`;
 }
+/* «السماح بفتح الشحنة» (Dec 13, 2026). What sending with opening allowed would do to THIS order:
+   the photos Bosta will get, and the money — the fee is added to what the courier collects, or, when
+   the order is already fully paid, the company bears it. ⚠ Mirror of planOpenPackage (open-package.util.ts). */
+/* ⚠ The order object a screen holds is often a LIGHT row: `transactions` is filled by startup-overview,
+   which carries no items at all (live, Dec 13, 2026: «لا توجد صور» on an order whose lines all had photos).
+   Items are read from whichever in-memory copy has them; null = not known here (the server decides). */
+function _openPkgItems(...candidates) {
+  const seen = [];
+  for (const c of candidates) {
+    if (!c) continue;
+    seen.push(c);
+    if (c._id && typeof _awbOrderCopies === 'function') seen.push(..._awbOrderCopies(c._id));
+  }
+  const withItems = seen.find(c => Array.isArray(c.items) && c.items.length);
+  return withItems ? withItems.items : null;
+}
+function _openPkgPhotos(o, items) {
+  const out = [];
+  for (const it of (items || _openPkgItems(o) || [])) {
+    const u = String(it?.imageUrl || '').trim() || String((typeof _pwItemImgUrl === 'function' ? _pwItemImgUrl(it) : '') || '').trim();
+    if (/^https?:\/\//i.test(u) && !out.includes(u)) out.push(u);
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+function _openPkgPreview(o, ...more) {
+  const copies = [o, ...more, ...(o?._id && typeof _awbOrderCopies === 'function' ? _awbOrderCopies(o._id) : [])].filter(Boolean);
+  // A fee charged by an earlier send: the largest any copy knows (a light row has no such field).
+  const prevFee = Math.max(0, ...copies.map(c => _openPackageFeeOf(c)));
+  const base = Math.max(0, (Number(o?.remaining) || 0) - prevFee);
+  const absorbed = base <= 0;
+  const fee = absorbed ? 0 : _openPackageConfiguredFee();
+  const items = _openPkgItems(o, ...more);
+  // known = the lines are in memory; unknown → never blocked here, the server reads them and decides.
+  return { base, absorbed, fee, cod: base + fee, known: !!items, photos: items ? _openPkgPhotos(o, items) : [], lines: items ? items.length : 0 };
+}
+function _openPkgOffered() { return _openPackageOn() && _canAllowOpenPackage(); }
+/* Most shipments are not opened (owner, Dec 13, 2026): the option is a small icon button, never a panel in
+   the way. Pressing it turns opening on and unfolds the same panel; unticking the panel folds it back. */
+const _OPK_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5 12 14l9-4.5"/><path d="M3 9.5V17l9 4.5 9-4.5V9.5"/><path d="M12 14v7.5"/><path d="M3 9.5 6.5 4 15 8.2"/><path d="M21 9.5 17.5 4 9 8.2"/></svg>';
+function _openPkgChipHtml(attrs, blocked) {
+  return `<button type="button" class="opk-chip bsf-in" ${attrs} ${blocked ? `disabled title="${escHtml(t('opkNoPhotos'))}"` : `title="${escHtml(t('opkHint', { fee: fmtN(_openPackageConfiguredFee()) }))}"`}>${_OPK_ICON}<span>${esc(t('opkChip'))}</span></button>`;
+}
+/** The opening block of the «إرسال إلى بوسطة» step. `checked` lives in the dialog state. */
+function _openPkgBlockHtml(o, checked, idp, alt) {
+  if (!_openPkgOffered()) return '';
+  const pv = _openPkgPreview(o, alt);
+  const noPhoto = pv.known && !pv.photos.length;
+  if (!checked) return `<div class="opk-chip-row">${_openPkgChipHtml('data-opk-toggle', noPhoto)}</div>`;
+  const thumbs = pv.photos.slice(0, 4).map(u => `<img src="${escHtml(u)}" alt="" loading="lazy" onerror="this.remove()">`).join('')
+    + (pv.photos.length > 4 ? `<span class="opk-more">+${fmtN(pv.photos.length - 4)}</span>` : '');
+  const money = !checked ? `<span class="opk-hint">${esc(t('opkHint', { fee: fmtN(_openPackageConfiguredFee()) }))}</span>`
+    : pv.absorbed ? `<span class="opk-line is-absorbed">${esc(t('opkAbsorbed'))}</span>`
+    : `<span class="opk-line">${esc(t('opkAdds', { fee: fmtN(pv.fee) }))} · ${esc(t('opkCod'))} <b><bdi>${fmtN(pv.cod)}</bdi></b></span>`;
+  return `<div class="opk${checked ? ' is-on' : ''}${noPhoto ? ' is-blocked' : ''} bsf-in">
+    <label class="opk-row"><input type="checkbox" id="${idp}-opk" data-opk ${checked ? 'checked' : ''} ${noPhoto ? 'disabled' : ''}>
+      <span class="opk-box" aria-hidden="true"></span>
+      <span class="opk-t"><b>${esc(t('opkLabel'))}</b>${money}</span></label>
+    ${noPhoto ? `<div class="opk-warn">${esc(t('opkNoPhotos'))}</div>`
+      : checked && !pv.known ? `<div class="opk-photos"><span class="opk-note">${esc(t('opkPhotosAuto'))}</span></div>`
+      : checked ? `<div class="opk-photos" title="${escHtml(t('opkPhotosTitle'))}">${thumbs}${pv.photos.length < pv.lines ? `<span class="opk-note">${esc(t('opkSomeMissing', { n: fmtN(pv.lines - pv.photos.length) }))}</span>` : ''}</div>` : ''}
+  </div>`;
+}
+/** The opening choice inside a plain confirmation (invoice-page send, bulk send). The state is kept
+    in window._opkChoice by the checkbox itself — showConfirm only answers yes/no. */
+function _openPkgConfirmHtml(o, many) {
+  const fee = fmtN(_openPackageConfiguredFee());
+  let sub;
+  if (many) sub = esc(t('opkBulkHint', { fee }));
+  else {
+    const pv = _openPkgPreview(o);
+    if (pv.known && !pv.photos.length) return `<div class="opk-confirm"><div class="opk-chip-row">${_openPkgChipHtml('', true)}</div></div>`;
+    sub = pv.absorbed ? esc(t('opkAbsorbed')) : `${esc(t('opkAdds', { fee }))} · ${esc(t('opkCod'))} <b><bdi>${fmtN(pv.cod)}</bdi></b>`;
+  }
+  return `<div class="opk-confirm"><div class="opk-chip-row">${_openPkgChipHtml('onclick="_opkConfirmToggle(this, true)"', false)}</div>
+    <div class="opk opk-in-confirm is-on" hidden><label class="opk-row"><input type="checkbox" onchange="_opkConfirmToggle(this, this.checked)">
+    <span class="opk-box" aria-hidden="true"></span><span class="opk-t"><b>${esc(t('opkLabel'))}</b><span class="opk-line">${sub}</span></span></label></div></div>`;
+}
+/** The chip ↔ panel swap inside a confirmation; the choice itself is kept in window._opkChoice. */
+function _opkConfirmToggle(el, on) {
+  const box = el.closest('.opk-confirm'); if (!box) return;
+  window._opkChoice = !!on;
+  box.querySelector('.opk-chip-row').hidden = !!on;
+  const panel = box.querySelector('.opk-in-confirm');
+  panel.hidden = !on;
+  const cb = panel.querySelector('input[type=checkbox]');
+  cb.checked = !!on;
+  (on ? cb : box.querySelector('.opk-chip'))?.focus({ preventScroll: true });
+}
+/** Mirror the server's money after a send onto every in-memory copy of the order. */
+function _openPkgApply(id, res) {
+  if (!res) return;
+  const copies = typeof _awbOrderCopies === 'function' ? _awbOrderCopies(id) : [];
+  const tx = (transactions || []).find(x => String(x._id) === String(id));
+  if (tx && !copies.includes(tx)) copies.push(tx);
+  copies.forEach(c => {
+    if (res.openPackageFee != null) { c.openPackageFee = res.openPackageFee; c.total = res.total; c.remaining = res.remaining; if (res.remaining > 0) c.payStatus = 'معلق'; }
+    c.openPackage = res.openPackage ? { allowed: true, ...res.openPackage } : null;
+  });
+  if (res.openPackage) toast(res.openPackage.absorbed ? t('opkToastAbsorbed') : t('opkToastAdded', { fee: fmtN(res.openPackage.fee) }));
+}
 /* Stage content. Each stage is a fresh .bsf-stage; _bsfRender morphs the card's
    height from the old stage to the new one and lets the new content rise in. */
 function _bsfStageHtml(st, o) {
@@ -61313,7 +61503,8 @@ function _bsfStageHtml(st, o) {
     const busy = st.stage === 'sending';
     body = head('ok', CHECK, esc(t('bsfPrepared', {ref:o.ref || '—'})), who) +
       `<p class="bsf-q bsf-in">${esc(t('bsfAskQ'))}</p>` +
-      (miss.length ? `<div class="bsf-warn bsf-in">${esc(t('bsfMissing', { v: miss.join(' • ') }))}</div>` : '');
+      (miss.length ? `<div class="bsf-warn bsf-in">${esc(t('bsfMissing', { v: miss.join(' • ') }))}</div>` : '') +
+      (busy ? '' : _openPkgBlockHtml(o, !!st.openPkg, 'bsf', st.order));
     btns = `<button type="button" class="bsf-btn is-primary${busy ? ' is-busy' : ''}" data-bsf="send" ${busy || miss.length ? 'disabled' : ''}>${busy ? spin + esc(t('bsfSending')) : ic(TRUCK, 15) + esc(t('bsfSend'))}</button>
             <button type="button" class="bsf-btn" data-bsf="close" ${busy ? 'disabled' : ''}>${esc(t('bsfLater'))}</button>`;
   } else if (st.stage === 'error') {
@@ -61356,7 +61547,18 @@ function _bsfRender() {
       e.preventDefault();
       button.click();
     });
+    ov.addEventListener('change', e => {
+      if (!e.target.matches?.('[data-opk]') || !_bsfState) return;
+      _bsfState.openPkg = !!e.target.checked;
+      _bsfRender();
+    });
     ov.addEventListener('click', e => {
+      const chip = e.target.closest('[data-opk-toggle]');
+      if (chip && !chip.disabled && _bsfState) {
+        _bsfState.openPkg = true; _bsfRender();
+        ov.querySelector('#bsf-opk')?.focus({ preventScroll: true });
+        return;
+      }
       const b = e.target.closest('[data-bsf]');
       if (!b || b.disabled) return;
       const a = b.dataset.bsf;
@@ -61403,7 +61605,9 @@ async function _bsfSend() {
   st.stage = 'sending';
   _bsfRender();
   try {
-    const res = await api(`/shipping/create-order/${encodeURIComponent(st.id)}`, { method: 'POST' });
+    const res = await api(`/shipping/create-order/${encodeURIComponent(st.id)}`, { method: 'POST',
+      body: JSON.stringify({ allowOpenPackage: !!st.openPkg && _openPkgOffered() }) });
+    _openPkgApply(st.id, res);
     if (_bsfState !== st) return;
     const tracking = res.trackingNumber || res.bostaTrackingNumber || '';
     // ⚠ pickupStatus is NOT moved to Ready locally: the order stays in its prep
@@ -61470,16 +61674,32 @@ async function bulkSendToBosta() {
   if (linkedCount) toast(t('bsfBulkCases', { n: fmtN(linkedCount) }));
   if (!eligible.length && linkedCount) return;
   if (!eligible.length) { toast('لا توجد معاملات جاهزة للإرسال — يجب أن تكون في حالة "Preparing" على الأقل', true); return; }
+  window._opkChoice = false;
+  const opkBulk = _openPkgOffered() ? _openPkgConfirmHtml(null, eligible) : '';
   const confirmed = await showConfirm(
-    `إرسال ${eligible.length} طلب إلى Bosta؟`,
+    `إرسال ${eligible.length} طلب إلى Bosta؟` + opkBulk,
     { title: `إرسال مجمّع إلى ${_BOSTA_ICON} bosta`, icon: 'info' }
   );
   if (!confirmed) return;
-  let success = 0, failed = 0;
+  // One choice for the whole batch — the dialog says so. Orders with no product photo are sent without opening.
+  const bulkOpen = !!window._opkChoice && !!opkBulk;
+  let success = 0, failed = 0, opkSkipped = 0;
   const trackedRefs = [];
   for (const tx of eligible) {
     try {
-      const res = await api(`/shipping/create-order/${tx._id}`, { method: 'POST' });
+      const pv = bulkOpen ? _openPkgPreview(tx) : null;
+      let allowOpenPackage = bulkOpen && !(pv.known && !pv.photos.length);
+      if (bulkOpen && !allowOpenPackage) opkSkipped++;
+      let res;
+      try {
+        res = await api(`/shipping/create-order/${tx._id}`, { method: 'POST', body: JSON.stringify({ allowOpenPackage }) });
+      } catch (err) {
+        // The server found no product photo → send this one without opening rather than not at all.
+        if (!allowOpenPackage || err?.code !== 'OPEN_PACKAGE_NO_IMAGES') throw err;
+        opkSkipped++;
+        res = await api(`/shipping/create-order/${tx._id}`, { method: 'POST', body: JSON.stringify({ allowOpenPackage: false }) });
+      }
+      _openPkgApply(tx._id, res);
       const tracking = res.trackingNumber || res.bostaTrackingNumber || '';
       tx.bostaOrderId        = res.bostaOrderId || tx.bostaOrderId;
       tx.bostaTrackingNumber = tracking || tx.bostaTrackingNumber;
@@ -61499,6 +61719,7 @@ async function bulkSendToBosta() {
   } else {
     toast(`Bosta: تم إرسال ${success} طلب${failed ? ` — فشل ${failed}` : ''}`);
   }
+  if (opkSkipped) toast(t('opkBulkSkipped', { n: fmtN(opkSkipped) }), true);
   transactions = await loadTransactionSummaries().catch(() => transactions);
   renderMovements();
   if (typeof renderPickupBoard === 'function') renderPickupBoard();
@@ -66338,6 +66559,7 @@ function buildInvoiceHtml(tx) {
             + `<div class="r"><span>شحن مجاني</span><span class="num">−${fmtN(_sd)}</span></div>`;
         })()}
         ${!isPur && _redeliveryFeeOf(tx) > 0 ? `<div class="r"><span>رسوم إعادة التوصيل</span><span class="num">+${fmtN(_redeliveryFeeOf(tx))}</span></div>` : ''}
+        ${!isPur && _openPackageFeeOf(tx) > 0 ? `<div class="r"><span>رسوم فتح الشحنة</span><span class="num">+${fmtN(_openPackageFeeOf(tx))}</span></div>` : ''}
         <div class="g${(isPur || isSupRet) && !isCancelled ? ' is-quiet' : ''}"><span class="l">${isPur ? 'إجمالي المشتريات' : isSupRet ? 'قيمة المرتجع' : isRet ? 'إجمالي المرتجع' : 'الإجمالي'}</span><span class="t">${money(total)} ${cur}</span></div>
       </div>
     </div>
@@ -66911,6 +67133,7 @@ function showInvoiceDetail(id, highlightCommentId, revalidatedForOpen = false) {
                   + (_sd ? `<div class="sum-line discount is-ship-disc"><span class="lbl">${esc(t('sdFreeShipping'))}</span><span class="val">- ${fmtJ(_sd)}</span></div>` : '');
               })()}
               ${!isPurchase && _redeliveryFeeOf(tx) > 0 ? `<div class="sum-line"><span class="lbl">${t('ivRedeliveryFee')}</span><span class="val">${fmtJ(_redeliveryFeeOf(tx))}</span></div>` : ''}
+              ${!isPurchase && _openPackageFeeOf(tx) > 0 ? `<div class="sum-line"><span class="lbl">${t('ivOpenPackageFee')}</span><span class="val">${fmtJ(_openPackageFeeOf(tx))}</span></div>` : ''}
             </div>
             <div class="inv-summary-card highlight">
               <div class="card-label">${t('ivGrandTotal')}</div>
@@ -67079,6 +67302,7 @@ function _invMoreMenuHtml(tx, editLocked, secondaryActionsHtml = '') {
     const g = txEditGate(tx);
     const lbl = g.reason === '_exchange' ? t('lockedPlain')
       : g.reason?.startsWith('editTxAfterSales') ? t('editTxAfterSalesLabel')
+      : g.reason === 'editTxSupplierReturnBlocked' ? t('editTxSupplierReturnLabel')
       : g.reason === 'editTxDeliveredBlocked' ? t('movEditLockDelivered')
       : g.reason === 'editTxInTransitBlocked' ? t('movEditLockTransit')
       : t('cancelled');
@@ -68077,7 +68301,15 @@ function renderInvoiceViewPage() {
     </div>`;
   })();
 
+  // A supplier-return entry is changed through its return (details → «عكس المرتجع»), not here.
+  const _linkedSupRet = isSupplierReturn
+    ? ((typeof supplierReturns !== 'undefined' && supplierReturns) || []).find(r => String(r.linkedTransactionId || '') === String(tx._id)) || null
+    : null;
   const secondaryActionsHtml = `
+    ${_linkedSupRet ? `<button onclick="showSupplierReturnDetail('${esc(_linkedSupRet._id)}')" class="dd-item inv2-menu-action" title="${esc(t('editTxSupplierReturnBlocked'))}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="15" height="15"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg>
+      <span>${esc(tf('ivOpenSupplierReturn', { v: _linkedSupRet.returnNumber || '' }))}</span>
+    </button>` : ''}
     ${shopifyOrderUrl ? `<a href="${esc(shopifyOrderUrl)}" target="_blank" rel="noopener" class="dd-item inv2-menu-action" title="${esc(t('ivViewInShopify'))}" aria-label="${esc(t('ivViewInShopify'))}">
       <svg class="inv2-shopify-mark" viewBox="0 0 110 125" width="15" height="15" aria-hidden="true"><image href="/shopify-glyph-color-2026-65613845c170.svg" width="110" height="125"/></svg>
       <span>${t('ivViewInShopify')}</span>
@@ -68195,6 +68427,7 @@ function renderInvoiceViewPage() {
         + _sumRow(`<span title="${escHtml(t('sdShipDiscount'))}">${esc(t('sdFreeShipping'))}</span>`, '− ' + fmt(_sd), { cls: 'is-ship-disc' });
     })()}
     ${!isPurchase && _redeliveryFeeOf(tx) > 0 ? _sumRow(t('ivRedeliveryFee'), fmt(_redeliveryFeeOf(tx))) : ''}
+    ${!isPurchase && _openPackageFeeOf(tx) > 0 ? _sumRow(t('ivOpenPackageFee'), fmt(_openPackageFeeOf(tx))) : ''}
     <div class="inv2-sum-row inv2-sum-total is-hero">
       <span class="inv2-sum-k">${t('ivGrandTotal')}</span>
       <span class="inv2-sum-v is-grand" style="direction:ltr">${fmt(isSupplierReturn ? (_srSettlement?.returnValue ?? itemsTotal) : (tx.total||0))}</span>
@@ -89202,6 +89435,30 @@ function renderCsSettingsCard(force) {
   stgBarBaseline('autosettle');
 }
 function _csStgPick(v) { _csStgVault = v; _csMarkVault('#cs-stg-vault', v); stgBarCheck(); }
+
+// ── «فتح الشحنة» settings card (Dec 13, 2026) ──────────────────────────────────────────────────
+function renderOpenPkgSettingsCard(force) {
+  const el = qs('#stg-openpkg-card'); if (!el) return;
+  if (!force && _stgFormDirty('openpkg')) return;   // a live refresh never wipes what is being typed
+  const s = settings || {};
+  el.innerHTML = `<div class="stg-card-title"><div class="stg-card-title-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3.3 7.6 12 12l8.7-4.4"/><path d="M12 12v4"/><path d="m8 5.4 9 4.6"/></svg></div>
+      <div class="stg-card-title-text"><strong>${esc(t('opkStgTitle'))}</strong><span>${esc(t('opkStgDesc'))}</span></div></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:.86rem;font-weight:600;cursor:pointer;margin-bottom:12px"><input type="checkbox" id="opk-stg-on" style="width:18px;height:18px;flex:none" ${s.openPackageEnabled !== false ? 'checked' : ''}>${esc(t('opkStgEnabled'))}</label>
+    <div class="cs-field" style="max-width:260px;margin-bottom:8px"><label for="opk-stg-fee">${esc(t('opkStgFee'))}</label><input type="number" id="opk-stg-fee" min="0" max="1000" step="0.5" value="${_openPackageConfiguredFee()}"><span class="cs-sub">${esc(t('opkStgFeeHint'))}</span></div>
+    <div class="cs-sub">${esc(t('opkStgWho'))}</div>`;
+  stgBarBaseline('openpkg');
+}
+async function saveOpenPkgSettings() {
+  const fee = Number(qs('#opk-stg-fee')?.value);
+  if (!Number.isFinite(fee) || fee < 0 || fee > 1000) { toast(t('opkStgFee'), true); qs('#opk-stg-fee')?.focus(); return false; }
+  const body = { openPackageEnabled: !!qs('#opk-stg-on')?.checked, openPackageFee: Math.round(fee * 100) / 100 };
+  try {
+    await api('/settings', { method: 'PUT', body: JSON.stringify(body) });
+    if (settings) Object.assign(settings, body);
+    if (!_stgBarQuiet) { toast(t('opkStgSaved')); renderOpenPkgSettingsCard(true); }
+    return true;
+  } catch (e) { toast(e.message || 'error', true); return false; }
+}
 async function saveCsSettings() {
   const btn = qs('#cs-stg-save'); if (btn) btn.disabled = true;
   const body = {
@@ -90887,7 +91144,7 @@ const STG_INNER_PAGES = {
     panels: ['shipping', 'data'],
     targets: ['stg-bosta-card', 'stg-bosta-pickup-policy', 'stg-bosta-webhook-card', 'stg-shopify-card', 'stg-autosettle-card', 'stg-r2-card', 'stg-r2-receipts-card', 'stg-api-card', 'stg-paymob-card']
   },
-  shipping: { panels: ['shipping'], targets: ['stg-ship-defaults-card', 'stg-ship-companies-card', 'stg-packaging-card'] }
+  shipping: { panels: ['shipping'], targets: ['stg-ship-defaults-card', 'stg-ship-companies-card', 'stg-packaging-card', 'stg-openpkg-card'] }
 };
 
 const STG_PROVIDERS = {
@@ -93419,6 +93676,7 @@ function renderSettings() {
     const el = qs(sel); if (el) el.style.display = adminInnerPage ? '' : 'none';
   });
   try { if (typeof renderCsSettingsCard === 'function') renderCsSettingsCard(); } catch (_) {}
+  try { if (typeof renderOpenPkgSettingsCard === 'function') renderOpenPkgSettingsCard(); } catch (_) {}
   try { _stgPinSyncWarn(); } catch (_) {}
   try { window.SouliaPackagingSettings?.render(); } catch (_) {}
   const companies = settings.shipCos || [];
@@ -97297,6 +97555,7 @@ const STG_BAR_FORMS = {
   company:    { save: () => saveCompanyIdentity() },
   print:      { save: () => savePrintPolicySetting() },
   perf:       { save: () => savePerfCriteria(),  reset: () => _initPerfCriteriaUI(true) },
+  openpkg:    { save: () => saveOpenPkgSettings(), reset: () => renderOpenPkgSettingsCard(true) },
   autosettle: { save: () => saveCsSettings(),    reset: () => renderCsSettingsCard(true),
                 extra: () => (typeof _csStgVault !== 'undefined' ? _csStgVault : '') },
 };
@@ -97391,6 +97650,7 @@ async function stgBarSave() {
   }
   // The Bosta card shows «active since …», which the server sets — redraw it once it is clean.
   if (keys.includes('autosettle') && !failed.includes('autosettle')) renderCsSettingsCard(true);
+  if (keys.includes('openpkg') && !failed.includes('openpkg')) renderOpenPkgSettingsCard(true);
   if (!failed.length) toast(t('stgBarSaved'));
   else qs(`#page-settings [data-stg-form="${failed[0]}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   stgBarCheck();

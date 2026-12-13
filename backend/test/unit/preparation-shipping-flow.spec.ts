@@ -16,6 +16,8 @@ function fixture() {
     window: {matchMedia: () => ({matches: true})}, setTimeout: jest.fn(),
     t: (key: string, params: any) => key === 'bsfPrepared' ? `Order #${params.ref} prepared successfully` : key,
     esc: String, _AWB_PRINTER_SVG: '', printBostaAwb: jest.fn(), api: jest.fn(),
+    // «السماح بفتح الشحنة» lives outside this slice; off here (an account without the role key).
+    _openPackageOn: () => true, _canAllowOpenPackage: () => false,
   };
   runInNewContext(source, context);
   context._bsfRender = jest.fn();

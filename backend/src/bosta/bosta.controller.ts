@@ -118,11 +118,14 @@ export class BostaController {
   @UseGuards(JwtAuthGuard, RolesGuard, PermsGuard)
   @RequirePerms('pickup-orders', 'pickup-orders-bosta')
   @Post('create-order/:txId')
-  async createOrder(@Param('txId') txId: string, @Req() req: any) {
+  async createOrder(@Param('txId') txId: string, @Req() req: any, @Body() body?: { allowOpenPackage?: boolean }) {
     const operator: string = req.user?.username || req.user?.name || 'system';
-    const result = await this.bostaService.createOrder(txId, operator);
+    // «السماح بفتح الشحنة» — the permission is checked in the service (admin or pickup-orders-bosta-open).
+    const result = await this.bostaService.createOrder(txId, operator,
+      { allowOpenPackage: body?.allowOpenPackage === true, user: { role: req.user?.role, perms: req.user?.perms || [] } });
     if (!result.success) {
-      const status = result.code === 'VALIDATION_ERROR' ? HttpStatus.UNPROCESSABLE_ENTITY : HttpStatus.BAD_REQUEST;
+      const status = result.code === 'VALIDATION_ERROR' ? HttpStatus.UNPROCESSABLE_ENTITY
+        : result.code === 'OPEN_PACKAGE_FORBIDDEN' ? HttpStatus.FORBIDDEN : HttpStatus.BAD_REQUEST;
       throw new HttpException(
         { message: result.error || 'فشل إنشاء الشحنة في Bosta', code: result.code },
         status,

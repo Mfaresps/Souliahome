@@ -985,6 +985,19 @@ export class Transaction {
   redeliveryFee: number;
 
   /**
+   * «رسوم فتح الشحنة» (Dec 13, 2026) — what the customer pays for being allowed to open the parcel
+   * before accepting it. Its own invoice line, inside `total` and `remaining` (Bosta collects it with
+   * the COD), counted as shipping charged (`invoiceShipCharged`). 0 when not allowed OR absorbed
+   * (an order already fully paid — Soulia bears Bosta's fee). Written only by BostaService.createOrder.
+   */
+  @Prop({ type: Number, default: 0 })
+  openPackageFee: number;
+
+  /** The opening decision of the current shipment: { allowed, fee, absorbed, images, by, at }. null = not allowed. */
+  @Prop({ type: Object, default: null })
+  openPackage: Record<string, any> | null;
+
+  /**
    * Compensation claims against the carrier for a delivery it failed or a parcel it lost
    * (carrier-compensation.service.ts). Each: { _id, reason, claimedAmount, status claimed|approved|
    * received|rejected, approvedAmount, channel wallet|direct, vaultMethod, vaultEntryId,

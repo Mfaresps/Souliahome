@@ -158,6 +158,8 @@ describe('SupplierReturnsService.reverseReturn()', () => {
     expect(transactionsService.cancel).toHaveBeenCalledWith(
       'tx-return-1',
       expect.objectContaining({ cancelledBy: 'admin' }),
+      // Without it TransactionsService refuses to cancel a supplier-return entry.
+      { supplierReturnReversal: true },
     );
     expect(saved.status).toBe('مكتمل'); // status unchanged — reversal is additive, not a new status
     expect(saved.reversal).toEqual(

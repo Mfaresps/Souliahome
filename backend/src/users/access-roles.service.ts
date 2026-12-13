@@ -7,7 +7,7 @@ import { User, UserDocument } from './schemas/user.schema';
 import { ACCESS_ROLE_PERMISSIONS, LEGACY_PICKUP_EDIT, PICKUP_ACTION_PERMISSIONS, NON_DELEGABLE_PERMISSIONS, VIEWER_PERMISSIONS, normalizeRolePermissions, validateRolePermissionTier } from './access-role-permissions';
 
 export const DEFAULT_ACCESS_ROLES: Array<{slug:string;name:string;description:string;baseRole:'staff'|'viewer';perms:string[]}> = [
-  { slug:'manager', name:'Manager', description:'Operations, orders, stock and approvals.', baseRole:'staff', perms:['dashboard','transaction','movements','pickup-orders','pickup-orders-prepare','pickup-orders-move','pickup-orders-cancel','pickup-orders-bosta','pickup-orders-bosta-cancel','approvals','inventory','products','clients','suppliers','suppliers-create','suppliers-edit','complaints','expenses','categories-view','categories-create','categories-edit','categories-assign-products','purchase-create','purchase-view','delivery-manual-confirm','delivery-view-audit','delivery-issues-follow','delivery-issues-close','products-price-sell','reports','reports-kpis','reports-charts','suppliers-tab-invoices','suppliers-tab-pos'] },
+  { slug:'manager', name:'Manager', description:'Operations, orders, stock and approvals.', baseRole:'staff', perms:['dashboard','transaction','movements','pickup-orders','pickup-orders-prepare','pickup-orders-move','pickup-orders-cancel','pickup-orders-bosta','pickup-orders-bosta-cancel','pickup-orders-bosta-open','approvals','inventory','products','clients','suppliers','suppliers-create','suppliers-edit','complaints','expenses','categories-view','categories-create','categories-edit','categories-assign-products','purchase-create','purchase-view','delivery-manual-confirm','delivery-view-audit','delivery-issues-follow','delivery-issues-close','products-price-sell','reports','reports-kpis','reports-charts','suppliers-tab-invoices','suppliers-tab-pos'] },
   { slug:'accountant', name:'Accountant', description:'Financial records, suppliers and reports.', baseRole:'staff', perms:['dashboard','movements','pickup-orders','expenses','vault','clients','suppliers','reports','reports-kpis','reports-charts','reports-discounts','reports-orderaudit','reports-cancellations','reports-shipping','reports-export','purchase-view','suppliers-tab-invoices','suppliers-tab-payments','suppliers-tab-ledger','suppliers-tab-pos','carrier-settle-view'] },
   { slug:'sales', name:'Sales', description:'Orders, customers and product information.', baseRole:'staff', perms:['dashboard','transaction','movements','pickup-orders','clients','products','inventory','complaints','complaints-plan','categories-view','shopify-orders','shopify-followup-board','shopify-deposit-upload'] },
   { slug:'warehouse', name:'Warehouse', description:'Inventory, units and order preparation.', baseRole:'staff', perms:['dashboard','inventory','products','movements','pickup-orders','pickup-orders-prepare','categories-view','categories-assign-products','inventory-units-view','inventory-units-register','inventory-units-allocate'] },
@@ -38,6 +38,7 @@ export class AccessRolesService implements OnModuleInit {
   ) {}
 
   onModuleInit() {
+    this.migratePermsDec13().catch(error => this.logger.warn(`Permission migration (Dec 13) failed: ${error?.message || error}`));
     this.migratePermsDec06().catch(error => this.logger.warn(`Permission migration (Dec 06) failed: ${error?.message || error}`));
     this.migratePermsDec02().catch(error => this.logger.warn(`Permission migration (Dec 02) failed: ${error?.message || error}`));
     this.migratePermsNov25d().catch(error => this.logger.warn(`Permission migration (Nov 25d) failed: ${error?.message || error}`));
@@ -103,6 +104,19 @@ export class AccessRolesService implements OnModuleInit {
     const roles = (await this.roles.updateMany({ baseRole: 'staff', perms: 'complaints' }, update).exec()).modifiedCount;
     const users = (await this.users.updateMany({ role: 'staff', perms: 'complaints' }, update).exec()).modifiedCount;
     this.logger.log(`Permission (Dec 06): ${roles} roles, ${users} accounts got complaints-plan`);
+    return { roles, users };
+  }
+
+  /** Dec 13, 2026, run ONCE (owner): «السماح بفتح الشحنة» is open to admins (always) and the manager
+   *  role; any other role gets it only when an admin ticks it on the Roles page. */
+  async migratePermsDec13(): Promise<{ roles: number; users: number } | null> {
+    const markers = this.roles.db.collection('permissionmigrations');
+    const claimed = await markers.updateOne({ _id: 'open-package-2026-12-13' as any }, { $setOnInsert: { at: new Date() } }, { upsert: true });
+    if (!claimed.upsertedCount) return null;
+    const update = { $addToSet: { perms: { $each: ['pickup-orders-bosta-open', 'pickup-orders-bosta', 'pickup-orders'] } } };
+    const roles = (await this.roles.updateMany({ slug: 'manager' }, update).exec()).modifiedCount;
+    const users = (await this.users.updateMany({ roleId: 'manager' }, update).exec()).modifiedCount;
+    this.logger.log(`Permission (Dec 13): ${roles} roles, ${users} accounts got pickup-orders-bosta-open`);
     return { roles, users };
   }
 

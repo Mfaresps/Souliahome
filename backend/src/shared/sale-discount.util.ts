@@ -23,6 +23,8 @@ type SaleTx = {
   itemsTotal?: number; total?: number; shipCost?: number; discount?: number; shippingDiscount?: number;
   /** «رسوم إعادة التوصيل» (Dec 6, 2026) — shipping the customer paid for a new delivery, inside `total`. */
   redeliveryFee?: number;
+  /** «رسوم فتح الشحنة» (Dec 13, 2026) — what the customer pays Bosta to open the parcel, inside `total`. */
+  openPackageFee?: number;
   items?: Array<{ total?: number }>;
 };
 
@@ -50,7 +52,8 @@ export function invoiceShippingDiscount(tx: SaleTx): number {
  *   ⚠ مرآة `_saleShipCharged` في index.html (shipping-discount-mirror.spec.ts).
  */
 export function invoiceShipCharged(tx: SaleTx): number {
-  return Math.max(0, (Number(tx?.shipCost) || 0) - invoiceShippingDiscount(tx)) + Math.max(0, Number(tx?.redeliveryFee) || 0);
+  return Math.max(0, (Number(tx?.shipCost) || 0) - invoiceShippingDiscount(tx)) + Math.max(0, Number(tx?.redeliveryFee) || 0)
+    + Math.max(0, Number(tx?.openPackageFee) || 0);
 }
 
 /** خصم **المنتجات**: المخزَّن ناقص خصم الشحن، وإلا المستنتج من الإجماليات (صفوف قديمة). لا يزيد عن قيمة الأصناف. */

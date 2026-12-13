@@ -25,6 +25,7 @@ import { SettingsService } from '../settings/settings.service';
 import { VaultService } from '../vault/vault.service';
 import { ShopifyAdminService } from '../shopify/shopify-admin.service';
 import { normalizeCity } from '../shared/normalize-city.util';
+import { OPEN_PACKAGE_DEFAULT_FEE, OPEN_PACKAGE_MAX_IMAGES, canAllowOpenPackage, isBostaImageRefusal, openPackageImages, planOpenPackage } from '../shared/open-package.util';
 import { BOSTA_EDITABLE_STATES, shipmentEditPayload, shipmentLocallyEditable } from '../shared/bosta-shipment-edit.util';
 import { EmployeeScoringService } from '../employee-performance/employee-scoring.service';
 import { FollowUpsService } from '../followups/followups.service';
@@ -315,6 +316,11 @@ export interface BostaCreateResult {
   success: boolean;
   bostaOrderId?: string;
   trackingNumber?: string;
+  /** «السماح بفتح الشحنة»: what the customer pays (0 + absorbed when the order was fully paid). */
+  openPackage?: { fee: number; absorbed: boolean } | null;
+  total?: number;
+  remaining?: number;
+  openPackageFee?: number;
   error?: string;
   code?: string;
 }
@@ -407,7 +413,7 @@ export class BostaService {
     return rows.filter(d => d.districtId).map(d => ({ id: String(d.districtId), name: String(d.districtName || ''), nameAr: String(d.districtOtherName || d.districtName || ''),
       pickupAvailability: d.pickupAvailability, dropOffAvailability: d.dropOffAvailability }));
   }
-  async createAfterSalesShipment(row: any) {
+  async createAfterSalesShipment(row: any, opts: { origin?: string } = {}) {
     const apiKey = await this.resolveApiKey();
     const tx: any = await this.txModel.findById(row.originalTransactionId).lean();
     const selected = row.workflow.customerAddress;
@@ -478,16 +484,31 @@ export class BostaService {
       goodsInfo: { amount: exchange ? w.quote.replacement + bundledTx.reduce((n, t) => n + Number(t.total || 0), 0) : w.quote.credit }, notes: w.ref, returnNotes: row.notes || '',
       escrowInfo: { isExcluded: true }, [exchange ? 'dropOffAddress' : 'pickupAddress']: address };
     if (w.policy?.businessLocationId) payload.businessLocationId = w.policy.businessLocationId;
+    // Photos of the piece coming back (Dec 13, 2026, owner): Bosta asks for them on exchanges / returns.
+    // Its only photo field is `deliveryImages` (type ALLOW_TO_OPEN_THE_PACKAGE, optional without opening).
+    const photos = await this.afterSalesPhotos(row, opts.origin || '');
+    if (photos.length) payload.deliveryImages = [{ type: 'ALLOW_TO_OPEN_THE_PACKAGE', images: photos }];
     let response: any;
-    try { response = await this.request('POST', '/deliveries?apiVersion=1', payload, apiKey, 'https://app.bosta.co/api/v2'); }
+    let photosSent = photos.length;
+    const post = () => this.request('POST', '/deliveries?apiVersion=1', payload, apiKey, 'https://app.bosta.co/api/v2');
+    try { response = await post(); }
     catch (error: any) {
-      // An explicit validation/auth rejection created no delivery. Timeouts and server failures remain ambiguous.
-      if ([400, 401, 403, 422].includes(error.statusCode)) error.beforeSend = true;
-      throw error;
+      // A refused photo link (2151 / 2152) must never stop the exchange: send once more without photos.
+      // A refusal created no delivery, so the second request cannot duplicate it.
+      if (payload.deliveryImages && [400, 422].includes(error.statusCode) && isBostaImageRefusal(error)) {
+        this.logger.warn(`Bosta refused the after-sales photos (${error.message}) — resending ${w.ref} without them`);
+        delete payload.deliveryImages; photosSent = 0;
+        try { response = await post(); }
+        catch (retry: any) { if ([400, 401, 403, 422].includes(retry.statusCode)) retry.beforeSend = true; throw retry; }
+      } else {
+        // An explicit validation/auth rejection created no delivery. Timeouts and server failures remain ambiguous.
+        if ([400, 401, 403, 422].includes(error.statusCode)) error.beforeSend = true;
+        throw error;
+      }
     }
     const data = response.data || response;
     if (response.success === false || !data._id || !data.trackingNumber) throw new Error('لم تؤكد بوسطة رقم البوليصة؛ يلزم مطابقة الطلب');
-    return { deliveryId: String(data._id), trackingNumber: String(data.trackingNumber) };
+    return { deliveryId: String(data._id), trackingNumber: String(data.trackingNumber), photos: photosSent };
   }
 
   async fetchAfterSalesShipment(id: string) {
@@ -1066,7 +1087,8 @@ export class BostaService {
 
   // ── Create Bosta order from a transaction ──────────────────────────────
 
-  async createOrder(txId: string, operatorName: string): Promise<BostaCreateResult> {
+  async createOrder(txId: string, operatorName: string,
+    opts: { allowOpenPackage?: boolean; user?: { role?: string; perms?: string[] } } = {}): Promise<BostaCreateResult> {
     const apiKey = await this.resolveApiKey();
     if (!apiKey) {
       return { success: false, error: 'Bosta API Key غير مضبوط — أضفه من الإعدادات > الشحن' };
@@ -1083,6 +1105,25 @@ export class BostaService {
       return { success: false, error: 'تم إرسال هذا الطلب إلى Bosta مسبقاً' };
     }
     if (!['Preparing', 'Ready', 'Picked-Up'].includes(tx.pickupStatus)) return { success: false, error: 'يجب نقل الطلب إلى قيد التجهيز قبل إنشاء بوليصة Bosta' };
+    // «السماح بفتح الشحنة» (Dec 13, 2026) — decided and checked BEFORE anything is written, so a refusal
+    // leaves the order exactly as it was. The money is written only after Bosta accepted the shipment.
+    const allowOpen = !!opts.allowOpenPackage;
+    let openImages: string[] = [];
+    let openSettingsFee = OPEN_PACKAGE_DEFAULT_FEE;
+    if (allowOpen) {
+      if (!canAllowOpenPackage(opts.user)) return { success: false, error: 'ليست لديك صلاحية السماح بفتح الشحنة', code: 'OPEN_PACKAGE_FORBIDDEN' };
+      const st: any = await this.settingsService.getSettings();
+      if (st?.openPackageEnabled === false) return { success: false, error: 'خيار فتح الشحنة غير مفعّل في الإعدادات', code: 'OPEN_PACKAGE_DISABLED' };
+      openSettingsFee = Number(st?.openPackageFee ?? OPEN_PACKAGE_DEFAULT_FEE);
+      openImages = await this.openPackagePhotos((tx.items as any[]) || []);
+      if (!openImages.length) {
+        return { success: false, code: 'OPEN_PACKAGE_NO_IMAGES',
+          error: 'لا توجد صورة لأي صنف في الطلب — بوسطة تشترط صور المنتجات عند السماح بفتح الشحنة. أضف صورة للمنتج أو أرسل بدون فتح' };
+      }
+    }
+    const openPlan = planOpenPackage(tx as any, allowOpen, openSettingsFee);
+    const openFeeDelta = Math.round((openPlan.fee - (Number((tx as any).openPackageFee) || 0)) * 100) / 100;
+    const openFeeChanged = Math.abs(openFeeDelta) > 0.005;
     // Edited names may contain leading spaces, repeated spaces or line breaks.
     // Split the saved name into nonempty parts before building the receiver.
     const nameParts = String(tx.client || '').trim().split(/\s+/).filter(Boolean);
@@ -1199,12 +1240,17 @@ export class BostaService {
         },
       },
       notes: tx.notes || '',
-      cod: tx.remaining || 0,
+      // remaining without a fee charged by an earlier send + this send's opening fee (planOpenPackage).
+      cod: openPlan.cod,
       dropOffAddress: {
         city,
         firstLine,
         phone: phoneClean || '01000000000',
       },
+      ...(allowOpen ? {
+        allowToOpenPackage: true,
+        deliveryImages: [{ type: 'ALLOW_TO_OPEN_THE_PACKAGE', images: openImages }],
+      } : {}),
       receiver: {
         firstName: nameParts[0],
         lastName: nameParts.slice(1).join(' ') || '-',
@@ -1229,7 +1275,7 @@ export class BostaService {
       const statusLabel = BOSTA_STATUS_LABELS[statusCode] || statusCode;
 
       // Determine initial COD collection status based on whether order has a COD amount
-      const hasCod = (tx.remaining || 0) > 0;
+      const hasCod = openPlan.cod > 0;
       const initialCodStatus = hasCod ? 'PendingPayment' : '';
 
       await this.txModel.findByIdAndUpdate(txId, {
@@ -1243,7 +1289,14 @@ export class BostaService {
         bostaShippingStatus: BOSTA_TO_SHIPPING_STATUS[statusCode] || 'Created',
         codCollectionStatus: initialCodStatus,
         // Snapshot the COD amount at creation — immutable reference for collection
-        ...(hasCod ? { bostaOriginalCod: tx.remaining } : {}),
+        ...(hasCod ? { bostaOriginalCod: openPlan.cod } : {}),
+        // «رسوم فتح الشحنة» — inside total and remaining, exactly what Bosta was asked to collect.
+        // ⚠ Written only when the fee changes: a plain send must never rewrite money read before the Bosta call.
+        // $inc by the difference, so a deposit approved during the Bosta call is not overwritten.
+        ...(openFeeChanged ? { openPackageFee: openPlan.fee, $inc: { total: openFeeDelta, remaining: openFeeDelta },
+          ...(openPlan.cod > 0 ? { payStatus: 'معلق' } : {}) } : {}),
+        openPackage: allowOpen ? { allowed: true, fee: openPlan.fee, absorbed: openPlan.absorbed,
+          images: openImages, by: operatorName || '', at: new Date().toISOString() } : null,
         bostaLastSync: new Date().toISOString(),
         bostaRawResponse: res,
         bostaDeliveryException: null,
@@ -1263,7 +1316,8 @@ export class BostaService {
         $push: {
           shipmentEvents: this.shipEvent(isResend ? 'resent' : 'sent',
             { bostaTrackingNumber: trackingNumber, bostaOrderId },
-            { by: operatorName || '', ...(isResend && prevTracking && prevTracking !== trackingNumber ? { prevTrackingNumber: prevTracking } : {}) }),
+            { by: operatorName || '', ...(isResend && prevTracking && prevTracking !== trackingNumber ? { prevTrackingNumber: prevTracking } : {}),
+              ...(allowOpen ? { openPackage: true, openPackageFee: openPlan.fee, openPackageAbsorbed: openPlan.absorbed } : {}) }),
         },
       });
 
@@ -1294,7 +1348,8 @@ export class BostaService {
           .catch(e => this.logger.error(`Shopify fulfillment error for ${shopifyOrderId}: ${e.message}`));
       }
 
-      return { success: true, bostaOrderId, trackingNumber };
+      return { success: true, bostaOrderId, trackingNumber, openPackage: allowOpen ? { fee: openPlan.fee, absorbed: openPlan.absorbed } : null,
+        ...(openFeeChanged ? { total: openPlan.total, remaining: openPlan.cod, openPackageFee: openPlan.fee } : {}) };
     } catch (err: any) {
       this.logger.error(`Bosta createOrder failed tx=${txId}: ${err.message} | stack: ${err.stack}`);
       if (err.code === 'VALIDATION_ERROR') {
@@ -1309,6 +1364,41 @@ export class BostaService {
       }
       return { success: false, error: err.message };
     }
+  }
+
+  /**
+   * Photos of the piece(s) coming back on an exchange / return: the customer's own photos of each
+   * returned line first (the case's `items[].photos`, our `/api/invoice-images/…` — made absolute with
+   * the site's public origin, never a localhost one Bosta cannot reach), then each returned line's
+   * product photo. Public http(s) only, unique, at most 10.
+   */
+  private async afterSalesPhotos(row: any, origin: string): Promise<string[]> {
+    const base = /^https:\/\/(?!localhost|127\.|0\.0\.0\.0)[a-z0-9.-]+(?::\d+)?$/i.test(origin) ? origin.replace(/\/$/, '') : '';
+    const own: string[] = [];
+    for (const it of row?.items || []) for (const p of it?.photos || []) {
+      const u = String(p || '').trim();
+      if (/^https?:\/\//i.test(u)) own.push(u);
+      else if (base && /^\/api\/invoice-images\/[a-f0-9]{64}\.jpg$/i.test(u)) own.push(base + u);
+    }
+    const lines = (row?.workflow?.selectedLines?.length ? row.workflow.selectedLines : row?.items) || [];
+    const product = await this.openPackagePhotos(lines);
+    return [...new Set([...own, ...product])].slice(0, OPEN_PACKAGE_MAX_IMAGES);
+  }
+
+  /** Public photo URLs Bosta needs to allow opening: each line's snapshot, else its product's photo. */
+  private async openPackagePhotos(items: any[]): Promise<string[]> {
+    const ids = items.map(it => String(it?.productId || '')).filter(id => Types.ObjectId.isValid(id)).map(id => new Types.ObjectId(id));
+    const codes = items.map(it => String(it?.code || '').trim()).filter(c => c && c.toUpperCase() !== 'SHOPIFY');
+    const products: any[] = (ids.length || codes.length)
+      ? await this.txModel.db.collection('products').find({ $or: [{ _id: { $in: ids } }, { code: { $in: codes } }] },
+          { projection: { code: 1, imageUrl: 1, image: 1, images: 1 } }).toArray()
+      : [];
+    const photoOf = (p: any) => p ? String(p.imageUrl || p.image || (Array.isArray(p.images) ? p.images[0] : '') || '') : '';
+    return openPackageImages(items, (it) => {
+      const byId = products.find(p => String(p._id) === String(it?.productId || ''));
+      const byCode = products.find(p => p.code && p.code === String(it?.code || '').trim());
+      return photoOf(byId) || photoOf(byCode);
+    });
   }
 
   // ── Sync status for a single transaction ──────────────────────────────

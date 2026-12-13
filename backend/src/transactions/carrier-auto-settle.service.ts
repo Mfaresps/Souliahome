@@ -54,8 +54,12 @@ export interface SettleOneResult {
 }
 
 const LIGHT_FIELDS =
-  'ref client phone date deliveredAt total remaining deposit shipCost payStatus codCollectionStatus ' +
+  'ref client phone date deliveredAt total remaining deposit shipCost openPackageFee payStatus codCollectionStatus ' +
   'carrierSettlement bostaTrackingNumber bostaOrderId bostaStatus deliverySource shopifyOrderId cancelled type';
+
+/** The shipping the carrier is expected to take: the invoice tariff + «رسوم فتح الشحنة» the customer paid
+ *  (Bosta deducts 7.98 for opening inside its fees — without this every opened order read as a 7.98 loss). */
+const billedShipOf = (tx: any) => (Number(tx?.shipCost) || 0) + Math.max(0, Number(tx?.openPackageFee) || 0);
 
 @Injectable()
 export class CarrierAutoSettleService {
@@ -150,7 +154,7 @@ export class CarrierAutoSettleService {
       carrierOnlinePaid: p ? p.onlinePaid : 0,
       carrierOnlineMethod: p ? p.onlineMethod : '',
       remaining: r2(tx.remaining || 0),
-      billedShip: r2(tx.shipCost || 0),
+      billedShip: r2(billedShipOf(tx)),
       fees: p ? {
         priceAfterVat: p.priceAfterVat, priceBeforeVat: p.priceBeforeVat, shippingFee: p.shippingFee,
         sizeEffectCost: p.sizeEffectCost, insurance: p.insurance, vatRate: p.vatRate, sizeName: p.sizeName,
@@ -227,7 +231,7 @@ export class CarrierAutoSettleService {
       const livePays = (tx.payments || []).filter((p: any) => p && !p.reversed);
       const decision = decideSettlement({
         remaining: tx.remaining || 0,
-        billedShip: tx.shipCost || 0,
+        billedShip: billedShipOf(tx),
         pricing,
         hasOpenConflict: CarrierAutoSettleService.hasOpenConflict(tx),
         hasPriorCollection: Number(tx.remaining || 0) > 0 && livePays.length > 0,
@@ -367,7 +371,7 @@ export class CarrierAutoSettleService {
 
     const rows = await this.mapLimited(list, 5, async (id) => {
       const tx = byId.get(id);
-      const base = { txId: id, ref: tx?.ref || '', client: tx?.client || '', remaining: r2(tx?.remaining || 0), billedShip: r2(tx?.shipCost || 0), deliveredAt: tx?.deliveredAt || '' };
+      const base = { txId: id, ref: tx?.ref || '', client: tx?.client || '', remaining: r2(tx?.remaining || 0), billedShip: r2(billedShipOf(tx)), deliveredAt: tx?.deliveredAt || '' };
       const why = CarrierAutoSettleService.ineligibleReason(tx);
       if (why) return { ...base, outcome: 'ineligible', reason: why };
       if (['review', 'disputed'].includes(tx.carrierSettlement?.status)) return { ...base, outcome: 'ineligible', reason: 'in-review' };
@@ -380,7 +384,7 @@ export class CarrierAutoSettleService {
           || !delivery?.wallet?.cashCycle?.deposited_at;
         const livePays = (tx.payments || []).filter((p: any) => p && !p.reversed);
         const d = decideSettlement({
-          remaining: tx.remaining || 0, billedShip: tx.shipCost || 0, pricing,
+          remaining: tx.remaining || 0, billedShip: billedShipOf(tx), pricing,
           hasOpenConflict: CarrierAutoSettleService.hasOpenConflict(tx), hasPriorCollection: Number(tx.remaining || 0) > 0 && livePays.length > 0, reviewLimit: limit,
         });
         return {
@@ -794,7 +798,7 @@ export class CarrierAutoSettleService {
   async bostaDetails(txId: string, fresh = false) {
     const hit = this.detailsCache.get(txId);
     if (!fresh && hit && Date.now() - hit.at < 120000) return hit.data;
-    const tx: any = await this.txModel.findById(txId).select('bostaOrderId bostaTrackingNumber shipCost').lean().exec();
+    const tx: any = await this.txModel.findById(txId).select('bostaOrderId bostaTrackingNumber shipCost openPackageFee').lean().exec();
     if (!tx) throw new NotFoundException('المعاملة غير موجودة');
     if (!tx.bostaOrderId) return { available: false };
     const raw = await this.bostaService.fetchDelivery(tx.bostaOrderId);
@@ -873,7 +877,7 @@ export class CarrierAutoSettleService {
       } : null,
       // When the wallet record is not there yet, the log price is the best figure available.
       logFees: pricing ? { priceAfterVat: pricing.priceAfterVat, shippingFee: pricing.shippingFee, insurance: pricing.insurance, vatRate: pricing.vatRate, sizeName: pricing.sizeName } : null,
-      billedShip: r2(tx.shipCost || 0),
+      billedShip: r2(billedShipOf(tx)),
     };
     this.detailsCache.set(txId, { at: Date.now(), data });
     if (this.detailsCache.size > 500) this.detailsCache.delete(this.detailsCache.keys().next().value as string);

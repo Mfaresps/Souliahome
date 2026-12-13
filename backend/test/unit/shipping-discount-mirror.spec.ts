@@ -25,7 +25,7 @@ function fnSrc(name: string): string {
   return html.slice(m.index + 1, close.index + close[0].length);
 }
 const fe = new Function(
-  ['_saleItemsTotal', '_saleShipDisc', '_redeliveryFeeOf', '_saleShipCharged', '_saleProductDiscount', '_saleStoredProductDiscount'].map(fnSrc).join('\n')
+  ['_saleItemsTotal', '_saleShipDisc', '_redeliveryFeeOf', '_openPackageFeeOf', '_saleShipCharged', '_saleProductDiscount', '_saleStoredProductDiscount'].map(fnSrc).join('\n')
   + '; return { _saleItemsTotal, _saleShipDisc, _saleShipCharged, _saleProductDiscount, _saleStoredProductDiscount };',
 )();
 
@@ -45,6 +45,9 @@ function cases(): any[] {
     // «رسوم إعادة التوصيل» (Dec 6, 2026): shipping inside the total, never product sales.
     { itemsTotal: 1000, discount: 0, shipCost: 120, redeliveryFee: 100, total: 1220 },
     { total: 1220, shipCost: 120, redeliveryFee: '100' },
+    // «رسوم فتح الشحنة» (Dec 13, 2026): shipping too.
+    { itemsTotal: 1000, discount: 0, shipCost: 120, openPackageFee: 10, total: 1130 },
+    { total: 1240, shipCost: 120, redeliveryFee: 100, openPackageFee: '20' },
   ];
   for (let i = 0; i < 400; i++) {
     const items = Math.round(rnd() * 5000);
@@ -78,6 +81,15 @@ describe('browser shipping-discount rule = server rule', () => {
     const tx = { total: 1220, shipCost: 120, redeliveryFee: 100, items: [{ total: 1000 }] };
     expect(invoiceShipCharged(tx)).toBe(220);
     expect(fe._saleShipCharged(tx)).toBe(220);
+    expect(invoiceDiscount(tx)).toBe(0);
+  });
+});
+
+describe('the parcel opening fee', () => {
+  it('counts as shipping, so product sales and the inferred discount do not move', () => {
+    const tx = { total: 1130, shipCost: 120, openPackageFee: 10, items: [{ total: 1000 }] };
+    expect(invoiceShipCharged(tx)).toBe(130);
+    expect(fe._saleShipCharged(tx)).toBe(130);
     expect(invoiceDiscount(tx)).toBe(0);
   });
 });

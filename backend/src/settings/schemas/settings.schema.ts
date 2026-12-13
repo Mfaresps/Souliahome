@@ -424,6 +424,14 @@ export class Settings {
   @Prop({ default: 20 })
   autoSettleReviewLimit: number;
 
+  /** «السماح بفتح الشحنة» offered when sending to Bosta (Dec 13, 2026). */
+  @Prop({ type: Boolean, default: true })
+  openPackageEnabled: boolean;
+
+  /** What the customer pays for opening (EGP). Bosta itself takes 7 + VAT. */
+  @Prop({ type: Number, default: 10 })
+  openPackageFee: number;
+
   /** Vault account Bosta settlements post to unless the user picks another one. */
   @Prop({ default: 'تحويل بنكي' })
   autoSettleVaultMethod: string;

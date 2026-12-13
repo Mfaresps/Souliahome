@@ -1230,7 +1230,7 @@ export class SupplierReturnsService {
     const cancelledTx = await this.transactionsService.cancel(r.linkedTransactionId, {
       cancelReason: `عكس مرتجع مورد ${r.returnNumber}: ${reason}`,
       cancelledBy: reversedBy,
-    });
+    }, { supplierReturnReversal: true });
 
     const now = new Date().toISOString();
     r.reversal = {

@@ -1072,6 +1072,8 @@ export class TransactionsService implements ClassificationInit {
     'freeShipping', 'shippingDiscount', 'shippingDiscountSource', 'shippingDiscountCodes',
     // «رسوم إعادة التوصيل» — shipping inside `total`; without it the list counts it as product sales.
     'redeliveryFee',
+    // «رسوم فتح الشحنة» (Dec 13, 2026) — shipping inside `total`, same reason as redeliveryFee.
+    'openPackageFee', 'openPackage',
     'payment', 'payStatus', 'cancelled', 'cancelReason', 'cancelRequest', 'tags',
     'items', 'supplier', 'supplierId', 'warehouseCode', 'bostaOrderId',
     'bostaTrackingNumber', 'bostaStatus', 'bostaStatusLabel', 'bostaLastSync',
@@ -1924,6 +1926,24 @@ export class TransactionsService implements ClassificationInit {
   }
 
   /**
+   * A «مرتجع مشتريات» transaction is the automatic entry SupplierReturnsService.complete writes
+   * for a supplier return (SR-…): its items took the pieces out of stock, while the debt offset,
+   * the invoice offsets, the cost event and the returned units live on the return and the ledger.
+   * Editing or cancelling this copy alone moves stock / cash and leaves all of those behind, so
+   * both are refused here; the correction is the return's own «عكس المرتجع» (which cancels this
+   * entry with `supplierReturnReversal`) followed by a new return.
+   */
+  private assertNotSupplierReturnEntry(tx: TransactionDocument, action: 'edit' | 'cancel'): void {
+    if (tx.type !== 'مرتجع مشتريات') return;
+    throw new BadRequestException({
+      code: 'SUPPLIER_RETURN_ENTRY_LOCKED',
+      message: action === 'edit'
+        ? 'هذه المعاملة قيد آلي لمرتجع مورد ولا تُعدَّل مباشرة — افتح المرتجع من ملف المورد واعكسه، ثم سجّل مرتجعًا جديدًا'
+        : 'هذه المعاملة قيد آلي لمرتجع مورد ولا تُلغى مباشرة — استخدم «عكس المرتجع» من ملف المورد ليُعكس الرصيد والفواتير معها',
+    });
+  }
+
+  /**
    * Blocks edit/cancel/delete for exchange replacement sales that still owe the company.
    */
   private assertNotExchangePendingCollect(tx: TransactionDocument, editing = false): void {
@@ -2069,7 +2089,9 @@ export class TransactionsService implements ClassificationInit {
         shopifyTotal = parseFloat(String(so?.rawData?.current_total_price ?? ''));
       }
       if (Number.isFinite(shopifyTotal)) {
-        const diff = Math.round((o.newTotal - shopifyTotal) * 100) / 100;
+        // Fees the system adds AFTER confirmation (opening, redelivery) were never Shopify's — leave them out.
+        const addedHere = Math.max(0, Number(existing.openPackageFee) || 0) + Math.max(0, Number(existing.redeliveryFee) || 0);
+        const diff = Math.round((o.newTotal - addedHere - shopifyTotal) * 100) / 100;
         const changes = [...describeSaleLineChanges(existing.items || [], finalItems),
           ...(Math.abs(o.newDiscount - o.oldDiscount) > 0.005 ? [`الخصم: ${o.oldDiscount} ← ${o.newDiscount}`] : []),
           `الإجمالي: ${o.oldTotal} ← ${o.newTotal}`].slice(0, 10);
@@ -2129,6 +2151,7 @@ export class TransactionsService implements ClassificationInit {
     if (!existing) {
       throw new NotFoundException('المعاملة غير موجودة');
     }
+    this.assertNotSupplierReturnEntry(existing, 'edit');
     let offerRemovalsAdded: Array<{ code: string; name: string; offerName: string; reason: string }> = [];
     const purchaseEdit = existing.type === 'مشتريات' && dto.items !== undefined;
     if (purchaseEdit) dto = { ...dto, items: await normalizePurchaseEdit(this.transactionModel.db, existing, dto.items!) };
@@ -2827,6 +2850,7 @@ export class TransactionsService implements ClassificationInit {
   async cancel(
     id: string,
     dto: CancelTransactionDto,
+    opts: { supplierReturnReversal?: boolean } = {},
   ): Promise<TransactionDocument> {
     const tx = await this.transactionModel.findById(id).exec();
     if (!tx) {
@@ -2835,6 +2859,9 @@ export class TransactionsService implements ClassificationInit {
     if (tx.cancelled) {
       throw new BadRequestException('المعاملة ملغية بالفعل');
     }
+    // Only SupplierReturnsService.reverseReturn may cancel a supplier-return entry — it reverses
+    // the ledger and the invoice offsets first. A direct cancel would undo stock and cash alone.
+    if (!opts.supplierReturnReversal) this.assertNotSupplierReturnEntry(tx, 'cancel');
     this.assertNotExchangePendingCollect(tx);
     const resolved = this.resolveCancelReason(
       {
@@ -3897,6 +3924,7 @@ export class TransactionsService implements ClassificationInit {
     if (!tx) throw new NotFoundException('المعاملة غير موجودة');
     if (tx.cancelled) throw new BadRequestException('المعاملة ملغية بالفعل');
     if (tx.archived) throw new BadRequestException('المعاملة مجمدة');
+    this.assertNotSupplierReturnEntry(tx, 'cancel');
     if (tx.payStatus !== 'معلق') {
       throw new BadRequestException(
         'طلب الإلغاء مسموح فقط للمعاملات المعلقة — المعاملة المكتملة لا يمكن إلغاؤها',
@@ -3945,6 +3973,7 @@ export class TransactionsService implements ClassificationInit {
       throw new BadRequestException('لا يوجد طلب إلغاء معلق لهذه المعاملة');
     }
     if (tx.cancelled) throw new BadRequestException('المعاملة ملغية بالفعل');
+    this.assertNotSupplierReturnEntry(tx, 'cancel');
     // Override deposit method with admin-selected vault account (refund/deduction account)
     const chosenVault = (vaultAccount || '').trim();
     if (chosenVault) {
@@ -4271,7 +4300,8 @@ export class TransactionsService implements ClassificationInit {
     };
 
     // حساب الشحن للمبيعات
-    const billedShip = !isPurchase ? (Number(tx.shipCost) || 0) : 0;
+    // + «رسوم فتح الشحنة» (Dec 13, 2026): the carrier keeps it, like the shipping tariff.
+    const billedShip = !isPurchase ? (Number(tx.shipCost) || 0) + Math.max(0, Number((tx as any).openPackageFee) || 0) : 0;
     let shipExtra = 0; // الزيادة في الشحن الفعلي عن المحصل
     let carrierNet: number | null = null; // carrierActual: the exact net, replacing the formula below
     if (!isPurchase && opts.carrierActual) {

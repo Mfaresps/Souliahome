@@ -860,7 +860,7 @@ export class AfterSalesService {
       if (!other) await this.connection.collection('transactions').updateOne({ _id: this.id(row.originalTransactionId) }, { $unset: { 'afterSales.hasCases': 1 } }, { session: ctx.session });
     });
   }
-  async ship(id: string, body: any, actor: any) {
+  async ship(id: string, body: any, actor: any, origin = '') {
     this.permit(actor, 'shopify-prepare-ship');
     const reserved: any = await this.mutate(id, 'shipment-requested', body, actor, async (row, ctx) => {
       let exchangeDue = Number(row.workflow.quote?.collectDue || 0);
@@ -920,10 +920,11 @@ export class AfterSalesService {
       { $set: { 'workflow.shipment.sent': true } }, { new: true }).lean();
     if (!claim) return this.get(id);
     try {
-      const result = await this.bosta.createAfterSalesShipment(claim);
+      const result = await this.bosta.createAfterSalesShipment(claim, { origin });
       await this.mutate(id, 'shipment-created', { operationKey: body.operationKey + ':created', ...result }, actor, async row => {
         if (row.workflow.shipment?.status !== 'creating') throw new ConflictException('راجع البوليصة المرتبطة بالطلب');
-        Object.assign(row.workflow.shipment, { deliveryId: result.deliveryId, trackingNumber: result.trackingNumber, status: 'created' });
+        Object.assign(row.workflow.shipment, { deliveryId: result.deliveryId, trackingNumber: result.trackingNumber, status: 'created',
+          photos: Number((result as any).photos) || 0 });
         row.workflow.stage = 'shipping'; row.returnShipCo = 'Bosta'; row.returnTrackingNumber = result.trackingNumber;
       });
     } catch (error: any) {

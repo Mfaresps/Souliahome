@@ -6,6 +6,7 @@ import {
   IsArray,
   IsObject,
   Min,
+  Max,
   IsIn,
   Matches,
   ArrayMaxSize,
@@ -287,6 +288,16 @@ export class UpdateSettingsDto {
   @Min(0)
   @IsOptional()
   readonly autoSettleReviewLimit?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  readonly openPackageEnabled?: boolean;
+
+  @IsNumber()
+  @Min(0)
+  @Max(1000)
+  @IsOptional()
+  readonly openPackageFee?: number;
 
   @IsString()
   @IsOptional()

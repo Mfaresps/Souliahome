@@ -18,6 +18,8 @@ export const ACCESS_ROLE_PERMISSIONS = new Set([
   'products-supplier-view','products-analytics','products-specs-view','products-specs-manage','approvals-history','approvals-otp-log','data-export','clients-browse','movements-filters','sales-collect','movements-browse','movements-collections','inventory-log-browse','customers-phone-view',
   'delivery-issues-follow','delivery-issues-close','products-cost-view','products-edit-otp','products-price-sell','categories-edit-otp',
   'pickup-orders','pickup-orders-prepare','pickup-orders-move','pickup-orders-cancel','pickup-orders-bosta','pickup-orders-bosta-cancel','suppliers-tab-invoices','suppliers-tab-pos',
+  // «السماح بفتح الشحنة» when sending to Bosta (Dec 13, 2026) — see shared/open-package.util.ts.
+  'pickup-orders-bosta-open',
   'suppliers-tab-sreturns','suppliers-tab-payments','suppliers-tab-ledger','suppliers-tab-activity',
   'suppliers-pay','suppliers-deposit','suppliers-ledger-adjust','suppliers-write-off',
   'suppliers-reverse','suppliers-returns','carrier-settle-view','carrier-settle-run',
@@ -73,6 +75,8 @@ export function normalizeRolePermissions(value: unknown): string[] {
   }
   const perms = [...new Set(value as string[])];
   // Every Pick-Up action is done on the Pick-Up page, so it implies viewing it.
+  // Allowing the parcel to be opened is chosen while sending to Bosta.
+  if (perms.includes('pickup-orders-bosta-open') && !perms.includes('pickup-orders-bosta')) perms.push('pickup-orders-bosta');
   if (perms.some(key => PICKUP_ACTION_PERMISSIONS.includes(key)) && !perms.includes('pickup-orders')) perms.push('pickup-orders');
   if (perms.includes('shopify-prepare-ship') && !perms.includes('shopify-orders')) perms.push('shopify-orders');
   // Free shipping is asked for in the Shopify edit window.

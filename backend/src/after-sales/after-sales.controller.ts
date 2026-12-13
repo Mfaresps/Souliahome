@@ -5,6 +5,7 @@ import { Roles } from '../core/decorators/roles.decorator';
 import { AfterSalesService } from './after-sales.service';
 import { AfterSalesAccessGuard } from './after-sales-access.guard';
 import { maskRowPhones } from '../browse-access/browse-access.service';
+import { cleanOrigin } from '../invitations/invitation.util';
 @Controller('after-sales') @UseGuards(JwtAuthGuard, RolesGuard, AfterSalesAccessGuard)
 export class AfterSalesController {
   constructor(private readonly service: AfterSalesService) {}
@@ -44,7 +45,8 @@ export class AfterSalesController {
   @Post(':id/approve') @Roles('admin') approve(@Param('id') id: string, @Body() body: any, @Req() req: any) { return this.completed(this.service.approve(id, body, req.user)); }
   @Post(':id/rollback') @Roles('admin') rollback(@Param('id') id: string, @Body() body: any, @Req() req: any) { return this.completed(this.service.rollback(id, body, req.user)); }
   @Post(':id/cancel') @Roles('admin') cancel(@Param('id') id: string, @Body() body: any, @Req() req: any) { return this.completed(this.service.cancel(id, body, req.user)); }
-  @Post(':id/ship') ship(@Param('id') id: string, @Body() body: any, @Req() req: any) { return this.completed(this.service.ship(id, body, req.user)); }
+  // The site origin (the browser's Origin header, or APP_PUBLIC_URL) turns the customer's photos into links Bosta can open.
+  @Post(':id/ship') ship(@Param('id') id: string, @Body() body: any, @Req() req: any) { return this.completed(this.service.ship(id, body, req.user, cleanOrigin(req.headers?.origin, process.env.APP_PUBLIC_URL))); }
   @Post(':id/sync') sync(@Param('id') id: string) { return this.completed(this.service.sync(id)); }
   @Post(':id/link-shipment') @Roles('admin') link(@Param('id') id: string, @Body() body: any, @Req() req: any) { return this.completed(this.service.linkShipment(id, body, req.user)); }
   @Post(':id/receive') receive(@Param('id') id: string, @Body() body: any, @Req() req: any) { return this.completed(this.service.receive(id, body, req.user)); }

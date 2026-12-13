@@ -255,6 +255,68 @@ Display only — the sale's `payment`/`depMethod` (the vault) and the deposit re
 - Tests: `test/unit/checkout-payment.spec.ts` (9; revert-checked: choosing the last transaction fails 3),
   `test/browser/checkout-payment-display.cjs` (22, ar / en dark).
 
+## A Supplier-Return Entry (#…-SRET) Is Not Edited or Cancelled Directly (Dec 13, 2026)
+
+The «مرتجع مشتريات» transaction is the automatic copy `SupplierReturnsService.complete` writes for a return (SR-…):
+items = the pieces that left stock, `total` = the CASH refund only (0 for a debt offset). The generic edit window
+showed it as an editable invoice («المتبقي 1,220», + add product, discount) — saving would move stock and money while
+the return, the supplier ledger, the invoice offsets, the cost event and the returned units stayed unchanged.
+- Frontend: `txEditGate` returns `editTxSupplierReturnBlocked` for this type (row menu and invoice ⋮ show «تعديل (مرتجع
+  مورد)» disabled with the reason); the invoice page offers «فتح المرتجع SR-…» → `showSupplierReturnDetail`, whose
+  «عكس المرتجع» is the correction (then record a new return).
+- Backend: `assertNotSupplierReturnEntry` (400 `SUPPLIER_RETURN_ENTRY_LOCKED`) in `update`, `cancel`, `requestCancel`,
+  `approveCancel`. ⚠ Only `reverseReturn` cancels it, passing `cancel(id, dto, { supplierReturnReversal: true })` —
+  it reverses the ledger and invoice offsets first. Comments/tags are separate routes and still work.
+- Tests: 1 case in `transactions.service.spec.ts` (revert-checked), `supplier-returns-reverse.service.spec.ts` asserts the flag.
+
+## «السماح بفتح الشحنة» — Parcel Opening When Sending to Bosta (Dec 13, 2026)
+
+Owner's rules: the customer pays a fixed fee (10 EGP, Settings ← الشحن ← «فتح الشحنة», `openPackageFee` /
+`openPackageEnabled`); unticked by default, chosen per order; a fully paid order is still opened but WE bear the fee;
+product photos are sent automatically; admins + the manager role, other staff through the role key.
+- Bosta: `allowToOpenPackage: true` + `deliveryImages [{type:'ALLOW_TO_OPEN_THE_PACKAGE', images: 1–10 public URLs}]`
+  (no photo → Bosta error 2150). Bosta charges 7 + 14% VAT = 7.98, inside `wallet.cashCycle.bosta_fees`
+  (`opening_package_fees`; checked on 7 local orders). 101 local orders were opened from Bosta's own dashboard before
+  this (mostly Oct 2026) — their invoices carry no fee.
+- Rules: `shared/open-package.util.ts` (`planOpenPackage`, `openPackageImages`, `canAllowOpenPackage`,
+  `OPEN_PACKAGE_PERM = 'pickup-orders-bosta-open'`). `POST /shipping/create-order/:id {allowOpenPackage}` →
+  `BostaService.createOrder(…, {allowOpenPackage, user})`: permission / switch / photos checked BEFORE anything is
+  written (codes OPEN_PACKAGE_FORBIDDEN 403 · _DISABLED · _NO_IMAGES); COD = remaining (minus a fee charged by an earlier
+  send) + fee; only after Bosta accepts: `openPackageFee`, `$inc {total, remaining}` by the fee DIFFERENCE (a deposit
+  approved during the call is not overwritten; a plain send writes no money), `openPackage {allowed, fee, absorbed,
+  images, by, at}`, shipment event flags. A resend never charges twice; a resend without opening gives the fee back.
+- Money: the fee is shipping charged (`invoiceShipCharged` ⚠ ≡ `_saleShipCharged`), never product sales. The
+  automatic settlement compares Bosta's fees with `shipCost + openPackageFee` (`billedShipOf`), manual `collect()`
+  deducts it with the tariff → 10 − 7.98 = saving; absorbed = 7.98 loss. The Shopify divergence check leaves out fees
+  added after confirmation (opening + redelivery). The Shopify `remaining_amount` metafield is NOT changed.
+- Frontend: send dialog (`_bsfStageHtml` ask stage → `_openPkgBlockHtml`: checkbox, new COD or «we bear it», photo
+  thumbs, disabled with a reason when no photo), invoice-page send and bulk send (`_openPkgConfirmHtml` inside the
+  confirmation — state in `window._opkChoice`; bulk = one choice, orders without photos go without opening and are
+  counted). `_openPkgApply` mirrors the server's money onto every copy.
+  ⚠ `transactions` is filled by startup-overview, whose rows carry NO items: the photos come from whichever copy has
+  items (`_openPkgItems`: the dialog's own order, `_pickupOrders`); no copy with items → never blocked, the server
+  decides (bulk resends an OPEN_PACKAGE_NO_IMAGES refusal without opening). First live try said «لا توجد صور» on #3448. Invoice line «رسوم فتح الشحنة» on the page,
+  window, print, invoice image; read-only in the edit window total (`_saleAddedFeesOf`). Settings card
+  `#stg-openpkg-card` (save bar key `openpkg`). Permission on the Roles page (implies «طلب بوسطة للشحن»); one-time
+  migration `migratePermsDec13` gives it to role `manager` and its accounts.
+- **Compact (owner, same day: most shipments are not opened)**: the option is a small icon button «السماح بفتح الشحنة»
+  (`_openPkgChipHtml`, `.opk-chip`, 30px pill, fee in its tooltip; disabled with the reason when no photo). Pressing it
+  (`[data-opk-toggle]`) turns opening on and unfolds the same panel; unticking folds it back. Same in the invoice-page /
+  bulk confirmations (`_opkConfirmToggle`).
+- **Exchange / return shipments send the returned piece's photos (owner, same day)**: Bosta's only photo field is
+  `deliveryImages` (type ALLOW_TO_OPEN_THE_PACKAGE — optional without opening; no return/exchange type is documented).
+  `createAfterSalesShipment(row, {origin})` → `afterSalesPhotos`: the customer's photos of each returned line
+  (`row.items[].photos`, `/api/invoice-images/<hex>.jpg` made absolute with the site origin = the request's `Origin`
+  header or APP_PUBLIC_URL via `cleanOrigin`; https and non-localhost only), then each returned line's product photo, ≤10.
+  `allowToOpenPackage` is NOT set. A photo refusal (`isBostaImageRefusal`: 2151 / 2152 / wording) → sent once more
+  without photos (a refusal created no delivery); the count is stored as `workflow.shipment.photos`. Tests:
+  `test/unit/after-sales-photos.spec.ts` (6; revert-checked: without the resend 1 fails). Not tried against Bosta —
+  whether Bosta shows these photos to the courier for the piece collected is not documented.
+- Not done: turning opening on/off after sending (Bosta's PUT /deliveries accepts it), reading back an opening switched
+  on in Bosta's dashboard. Tests: `test/unit/open-package.spec.ts` (12; revert-checked: dropping the permission check
+  fails 1), 2 cases in `shipping-discount-mirror.spec.ts`, `test/browser/open-package-send.cjs` (49, ar / en dark / 390,
+  staff with and without the key, invoice-page confirmation). **Not tried against Bosta.**
+
 ## Supplier Return Labels — «ملصقات المرتجع», RTV (Dec 6, 2026)
 
 Owner's request: after a supplier return, print a label per returned piece. `frontend/public/supplier-return-labels.js/.css`
@@ -8080,6 +8142,7 @@ idea as «تجهيز بدون مسح» in the prep workspace.
 
 | Date | Change | Impact |
 |------|--------|--------|
+| Dec 13, 2026 | «السماح بفتح الشحنة» when sending to Bosta: unticked option in the send dialog / invoice-page / bulk send, 10 EGP «رسوم فتح الشحنة» on the invoice and in the COD (absorbed when fully paid), product photos sent automatically, admins + manager + role key | See "«السماح بفتح الشحنة»" above |
 | Dec 10, 2026 | Prep workspace: «طاولة التغليف» at the top of the notes column — the bag fills with each piece's photo, seals on approval and leaves for the next order; packaging suggestion by piece count; progress line per order in the list; whole product photo; «لا تنسَ البوليصة» reminder after a label is printed. Display only | See "Prep Workspace — «طاولة التغليف»" above |
 | Dec 10, 2026 | Packaging sizes: Settings ← الشحن ← «مقاسات التغليف» (flyers / boxes + rules), «بيانات التغليف» on the product page (packed L × W × H, weight, rigid), and the bench now suggests the smallest real size that fits the order's pieces | See "Prep Workspace — «طاولة التغليف»" → Packaging |
 | Dec 6, 2026 | «خدمة ما بعد البيع»: returns and exchanges moved from a Movements pop-up to their own page under Customer Service — pending requests with approve/reject first, case files with stage filters, report and policy tabs, and «طلب استرجاع / استبدال جديد» as a two-step page (find the invoice, then the form) | See "«خدمة ما بعد البيع» — Returns and Exchanges Have Their Own Page" above |

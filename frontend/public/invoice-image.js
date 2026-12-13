@@ -163,6 +163,7 @@ async function buildCompactInvoiceCanvas(tx, preview = false) {
   }
   // Redelivery after a failed delivery the customer caused — its own line, inside the total (Dec 6, 2026).
   if (Number(tx.redeliveryFee) > 0) pair(label('رسوم إعادة التوصيل', 'Redelivery fee'), money(tx.redeliveryFee));
+  if (Number(tx.openPackageFee) > 0) pair(label('رسوم فتح الشحنة', 'Parcel opening fee'), money(tx.openPackageFee));
   pair(label('الإجمالي', 'Total'), money(tx.total), true);
   if (tx._invoicePendingEdit) text(pendingLabel, 14, false, '#a16207');
   const purchase = tx.type === 'مشتريات';

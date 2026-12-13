@@ -477,7 +477,7 @@ describe('TransactionsService (integration with mocks)', () => {
       });
       txModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(tx) });
 
-      await service.cancel('tx-return-1', { cancelReason: 'عكس مرتجع مورد', cancelledBy: 'admin' });
+      await service.cancel('tx-return-1', { cancelReason: 'عكس مرتجع مورد', cancelledBy: 'admin' }, { supplierReturnReversal: true });
 
       expect(vaultService.addSystemEntry).toHaveBeenCalledWith(
         -350,
@@ -507,7 +507,7 @@ describe('TransactionsService (integration with mocks)', () => {
       });
       txModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(tx) });
 
-      await service.cancel('tx-return-2', { cancelReason: 'عكس مرتجع مورد', cancelledBy: 'admin' });
+      await service.cancel('tx-return-2', { cancelReason: 'عكس مرتجع مورد', cancelledBy: 'admin' }, { supplierReturnReversal: true });
 
       expect(vaultService.addSystemEntry).not.toHaveBeenCalled();
     });
@@ -518,6 +518,21 @@ describe('TransactionsService (integration with mocks)', () => {
       await expect(
         service.cancel('tx-return-3', { cancelReason: 'x', cancelledBy: 'admin' }),
       ).rejects.toThrow(BadRequestException);
+      expect(vaultService.addSystemEntry).not.toHaveBeenCalled();
+    });
+
+    // The entry belongs to its supplier return: only «عكس المرتجع» (which reverses the ledger and
+    // the invoice offsets first) may cancel it, and nobody may edit it.
+    it('refuses a direct cancel, a cancel request and an edit of a supplier-return entry', async () => {
+      const tx: any = buildSaleTransaction({ _id: 'tx-return-4', type: 'مرتجع مشتريات', ref: '9004-SRET', total: 0, cancelled: false });
+      tx.save = jest.fn();
+      txModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(tx) });
+      const locked = expect.objectContaining({ response: expect.objectContaining({ code: 'SUPPLIER_RETURN_ENTRY_LOCKED' }) });
+      await expect(service.cancel('tx-return-4', { cancelReason: 'x', cancelledBy: 'admin' })).rejects.toEqual(locked);
+      await expect(service.requestCancel('tx-return-4', 'x', 'staff')).rejects.toEqual(locked);
+      await expect(service.update('tx-return-4', { notes: 'x', total: 1220 } as any, 'admin', '', 'admin')).rejects.toEqual(locked);
+      expect(tx.save).not.toHaveBeenCalled();
+      expect(txModel.findByIdAndUpdate).not.toHaveBeenCalled();
       expect(vaultService.addSystemEntry).not.toHaveBeenCalled();
     });
   });
