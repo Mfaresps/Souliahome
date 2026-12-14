@@ -145,3 +145,27 @@ body.dark-mode{
 /* The table scrolls inside its card when the window is narrow; it must never widen the page. */
 #page-inventory,#inv-panel-list,#inv-panel-list .table-card{min-width:0;max-width:100%}
 #inv-panel-list .table-card>.overflow-x{max-width:100%;overflow-x:auto}
+
+/* Settling lost pieces against a count (Dec 14, 2026) */
+.invo-lost-note{color:var(--text)!important}
+.lrc{display:flex;flex-direction:column;gap:12px}
+.lrc-body{display:flex;flex-direction:column;gap:8px}
+.lrc-product{margin:0;font-size:.9rem}
+.lrc-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.lrc-facts div{border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--surface2,var(--bg-alt))}
+.lrc-facts dt{font-size:.72rem;color:var(--muted)}
+.lrc-facts dd{margin:2px 0 0;font-size:1.05rem;font-weight:600;font-variant-numeric:tabular-nums}
+.lrc-codes{margin:0;font-size:.76rem;color:var(--muted)}
+.lrc-label{font-size:.8rem;font-weight:600;margin-top:4px}
+.lrc-input{width:100%;box-sizing:border-box}
+.lrc-hint{margin:0;font-size:.74rem;color:var(--muted)}
+.lrc-result{font-size:.82rem;border-radius:8px}
+.lrc-result:empty{display:none}
+.lrc-result ul{margin:0;padding:10px 12px;padding-inline-start:28px;display:flex;flex-direction:column;gap:4px}
+.lrc-result.is-ok{background:var(--primary-pale,#e8f5ee);color:var(--text)}
+.lrc-result.is-bad{background:#fdecec;color:#a61b1b;padding:10px 12px}
+body.dark-mode .lrc-result.is-bad{background:#3a1515;color:#f3a5a5}
+.lrc-err{margin:0;color:#c62828;font-size:.8rem}
+.lrc-err[hidden]{display:none}
+.lrc-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
+@media (max-width:520px){.lrc-facts{grid-template-columns:1fr}}

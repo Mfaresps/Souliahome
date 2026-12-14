@@ -109,6 +109,14 @@ export class InventoryMovement {
    */
   @Prop({ type: Object, default: null })
   unidentified: Record<string, unknown> | null;
+
+  /**
+   * Lost pieces settled against a physical count (Dec 14, 2026): {shelfCount, underReview, lostOpen,
+   * insideBalance, absorbedUnitIds}. `qtyDelta` = −insideBalance; the absorbed pieces had already left
+   * the balance, so they were closed with no stock movement. null = any other adjustment.
+   */
+  @Prop({ type: Object, default: null })
+  lostReconcile: Record<string, unknown> | null;
 }
 
 export const InventoryMovementSchema = SchemaFactory.createForClass(InventoryMovement);

@@ -1,4 +1,23 @@
-import { IsString, IsNotEmpty, IsNumber, NotEquals, IsOptional, IsArray, ArrayMaxSize, MaxLength, IsBoolean } from 'class-validator';
+import { IsString, IsNotEmpty, IsNumber, NotEquals, IsOptional, IsArray, ArrayMaxSize, MaxLength, IsBoolean, IsInt, Min } from 'class-validator';
+
+/** Settle a product's open lost pieces against a physical count of the shelf. */
+export class LostReconcileDto {
+  @IsString() @IsNotEmpty()
+  readonly productId: string;
+
+  @IsOptional() @IsString()
+  readonly warehouseCode?: string;
+
+  /** Sound pieces of this product counted on the shelf (not packed for orders, not under review). */
+  @IsInt() @Min(0)
+  readonly shelfCount: number;
+
+  @IsString() @IsNotEmpty() @MaxLength(300)
+  readonly reason: string;
+
+  @IsString() @MaxLength(120)
+  readonly requestKey: string;
+}
 
 export class AdjustInventoryDto {
   @IsOptional() @IsString()

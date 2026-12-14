@@ -39,6 +39,7 @@
     if (!prelabels && checkbox.checked && prior) prior.checked = false;
     details.hidden = !checkbox.checked; checkbox.setAttribute('aria-expanded', String(checkbox.checked));
     details.querySelectorAll('input').forEach(input => { input.disabled = !checkbox.checked; });
+    if (prefix === 'tx') window.PurchaseScanReceive?.render?.(); // an edited invoice's lines say whether new pieces get barcodes
   };
   window.readPrelabelChoice = prefix => document.getElementById((prefix || 'conv') + '-prelabels')?.checked === true;
   window.readPurchaseReceiptTracking = function (prefix = 'conv') {

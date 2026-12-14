@@ -1245,27 +1245,39 @@ body.dark-mode .history-detail-item.removed{background:rgba(248,113,113,.08)}
 .eh-by{font-size:.72rem;color:var(--muted);margin-top:2px}
 .eh-changes{display:flex;flex-direction:column;gap:5px;margin-top:7px;list-style:none;padding:0}
 /* صفّ التغيير: العنوان يسار/يمين حسب الاتجاه، والقيمتان عمودان ثابتان. */
-.eh-chg{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;
+.eh-chg{display:grid;grid-template-columns:minmax(0,1fr) var(--eh-col,8.75rem) var(--eh-col,8.75rem);align-items:center;gap:8px;
   background:var(--bg-alt);border:1px solid var(--border);border-radius:8px;padding:5px 9px;font-size:.76rem}
 .eh-chg-lbl{color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.eh-val{unicode-bidi:isolate;font-variant-numeric:tabular-nums;white-space:nowrap;
-  padding:1px 7px;border-radius:5px;font-weight:600}
+.eh-val{unicode-bidi:isolate;font-variant-numeric:tabular-nums;white-space:nowrap;justify-self:center;max-width:100%;
+  overflow:hidden;text-overflow:ellipsis;padding:1px 7px;border-radius:5px;font-weight:600}
 .eh-val.is-before{color:var(--muted);background:rgba(0,0,0,.05);text-decoration:line-through;text-decoration-thickness:1px;opacity:.85}
 .eh-val.is-after{color:#047857;background:rgba(16,185,129,.12)}
 body.dark-mode .eh-val.is-before{background:rgba(255,255,255,.07)}
 body.dark-mode .eh-val.is-after{color:#6ee7b7;background:rgba(52,211,153,.14)}
 /* سطر لا يحمل قيمتين (إضافة/حذف صنف) يمتدّ على العرض كاملاً. */
 .eh-chg.is-note{grid-template-columns:1fr}
-.eh-chg.is-note .eh-chg-lbl{white-space:normal;color:var(--text)}
+.eh-chg.is-note .eh-chg-lbl{white-space:normal;color:var(--text);line-height:1.6}
+.eh-chg.is-note .eh-note-ic{display:inline-flex;vertical-align:-2px;margin-inline-end:5px;color:var(--muted)}
+.eh-chg.is-note.is-removed .eh-note-ic{color:#b91c1c}
+.eh-chg.is-note.is-added .eh-note-ic{color:#047857}
+body.dark-mode .eh-chg.is-note.is-removed .eh-note-ic{color:#f87171}
+body.dark-mode .eh-chg.is-note.is-added .eh-note-ic{color:#6ee7b7}
+.eh-chg.is-note .eh-note-meta{color:var(--muted);white-space:nowrap}
+.eh-chg.is-note .eh-note-meta bdi{font-variant-numeric:tabular-nums}
 .eh-empty{color:var(--muted);font-size:.75rem;margin-top:6px}
 /* العناوين تُكتب مرّة فوق أول صف تغيير في كل قيد، لا على كل سطر. */
-.eh-cols{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;padding:0 9px 2px;
-  font-size:.65rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.eh-cols{display:grid;grid-template-columns:minmax(0,1fr) var(--eh-col,8.75rem) var(--eh-col,8.75rem);gap:8px;padding:0 10px 2px;
+  font-size:.68rem;font-weight:600;color:var(--muted)}
+.eh-cols span{text-align:center}
+.eh-changes>.eh-cols{margin:2px 0 -2px;background:none;border:0}
 .eh-cols span:first-child{visibility:hidden}
+html:not([lang="ar"]) .eh-cols{text-transform:uppercase;letter-spacing:.4px}
 @media(max-width:520px){
-  .eh-chg{grid-template-columns:1fr;gap:4px}
-  .eh-cols{display:none}
-  .eh-chg-lbl{white-space:normal}
+  .eh-chg{grid-template-columns:1fr 1fr;gap:4px 8px}
+  .eh-chg-lbl{grid-column:1/-1;white-space:normal}
+  .eh-chg.is-note{grid-template-columns:1fr}
+  .eh-cols{grid-template-columns:1fr 1fr}
+  .eh-cols span:first-child{display:none}
 }
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1300;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .2s}
 .modal-overlay.active{opacity:1;pointer-events:auto}
@@ -28359,6 +28371,8 @@ const TRANSLATIONS = {
   txAddInvoiceLink:{ar:'إضافة رابط فاتورة',en:'Add invoice link'},
   txInvoiceLinkHint:{ar:'أدخل رابطاً مباشراً لكل صورة فاتورة — ستظهر جميعها في تفاصيل عملية الشراء',en:'Enter a direct link for each invoice image — all will appear in the purchase details'},
   txPaymentAccount:{ar:'حساب الدفع (السحب من)',en:'Payment Account (Withdraw From)'},
+  txAccountChoose:{ar:'— اختر الخزنة —',en:'— Choose the vault —'},
+  txAccountRequired:{ar:'اختر الخزنة التي يُدفع منها العربون',en:'Choose the vault the deposit is paid from'},
   txPaymentAccountHint:{ar:'حساب الخزنة الذي سيتم خصم العربون منه',en:'The vault account the deposit will be deducted from'},
   txDepositAdvance:{ar:'العربون (دفعة مقدمة)',en:'Deposit (Advance Payment)'},
   txDepositAdvanceHint:{ar:'اتركه 0 لاعتبار الكل ديناً للمورد — أدخل المبلغ المدفوع من الخزنة الآن',en:'Leave it 0 to consider the full amount as debt to the supplier — enter the amount paid from the vault now'},
@@ -29762,7 +29776,7 @@ const TRANSLATIONS = {
   ivCmtSave:{ar:'حفظ',en:'Save'},
   // Edit history (buildInvEditHistorySection)
   ivEditHistory:{ar:'سجل التعديلات',en:'Edit History'},
-  ivEditNoChanges:{ar:'لا توجد تغييرات مسجلة',en:'No recorded changes'},
+  ivEditNoChanges:{ar:'حُفظ دون تغيير في البيانات',en:'Saved without changing any data'},
   ivEditEmpty:{ar:'(فارغ)',en:'(empty)'},
   ivEditNth:{ar:'التعديل {n}',en:'Edit {n}'},
   ivEditedBy:{ar:'عدّل: {v}',en:'Edited by: {v}'},
@@ -33817,7 +33831,7 @@ function _navSnapshot(page, url = location.href) {
   const fields = active ? [...active.querySelectorAll('input[id],select[id]')]
     .filter(el => /search|filter|query|date|sort|period|view-mode|(?:^|[-_])(?:from|to)(?:$|[-_])/i.test(el.id) && el.type !== 'password')
     .map(el => ({ id: el.id, value: el.value, checked: el.type === 'checkbox' ? el.checked : undefined })) : [];
-  snap.restoreDom = () => fields.forEach(field => {
+  snap.restoreDom = () => (page === 'transaction' && typeof _txEdit !== 'undefined' && _txEdit) ? null : fields.forEach(field => {
     const el = document.getElementById(field.id);
     if (el) { el.value = field.value; if (field.checked !== undefined) el.checked = field.checked; }
   });
@@ -33964,7 +33978,12 @@ function _navConfirmTarget(page, proceed) {
     _prdConfirmDiscard().then(ok => { if (ok) proceed(); });
     return;
   }
-  if (currentPage === 'transaction' && txDirty && page !== 'transaction') {
+  // Edit mode of the purchase page: its own question (no drafts for an edit).
+  if (currentPage === 'transaction' && _txEdit && _txEditDirty()) {
+    _txEditConfirmLeave().then(ok => { if (ok) { if (_txEdit) _txEdit.leaving = true; txDirty = false; proceed(); } });
+    return;
+  }
+  if (currentPage === 'transaction' && !_txEdit && txDirty && page !== 'transaction') {
     _pendingNavPage = { page, updateHash: false, onConfirm: proceed };
     const overlay = qs('#tx-dirty-overlay');
     if (overlay) overlay.style.display = 'flex';
@@ -36639,6 +36658,8 @@ async function showApp() {
     currentProductId = _pid && _pid !== 'new' ? _pid : ''; _prdDraft = null;
     navigateTo('product', false); return;
   }
+  // #<transaction>/edit/{id} — the purchase page reopens in edit mode (takes the edit lock again); refused → the log.
+  { const _eid = _txEditRouteId(_rawHash); if (_eid) { _txEditOpenFromRoute(_eid); return; } }
   // Both category sub-routes require categories-view — without the check, a staff member
   // with no categories perm could reach the profile pages by pasting the hash.
   if (_hashPage === 'collection-profile' && canViewCategories()) {
@@ -41583,7 +41604,7 @@ window.SouliaNavigation?.install({
   snapshot: _navSnapshot,
   allowed: (page, url) => _canAccessPage(page, (window.SouliaRoute?.hashOf(url) ?? new URL(url, location.href).hash)),
   safe: () => '#' + _pageSlug(findFirstAllowedPage()),
-  dirty: page => currentPage === 'transaction' && txDirty && page !== 'transaction',
+  dirty: page => currentPage === 'transaction' && (_txEdit ? _txEditDirty() : txDirty && page !== 'transaction'),
   confirm: _navConfirmTarget,
   changed: () => { if (currentUser) syncNavBackButtons(); },
 });
@@ -41670,6 +41691,11 @@ function navigateTo(page, updateHash = true) {
     updateHash = false;
   }
   if (!_requirePageAccess(page)) return;
+  if (page === 'transaction' && currentPage === 'transaction' && _txEdit && updateHash) {
+    const ed = _txEdit, go = () => { if (_txEdit !== ed) return; ed.leaving = true; _txEditExit(); history.pushState(null, '', '#' + _pageSlug('transaction')); };
+    if (_txEditDirty()) _txEditConfirmLeave().then(ok => { if (ok) go(); }); else go();
+    return;
+  }
   _navCancelPending(page);
   const resumeTransaction = page === 'transaction' && !pendingMovementReturn && _canResumeTransactionPage();
   const needsTransactionIndex = _transactionDependentPages.has(page) && !resumeTransaction;
@@ -41746,8 +41772,13 @@ function navigateTo(page, updateHash = true) {
     _prdConfirmDiscard().then(ok => { if (ok) navigateTo(page, updateHash); });
     return;
   }
+  // Leaving the purchase page in edit mode with unsaved changes asks first (no drafts for an edit).
+  if (currentPage === 'transaction' && _txEdit && page !== 'transaction' && _txEditDirty()) {
+    _txEditConfirmLeave().then(ok => { if (ok) { if (_txEdit) _txEdit.leaving = true; txDirty = false; navigateTo(page, updateHash); } });
+    return;
+  }
   // Warn if leaving transaction page with unsaved changes
-  if (currentPage === 'transaction' && txDirty && page !== 'transaction') {
+  if (currentPage === 'transaction' && !_txEdit && txDirty && page !== 'transaction') {
     _pendingNavPage = { page, updateHash };
     const overlay = qs('#tx-dirty-overlay');
     if (overlay) { overlay.style.display = 'flex'; }
@@ -41774,6 +41805,8 @@ function navigateTo(page, updateHash = true) {
 function _doNavigateTo(page, updateHash = true) {
   if (!_requirePageAccess(page)) return;
   if (currentPage === 'complaint-detail' && page !== currentPage) window.ComplaintFlow?.leave();
+  // Leaving the purchase page in edit mode: release the edit lock and give the page back to new transactions.
+  if (currentPage === 'transaction' && page !== 'transaction' && _txEdit) _txEditExit();
   window.SouliaLoading?.clearRoute();
   _navCancelPending(page);
   // A .fx-sort-menu left open is portaled onto <body> while open (see _positionFxMenu) —
@@ -41894,6 +41927,13 @@ function _routeCurrentHash() {
     _stgConfirmLeave().then(ok => { if (ok) { history.replaceState(null, '', target); _routeCurrentHash(); } });
     return;
   }
+  // Browser Back/Forward off an edited purchase invoice with changes: same question as every other exit.
+  if (currentPage === 'transaction' && _txEdit && _txEditDirty() && (window.SouliaRoute?.hash ?? location.hash) !== _txEditHash(_txEdit.id)) {
+    const target = location.href, ed = _txEdit;
+    history.pushState(null, '', _txEditHash(ed.id));
+    _txEditConfirmLeave().then(ok => { if (ok && _txEdit === ed) { ed.leaving = true; txDirty = false; history.replaceState(null, '', target); _routeCurrentHash(); } });
+    return;
+  }
   const canonicalHash = _canonicalWarehouseHash((window.SouliaRoute?.hash ?? location.hash));
   if (canonicalHash !== (window.SouliaRoute?.hash ?? location.hash)) history.replaceState(history.state, '', canonicalHash);
   if (!(window.SouliaRoute?.hash ?? location.hash) || (window.SouliaRoute?.hash ?? location.hash) === '#') {
@@ -41912,6 +41952,9 @@ function _routeCurrentHash() {
     currentProductId = _pid && _pid !== 'new' ? _pid : ''; _prdDraft = null;
     _doNavigateTo('product', false); return;
   }
+  { const _eid = _txEditRouteId(_rawHash); if (_eid) { _txEditOpenFromRoute(_eid); return; } }
+  // Back/forward from an edit to the plain purchase page: leave edit mode (same page id, so _doNavigateTo would not).
+  if (_txEdit && _hashPage === 'transaction') _txEditExit();
   // Same categories-view gate as the boot-time deep-link branches above.
   if (_hashPage === 'collection-profile' && canViewCategories()) {
     const _colId = _rawHash.split('/')[1];
@@ -42054,7 +42097,7 @@ window.addEventListener('beforeunload', (e) => {
   return '';
 });
 // نموذج المعاملة — الحارس الوحيد الذي كان له علم جاهز.
-registerUnsavedGuard('transaction', () => currentPage === 'transaction' && txDirty);
+registerUnsavedGuard('transaction', () => currentPage === 'transaction' && !_txEdit && txDirty);
 window.registerUnsavedGuard = registerUnsavedGuard;
 window.unregisterUnsavedGuard = unregisterUnsavedGuard;
 window.allowUnload = allowUnload;
@@ -42097,7 +42140,7 @@ function handleHashChange(event) {
 window.addEventListener('hashchange', handleHashChange);
 
 window.addEventListener('pagehide', () => {
-  if (currentPage === 'transaction') {
+  if (currentPage === 'transaction' && !_txEdit) {
     try {
       const snap = serializeTxForm();
       if (_draftHasContent(snap)) {
@@ -45781,11 +45824,11 @@ function initTxPage() {
 }
 
 function setTxType(type, opts) {
-  if (type === 'مشتريات' && !hasPerm('purchase-create')) {
+  if (type === 'مشتريات' && !opts?.forEdit && !hasPerm('purchase-create')) {
     toast('ليس لديك صلاحية إنشاء عملية شراء', true);
     return;
   }
-  if (type === 'مشتريات' && !opts?.skipPurchaseLock && !isAdmin() && !purchaseUnlocked) {
+  if (type === 'مشتريات' && !opts?.forEdit && !opts?.skipPurchaseLock && !isAdmin() && !purchaseUnlocked) {
     unlockPurchaseType();
     return;
   }
@@ -45979,7 +46022,7 @@ function renderTxFields() {
         </div>
       </div>
       <div id="tx-invoice-imgs-list" class="pf-imgs-list"></div>
-      <div class="form-group pf-account"><label>${t('txPaymentAccount')} *</label><select id="tx-account"><option value="كاش">${t('paymentMethodCash')}</option><option value="فودافون كاش">${t('paymentMethodVodafoneCash')}</option><option value="Instapay">${t('paymentMethodInstapay')}</option><option value="تحويل بنكي">${t('paymentMethodBankTransfer')}</option></select></div>
+      <div class="form-group pf-account"><label>${t('txPaymentAccount')}</label><select id="tx-account" onchange="const e=qs('#err-account');if(e)e.textContent=''"><option value="" selected>${t('txAccountChoose')}</option><option value="كاش">${t('paymentMethodCash')}</option><option value="فودافون كاش">${t('paymentMethodVodafoneCash')}</option><option value="Instapay">${t('paymentMethodInstapay')}</option><option value="تحويل بنكي">${t('paymentMethodBankTransfer')}</option></select><div class="field-error" id="err-account"></div></div>
       <div class="form-group pf-deposit"><label>${t('txDepositAdvance')}</label><input type="text" inputmode="numeric" id="tx-deposit" value="0" min="0" oninput="this.value=this.value.replace(/[^0-9]/g,'');calcTxSummary()" onkeydown="if(event.key==='.'||event.key===',')event.preventDefault()" placeholder="0"><div class="field-hint" id="tx-deposit-hint">${t('txDepositAdvanceHint')}</div><div id="tx-debt-ack-row" style="display:none;margin-top:10px;padding:10px 12px;background:rgba(168,107,31,.08);border:1px dashed var(--orange);border-radius:8px;align-items:flex-start;gap:8px"><input type="checkbox" id="tx-debt-ack" style="margin-top:3px;accent-color:var(--orange);width:16px;height:16px;flex-shrink:0"><label for="tx-debt-ack" style="font-size:.8rem;color:var(--text);line-height:1.5;cursor:pointer">${t('txDebtAckLabel')}</label></div></div>
       <div class="form-group pf-credit" id="tx-credit-row" style="display:none;grid-column:1/-1;background:rgba(16,185,129,.08);border:1px dashed var(--green);border-radius:8px;padding:10px 12px">
         <label style="margin-bottom:6px">${t('txSupplierCreditLabel')}</label>
@@ -48563,6 +48606,7 @@ function _updatePurchaseDebtState(dep, total, depositHasError) {
 }
 
 function calcTxSummary() {
+  if (typeof _txEdit !== 'undefined' && _txEdit) _txEditSyncSoon(); // edit mode: the save button follows the real changes
   if (txType === 'مرتجع') {
     const sumEl = qs('#tx-summary');
     if (sumEl) sumEl.innerHTML = '';
@@ -48691,9 +48735,11 @@ function calcTxSummary() {
         ${purErrMsg}
       </div>`;
     } else {
-      paymentRows = `<div class="row"><span>${t('txDepositNowRow')}</span><span class="text-red" style="display:flex;align-items:center;gap:4px">${acctBadge}- ${fmtJ(dep)}</span></div>`;
+      paymentRows = dep > 0
+        ? `<div class="row"><span>${t('txDepositNowRow')}</span><span class="text-red" style="display:flex;align-items:center;gap:4px">${acctBadge}${fmtJSigned(dep, '−')}</span></div>`
+        : `<div class="row"><span>${t('txDepositNowRow')}</span><span style="color:var(--muted)">${fmtJ(0)}</span></div>`;
       if (creditApplied > 0) {
-        paymentRows += `<div class="row"><span>${t('txSumSupplierCreditUsed')}</span><span class="text-green">- ${fmtJ(creditApplied)}</span></div>`;
+        paymentRows += `<div class="row"><span>${t('txSumSupplierCreditUsed')}</span><span class="text-green">${fmtJSigned(creditApplied, '−')}</span></div>`;
       }
       paymentRows += rem > 0
         ? `<div class="row"><span>${t('txRemainingSupplierRow')}</span><span class="text-orange">${fmtJ(rem)}</span></div>`
@@ -48710,7 +48756,7 @@ function calcTxSummary() {
     : '';
 
   qs('#tx-summary').innerHTML = `
-    <div class="tx-summary-hd">${typeIcon}<h4>${t('txSummaryTitlePrefix')} — ${typeLabel}</h4></div>
+    <div class="tx-summary-hd${_txEdit ? ' is-edit' : ''}">${_txEdit ? `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>` : typeIcon}<h4>${_txEdit ? `${esc(currentLang === 'en' ? 'Edit purchase' : 'تعديل مشتريات')}${_txEdit.tx.ref ? ` <bdi>#${esc(_txEdit.tx.ref)}</bdi>` : ''}` : `${t('txSummaryTitlePrefix')} — ${typeLabel}`}</h4>${_txEdit ? `<span class="tx-edit-mode">${esc(currentLang === 'en' ? 'Edit mode' : 'وضع تعديل')}</span>` : ''}</div>
     <div class="tx-summary-body">
       <div class="row sum-items-toggle" onclick="toggleSummaryItems()" style="cursor:pointer">
         <span class="sum-toggle-label" style="display:flex;align-items:center;gap:5px;transition:color .15s">
@@ -50290,6 +50336,11 @@ function validateTx() {
       const purEffectiveDiscount = getEffectiveDiscount();
       const purTotal = Math.max(0, purItemsTotal - purEffectiveDiscount);
       if (purDeposit > purTotal) { toast('العربون لا يمكن أن يتجاوز إجمالي الفاتورة بعد الخصم', true); valid = false; }
+      else if (purDeposit > 0 && !qs('#tx-account')?.value) {
+        // no default vault: a deposit leaves the vault the user chose, never «كاش» by default
+        const el = qs('#err-account'); if (el) el.textContent = t('txAccountRequired');
+        toast(t('txAccountRequired'), true); valid = false;
+      }
       else {
         // Supplier credit counts as payment — mirror calcTxSummary/saveTx. Without this,
         // an invoice fully covered by credit (deposit 0, remaining 0) still demanded the
@@ -50338,6 +50389,7 @@ function validateTx() {
    الكلمة على كل سطر مش معلومة، هي ضوضاء. لو رجع المُنتقي، رجّع الشارة معاه. */
 const CMT_DEFAULT_TYPE = 'عام';
 function addTxComment() {
+  if (_txEdit) return _txEditAddComment();
   const text = qs('#tx-comment-text')?.value?.trim();
   /* ⚠ مفيش مُنتقي نوع في الفورم — `#tx-comment-type` اتشال والقراءة فضلت،
      فـqs بترجع null و`.value` كانت بترمي TypeError قبل ما يوصل للـpush:
@@ -50502,6 +50554,7 @@ let _pendingHighValueOtpAmount = 0;
 let _pendingPurchaseOtpId = '';
 
 async function saveTx() {
+  if (_txEdit) return _txEditSave(); // edit mode of the purchase page: the edit path
   if (txType === 'مشتريات') {
     try { if (window.hasPendingManualPurchaseReceipt?.()) { window.resumeManualPurchaseReceipt(); return; } }
     catch (error) { toast(error.message, true); return; }
@@ -50613,7 +50666,7 @@ async function saveTx() {
         shippingGov: (qs('#tx-city')?.dataset?.gov || '').trim(),
         shippingBostaCity: (qs('#tx-city')?.dataset?.bostaEn || '').trim() });
     } else if (txType === 'مشتريات') {
-      const account = qs('#tx-account')?.value || 'كاش';
+      const account = qs('#tx-account')?.value || ''; // chosen by the user; empty when nothing is paid now
       const paidNow = deposit; // already capped above
       const creditApplied = Math.min(Number(qs('#tx-credit-apply')?.value) || 0, window._txSupplierCredit || 0, Math.max(0, total - paidNow));
       const purRemaining = Math.max(0, total - paidNow - creditApplied);
@@ -51357,6 +51410,7 @@ function _findDuplicateDraft(snap) {
  * Returns the draft id synchronously (optimistic); server write happens async.
  */
 function saveDraft(showToast) {
+  if (_txEdit) return null; // an edit of a saved invoice is never a draft
   const snap = serializeTxForm();
   if (!_draftHasContent(snap)) {
     if (showToast) toast('لا يوجد محتوى لحفظه — أضف صنفاً أو املأ بياناً واحداً على الأقل', true);
@@ -57604,14 +57658,14 @@ function _buildEditInvoiceImages(tx) {
     ? tx.invoiceImages : (tx.invoiceImageUrl ? [tx.invoiceImageUrl] : []);
   return `
     <div class="form-group" style="grid-column:1/-1">
-      <label>فواتير المورد <span style="font-weight:400;color:var(--muted)">(اختياري)</span></label>
+      <label>${currentLang === 'en' ? 'Supplier invoices' : 'فواتير المورد'} <span style="font-weight:400;color:var(--muted)">${currentLang === 'en' ? '(optional)' : '(اختياري)'}</span></label>
       <div id="edit-tx-invoice-imgs-list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:8px">
         ${imgs.map(u => _buildEditInvoiceImgRowHtml(u)).join('')}
       </div>
       <div class="inv-up-actions"><button type="button" class="inv-up-btn" onclick="InvoiceImageUpload.pick(u => _addEditInvoiceImgRow(u, true))"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg><span>${currentLang === 'en' ? 'Upload invoice photo' : 'رفع صورة الفاتورة'}</span></button>
       <button type="button" onclick="_addEditInvoiceImgRow()" style="display:flex;align-items:center;gap:6px;padding:7px 14px;border:1.5px dashed var(--border);border-radius:8px;background:none;color:var(--muted);cursor:pointer;font-size:.83rem;transition:border-color .15s,color .15s" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--primary)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--muted)'">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        إضافة رابط فاتورة
+        ${currentLang === 'en' ? 'Add invoice link' : 'إضافة رابط فاتورة'}
       </button></div>
     </div>`;
 }
@@ -57724,14 +57778,18 @@ function _editPurchasePriceTag(p) {
 
 async function openEditMovement(id) {
   // Param renamed off `t` — it would shadow the global t() translator for the whole callback.
-  const index = transactions.findIndex(x => x._id === id); if (index < 0) return;
+  // A purchase may be opened from its own link (#<transaction>/edit/<id>) while it is not in the in-memory page
+  // of transactions — it is then edited from the record read below (_editTx falls back to it).
+  const index = transactions.findIndex(x => x._id === id);
+  if (index < 0 && !_txEditRouteOpening) return;
   // The list is a summary. Start an edit from the authoritative full record.
   let tx;
   document.body.classList.add('etx-opening');
   try {
     tx = await api(`/transactions/${id}`);
     if (!tx || String(tx._id) !== String(id)) throw new Error(t('loadFailedTitle'));
-    transactions[index] = tx;
+    if (index >= 0) transactions[index] = tx;
+    else if (tx.type !== 'مشتريات') return;
   } catch (error) {
     toast(error.message || t('loadFailedTitle'), true);
     return;
@@ -57868,6 +57926,9 @@ async function openEditMovement(id) {
       <input type="hidden" id="edit-tx-discount-code" value="${tx.discountCode || ''}">
       <input type="hidden" id="edit-tx-discount-code-type" value="${tx.discountCodeType || ''}">`;
 
+  // A supplier invoice is edited on its own page, laid out like the new-purchase form — not in a window.
+  if (isPurchase && _txEditCanUsePage()) { _txEditStart(id, tx); return; }
+
   openModal(`
     <div class="edit-tx-modal">
     <h3 class="edit-tx-modal-header">${t('ivEditTx')} ${isPurchase ? `(${t('txPurchases')})` : ''}${tx.ref ? `<span class="edit-tx-ref-badge">#${esc(tx.ref)}</span>` : ''}</h3>
@@ -57957,6 +58018,366 @@ async function openEditMovement(id) {
     _editOpenBaseline = _editCurrentTotals(id);
     requestAnimationFrame(() => qs('#modal-content.edit-tx-modal-host')?.classList.add('etx-ready'));
   }, 80);
+}
+/* ══ تعديل فاتورة مشتريات على صفحة الشراء نفسها (#<transaction>/edit/<id>) — owner, Dec 14, 2026 ══════════════
+   No page or design of its own: the new-purchase page (#page-transaction) opens in EDIT MODE, filled with the
+   invoice — the same fields, lists, buttons, item rows, product picker, discount, «باركود القطع» options and scan
+   window. Save goes through the edit path (_saveEditMovementImpl: change list + confirm, staff approval request,
+   vault, the server's edit lock): the page's values are handed to it through hidden #edit-tx-* fields
+   (#tx-edit-bridge). After a direct save, labels scanned in «مسح QR المطبوع» are linked to the invoice, and pieces
+   added without a label get barcodes when «مستلمة سليمة / مسح» was chosen. */
+let _txEdit = null;          // { id, tx, oldQty: Map(productId → qty) }
+let _txEditRouteOpening = false;
+const _txEditL = (ar, en) => (currentLang === 'en' ? en : ar);
+window._txEditActive = () => !!_txEdit;
+/* «Changed» = the page differs from the saved invoice — not «something was typed». A change undone is no change: no save
+   button, no question when leaving. `leaving` is set once the user agreed to discard, so the exit is not asked twice. */
+function _txEditSnapshot() {
+  const v = sel => String(qs(sel)?.value ?? '').trim();
+  return JSON.stringify({
+    items: txItems.filter(it => it.productId).map(it => [it.lineId || '', String(it.productId), Number(it.qty) || 0, Number(it.price) || 0,
+      (it._prelabelScans || []).map(x => x.id).join(','), it.offerRemoved ? 1 : 0]),
+    sup: v('#tx-supplier'), ref: v('#tx-ref'), acc: v('#tx-account'), dep: Number(v('#tx-deposit')) || 0,
+    date: v('#tx-transaction-date'), note: v('#tx-inv-note'),
+    imgs: qsa('#tx-invoice-imgs-list .invoice-img-url').map(i => i.value.trim()).filter(Boolean),
+    codes: (txAppliedCodes || []).map(c => c.id), md: [Number(txManualDiscount) || 0, txManualDiscountType || 'fixed'],
+  });
+}
+function _txEditDirty() { return !!_txEdit && !_txEdit.leaving && currentPage === 'transaction' && !!_txEdit.baseline && _txEditSnapshot() !== _txEdit.baseline; }
+window._txEditChanged = () => _txEditDirty();
+/* Save button only when something really changed (class on the page); kept in step after every input / click. */
+function _txEditSync() {
+  const ed = _txEdit; if (!ed) return;
+  const dirty = _txEditDirty();
+  txDirty = dirty;
+  qs('#page-transaction')?.classList.toggle('is-tx-edit-dirty', dirty);
+  if (window.PurchaseScanReceive?.workspaceOpen?.() && ed._wsDirty !== dirty) { ed._wsDirty = dirty; window.PurchaseScanReceive.render?.(); }
+}
+let _txEditSyncRaf = 0;
+function _txEditSyncSoon() { if (!_txEdit || _txEditSyncRaf) return; _txEditSyncRaf = requestAnimationFrame(() => { _txEditSyncRaf = 0; _txEditSync(); }); }
+function _txEditWatch() {
+  const page = qs('#page-transaction');
+  if (!page || page._txEditWatched) return;
+  page._txEditWatched = true;
+  const mark = e => { if (!_txEdit) return; if (e.isTrusted) _txEdit.touched = true; _txEditSyncSoon(); };
+  ['input', 'change', 'click', 'keyup'].forEach(type => page.addEventListener(type, mark));
+  // photos finish uploading later (the link is written without an event); the receiving window lives outside the page
+  new MutationObserver(() => _txEditSyncSoon()).observe(page, { subtree: true, childList: true, attributes: true, attributeFilter: ['value'] });
+  document.addEventListener('click', e => { if (_txEdit && e.target.closest?.('#psr-ws')) _txEditSyncSoon(); });
+}
+function _txEditCanUsePage() { return _canAccessPage('transaction'); }
+function _txEditHash(id) { return '#' + _pageSlug('transaction') + '/edit/' + encodeURIComponent(id); }
+function _txEditStart(id, tx) {
+  // A new transaction being typed on the page is kept as a draft, never thrown away.
+  if (!_txEdit && txDirty && typeof saveDraft === 'function' && saveDraft(false)) toast(t('draftSaved'));
+  _txEdit = { id, tx, oldQty: new Map() };
+  for (const it of tx.items || []) {
+    const pid = _txEditProductId(it);
+    if (pid) _txEdit.oldQty.set(pid, (_txEdit.oldQty.get(pid) || 0) + (Number(it.qty) || 0));
+  }
+  const target = _txEditHash(id);
+  if ((window.SouliaRoute?.hash ?? location.hash) !== target) history.pushState(null, '', target);
+  _txRouteResetRequested = true;     // never resume a half-typed new form underneath
+  _doNavigateTo('transaction', false);
+  _txEditFill();
+  registerUnsavedGuard('tx-edit', _txEditDirty);
+  scrollTo(0, 0);
+}
+function _txEditProductId(it) {
+  const p = (it.productId && products.find(x => x._id === it.productId)) || (it.code && products.find(x => x.code === it.code)) || (it.name && products.find(x => x.name === it.name));
+  return p?._id || it.productId || '';
+}
+function _txEditFill() {
+  const ed = _txEdit; if (!ed) return;
+  const tx = ed.tx;
+  activeDraftId = null; renderActiveDraftPill?.();
+  window.PurchaseScanReceive?.reset();
+  setTxType('مشتريات', { forEdit: true });
+  // `_edit`: what the saved line already holds (barcodes read from the receipt below) — the scan module counts from it
+  txItems = (tx.items || []).map(it => ({ ...(it.lineId ? { lineId: it.lineId } : {}), productId: _txEditProductId(it), name: it.name || '', code: it.code || '',
+    qty: Number(it.qty) || 1, price: Number(it.price) || 0, ...(it.offerRemoved ? { offerRemoved: it.offerRemoved } : {}),
+    _edit: { oldQty: Number(it.qty) || 0, coded: 0, loaded: false } }));
+  _txEditLoadCodes(ed);
+  // discount: codes + manual, as the invoice stored them
+  txAppliedCodes = [];
+  if (tx.discountCodeId) {
+    const ids = tx.discountCodeId.split(',').filter(Boolean), codes = (tx.discountCode || '').split('+'), types = (tx.discountCodeType || '').split(',');
+    ids.forEach((cid, i) => { const s = (settings.discountCodes || []).find(c => c.id === cid); txAppliedCodes.push({ id: cid, code: codes[i] || cid, type: types[i] || 'fixed', value: s?.value || 0 }); });
+  }
+  txAppliedCodeId = ''; txAppliedCode = '';
+  if (tx.manualDiscount !== undefined && tx.manualDiscount !== null) { txManualDiscount = Number(tx.manualDiscount) || 0; txManualDiscountType = tx.manualDiscountType || 'fixed'; }
+  else { const items = (tx.items || []).reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0); txManualDiscount = Math.max(0, (Number(tx.discount) || 0) - _txCodesTotal(items)); txManualDiscountType = 'fixed'; }
+  txComments = (tx.comments || []).slice();
+  // fields
+  const sup = qs('#tx-supplier');
+  if (sup) {
+    const norm = v => String(v || '').trim().toLowerCase();
+    let opt = [...sup.options].find(o => tx.supplierId && o.dataset.id === String(tx.supplierId)) || [...sup.options].find(o => o.value && norm(o.value) === norm(tx.client));
+    if (!opt && tx.client) { opt = new Option(tx.client, tx.client); opt.dataset.id = tx.supplierId || ''; opt.dataset.phone = tx.phone || ''; sup.add(opt); }
+    if (opt) sup.value = opt.value;
+    const ph = qs('#tx-phone'); if (ph) ph.value = opt?.dataset.phone || (tx.phone ? cleanPastedPhone(tx.phone) : '');
+    _txLoadSupplierPrices(opt?.dataset.id || '');
+  }
+  if (qs('#tx-ref')) qs('#tx-ref').value = tx.ref || '';
+  // the vault matters only when money was paid from it: no deposit → «— اختر الخزنة —» like a new purchase
+  const acc = qs('#tx-account'), method = (Number(tx.deposit) || 0) > 0 ? String(tx.depMethod || tx.payment || '').trim() : '';
+  if (acc) { if (method && ![...acc.options].some(o => o.value === method)) acc.add(new Option(method, method)); acc.value = method; acc.dispatchEvent(new Event('change')); }
+  if (qs('#tx-deposit')) qs('#tx-deposit').value = String(Number(tx.deposit) || 0);
+  // supplier credit already applied to this invoice stays on it (the server keeps it); shown, not re-applied
+  window._txSupplierCredit = Number(tx.creditApplied) || 0;
+  if (qs('#tx-credit-apply')) qs('#tx-credit-apply').value = String(Number(tx.creditApplied) || 0);
+  qs('#tx-credit-row')?.style.setProperty('display', 'none');
+  const wh = qs('#tx-warehouse');
+  if (wh) {
+    const code = tx.warehouseCode || 'MAIN';
+    if (![...wh.options].some(o => o.value === code)) wh.add(new Option(window.SouliaWarehouses?.name?.(code) || code, code));
+    wh.value = code;
+    // shown, not changeable: a saved invoice moves warehouse only by a stock transfer (the server refuses it too)
+    const box = wh.closest('.wh-transaction-field');
+    // locked by the page's edit-mode class (CSS); an attribute here is cleared by other scripts
+    if (box) box.title = _txEditL('يُغيَّر المخزن بتحويل مخزني، لا من الفاتورة', 'The warehouse changes through a stock transfer, not the invoice');
+    window.SouliaWarehouses?.mount?.();
+  }
+  const imgs = Array.isArray(tx.invoiceImages) && tx.invoiceImages.length ? tx.invoiceImages : (tx.invoiceImageUrl ? [tx.invoiceImageUrl] : []);
+  if (qs('#tx-invoice-imgs-list')) { qs('#tx-invoice-imgs-list').innerHTML = ''; imgs.forEach(u => _addInvoiceImgRow(u)); }
+  if (qs('#tx-transaction-date')) qs('#tx-transaction-date').value = String(tx.transactionDate || tx.date || '').slice(0, 10);
+  if (qs('#tx-inv-note')) qs('#tx-inv-note').value = tx.notes || '';
+  ['#tx-track-units', '#tx-scan-receive'].forEach(s => { const c = qs(s); if (c?.checked) { c.checked = false; window.togglePurchaseReceiptFields?.('tx'); } });
+  renderTxItems(); calcTxSummary(); renderTxComments(); _refreshDiscBtnLock?.();
+  _txEditChrome(true);
+  txDirty = false;
+  ed.baseline = _txEditSnapshot();
+  _txEditWatch();
+  // controls that settle a tick later (date picker, dropdowns) must not read as an edit
+  setTimeout(() => { if (_txEdit === ed && !ed.touched) ed.baseline = _txEditSnapshot(); _txEditSync(); }, 0);
+}
+/* Barcodes each saved line already has (purchase receipt: `createdUnits`), matched by line id, else by code. Without the
+   read the lines say «reading…» and a failure says so — never «0 have a barcode». */
+async function _txEditLoadCodes(ed) {
+  let lines = null;
+  if (typeof hasPerm === 'function' && (hasPerm('inventory-units-view') || isAdmin())) {
+    try { lines = (await api('/inventory-units/purchases/receipts?' + new URLSearchParams({ page: '1', transactionId: ed.id, withCodes: '1' }))).receipts?.[0]?.lines || []; } catch (_) { lines = null; }
+  } else lines = [];
+  if (_txEdit !== ed) return;
+  for (const it of txItems) {
+    if (!it._edit) continue;
+    const code = String(it.code || '').trim();
+    const line = lines && (lines.find(l => it.lineId && l.lineId === it.lineId) || (lines.filter(l => String(l.sku || '').trim() === code).length === 1 ? lines.find(l => String(l.sku || '').trim() === code) : null));
+    // not readable (no permission, or the read failed): assume the saved pieces are as they were — never «without barcode»
+    it._edit.unknown = lines == null || !(hasPerm('inventory-units-view') || isAdmin());
+    it._edit.coded = it._edit.unknown ? it._edit.oldQty : (Number(line?.createdUnits) || 0);
+    it._edit.printed = Number(line?.printedUnits) || 0;
+    it._edit.codes = Array.isArray(line?.codes) ? line.codes.filter(c => c.code) : [];
+    it._edit.loaded = true;
+  }
+  if (lines == null) toast(_txEditL('تعذّرت قراءة الباركود المسجّل على الفاتورة — الأعداد المعروضة لا تشمله', 'Could not read the barcodes on this invoice — the counts shown leave them out'), true);
+  renderTxItems();
+}
+/* Edit mode on the page: the same page, titled as an edit; no type tabs or drafts; «مسح» becomes «إلغاء التعديل». */
+function _txEditChrome(on) {
+  const page = qs('#page-transaction'); if (!page) return;
+  page.classList.toggle('is-tx-edit', !!on);
+  const title = qs('#page-transaction .tx-page-top .page-title'), sub = qs('#page-transaction .tx-page-top .page-subtitle');
+  const save = qs('#tx-save-btn'), clear = qs('#page-transaction .tx-action-row .btn-outline');
+  if (on && _txEdit) {
+    const tx = _txEdit.tx;
+    if (title) { title.removeAttribute('data-i18n'); title.innerHTML = `${esc(_txEditL('تعديل فاتورة مشتريات', 'Edit purchase invoice'))}${tx.ref ? ` <bdi class="tx-edit-ref">#${esc(tx.ref)}</bdi>` : ''}`; }
+    if (sub) { sub.removeAttribute('data-i18n'); sub.textContent = _txEditL(`${tx.client || '—'} · التعديل يُراجَع ويُؤكَّد قبل الحفظ`, `${tx.client || '—'} · changes are reviewed and confirmed before saving`); }
+    if (save) save.innerHTML = `<svg viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;flex-shrink:0;width:1em;height:1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> <span>${esc(t('ssSaveChanges'))}</span>`;
+    if (clear) { clear.removeAttribute('data-i18n'); clear.textContent = _txEditL('إلغاء التعديل', 'Cancel edit'); clear.setAttribute('onclick', '_txEditCancel()'); }
+  } else {
+    if (title) { title.setAttribute('data-i18n', 'transaction'); title.textContent = t('transaction'); }
+    if (sub) { sub.setAttribute('data-i18n', 'transactionSubtitle'); sub.textContent = t('transactionSubtitle'); }
+    if (clear) { clear.setAttribute('data-i18n', 'clearTransaction'); clear.textContent = t('clearTransaction'); clear.setAttribute('onclick', 'resetTx()'); }
+    const box = qs('#tx-warehouse')?.closest('.wh-transaction-field'); if (box) box.title = '';
+    page.classList.remove('is-tx-edit-dirty');
+  }
+  if (typeof syncNavigationShell === 'function') syncNavigationShell();
+}
+async function _txEditConfirmLeave() {
+  if (!_txEditDirty()) return true;
+  return await showConfirm(_txEditL('توجد تعديلات لم تُحفظ على الفاتورة. الخروج يلغيها — متابعة؟', 'The invoice has unsaved changes. Leaving discards them — continue?'), { danger: true });
+}
+async function _txEditCancel() {
+  if (!(await _txEditConfirmLeave())) return;
+  _txEditExit();
+  navBack('transaction');
+}
+/* Leaving the page by any route (or after the save): release the lock, empty the form, restore the page. */
+function _txEditExit() {
+  const ed = _txEdit; if (!ed) return;
+  _txEdit = null;
+  if (_currentEditLockId === ed.id) releaseEditMovementLock(ed.id);
+  if (editTxId === ed.id) editTxId = '';
+  unregisterUnsavedGuard('tx-edit');
+  qs('#tx-edit-bridge')?.remove();
+  window._txSupplierCredit = 0;
+  _txEditChrome(false);
+  txDirty = false;
+  resetTx();
+  txDirty = false;
+}
+/* A comment written while editing goes straight onto the saved invoice (the edit itself sends no comments). */
+async function _txEditAddComment() {
+  const box = qs('#tx-comment-text'), text = (box?.value || '').trim();
+  if (!text || !_txEdit) { if (!text) toast('أدخل نص التعليق', true); return; }
+  const id = _txEdit.id;
+  const comment = { id: Date.now(), text, type: CMT_DEFAULT_TYPE, employee: currentUser ? (currentUser.name || currentUser.username) : 'مجهول',
+    timestamp: new Date().toISOString(), createdAt: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true }) };
+  const next = [...txComments, comment];
+  try {
+    await api(`/transactions/${id}/comments`, { method: 'POST', body: JSON.stringify({ comments: next }) });
+    txComments = next; _txEdit.tx.comments = next;
+    const row = transactions.find(x => x._id === id); if (row) row.comments = next;
+    if (box) box.value = '';
+    closeMentionDropdown?.();
+    processMentionsInComment(text, id, _txEdit.tx.ref || '', comment.id);
+    renderTxComments();
+  } catch (e) { toast(e.message || String(e), true); }
+}
+/* Save = the edit path. The page's values go into hidden #edit-tx-* fields, the shape _saveEditMovementImpl reads. */
+async function _txEditSave() {
+  const ed = _txEdit; if (!ed || _txSaving) return;
+  const id = ed.id, tx = ed.tx;
+  if (mergeDuplicateTxItems(true)) renderTxItems();
+  const valid = txItems.filter(it => it.productId);
+  if (!valid.length) { toast('أضف صنفاً واحداً على الأقل قبل حفظ الفاتورة', true); return; }
+  const supSel = qs('#tx-supplier');
+  if (!supSel?.value) { const err = qs('#err-supplier'); if (err) err.textContent = t('txSelectSupplier'); supSel?.focus(); toast('يجب اختيار مورد من القائمة قبل الحفظ', true); return; }
+  if (window.InvoiceImageUpload?.busy('#tx-invoice-imgs-list')) { toast(InvoiceImageUpload.busyMessage(), true); return; }
+  let scans = [];
+  try { scans = window.PurchaseScanReceive?.editScans?.() || []; } catch (e) { toast(e.message, true); return; }
+  const itemsTotal = valid.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
+  const discount = Math.min(Math.max(0, getEffectiveDiscount()), itemsTotal);
+  const depositStr = qs('#tx-deposit')?.value ?? '';
+  if (depositStr !== '' && !/^\d+(\.\d+)?$/.test(depositStr)) { toast('صيغة العربون غير صحيحة — أرقام فقط', true); return; }
+  if ((Number(depositStr) || 0) > 0 && !qs('#tx-account')?.value) { const el = qs('#err-account'); if (el) el.textContent = t('txAccountRequired'); toast(t('txAccountRequired'), true); qs('#tx-account')?.focus(); return; }
+  const tracking = { create: !!qs('#tx-track-units')?.checked, scan: !!window.PurchaseScanReceive?.active?.() };
+  // A staff edit waits for a manager: labels and new barcodes are written only by a direct save, so never drop them silently.
+  if (currentUser?.role !== 'admin' && (scans.length || tracking.create)) {
+    toast(_txEditL('ربط الملصقات الممسوحة وإنشاء الباركود يتمّان في الحفظ المباشر فقط، وتعديلك يُرسل للاعتماد. أزل المسح وألغِ «مستلمة سليمة»، ثم سجّل الباركود من إدارة المخازن بعد الاعتماد.',
+      'Linking scanned labels and creating barcodes happen on a direct save only, and your edit goes for approval. Remove the scans and untick «Received sound», then register the barcodes from Warehouse management after approval.'), true);
+    return;
+  }
+  if (tracking.create) { try { window.readPurchaseReceiptTracking?.('tx'); } catch (e) { toast(e.message, true); return; } }
+  // hand the page's values to the edit path
+  editTxId = id; _editTxRef = tx; _editConfirmBreak = false; editShipDiscount = 0;
+  editTxItems = valid.map(it => { const p = products.find(x => x._id === it.productId);
+    return { ...(it.lineId ? { lineId: it.lineId } : {}), productId: it.productId, name: p?.name || it.name || '', code: p?.code || it.code || '', qty: Number(it.qty) || 0, price: Number(it.price) || 0, ...(it.offerRemoved ? { offerRemoved: it.offerRemoved } : {}) }; });
+  editAppliedCodes = txAppliedCodes.map(c => ({ ...c }));
+  editManualDiscount = txManualDiscount || 0; editManualDiscountType = txManualDiscountType || 'fixed';
+  _editOrigNotes = (tx.notes || '').trim(); _editNotesTouched = true;
+  _editOpenBaseline = { id, total: Number(tx.total) || 0, deposit: Number(tx.deposit) || 0 };
+  qs('#tx-edit-bridge')?.remove();
+  const bridge = document.createElement('div');
+  bridge.id = 'tx-edit-bridge'; bridge.hidden = true;
+  const field = (fid, value) => { const i = document.createElement('input'); i.type = 'hidden'; i.id = fid; i.value = value == null ? '' : String(value); bridge.appendChild(i); };
+  field('edit-tx-client', supSel.value);
+  // the phone is not shown in an edit: the invoice keeps the one it stored (never the supplier card's current number)
+  field('edit-tx-phone', tx.phone ? cleanPastedPhone(tx.phone) : '');
+  field('edit-tx-ref', (qs('#tx-ref')?.value || '').trim());
+  field('edit-tx-discount', discount);
+  field('edit-tx-discount-code-id', txAppliedCodes.map(c => c.id).join(','));
+  field('edit-tx-discount-code', txAppliedCodes.map(c => c.code).join('+'));
+  field('edit-tx-discount-code-type', txAppliedCodes.map(c => c.type).join(','));
+  field('edit-tx-deposit', Number(depositStr) || 0);
+  // not chosen = unchanged (an invoice without a deposit keeps what it stored; nothing moves)
+  field('edit-tx-dep-method', qs('#tx-account')?.value || String(tx.depMethod || '').trim());
+  field('edit-tx-notes', (qs('#tx-inv-note')?.value || '').trim());
+  field('edit-tx-transaction-date', (qs('#tx-transaction-date')?.value || '').trim());
+  const list = document.createElement('div'); list.id = 'edit-tx-invoice-imgs-list';
+  qsa('#tx-invoice-imgs-list .invoice-img-url').map(i => i.value.trim()).filter(Boolean).forEach(u => { const i = document.createElement('input'); i.className = 'edit-invoice-img-url'; i.value = u; list.appendChild(i); });
+  bridge.appendChild(list);
+  qs('#page-transaction')?.appendChild(bridge);
+  // new pieces without a scanned label, per product — the same count the lines show (PurchaseScanReceive.split)
+  const loose = new Map();
+  for (const it of valid) loose.set(String(it.productId), (loose.get(String(it.productId)) || 0) + (window.PurchaseScanReceive?.split?.(it)?.loose || 0));
+  ed.pending = { scans, tracking, loose };
+  const btn = qs('#tx-save-btn'), html = btn?.innerHTML;
+  _txSaving = true;
+  if (btn) { btn.disabled = true; btn.style.opacity = '0.6'; btn.innerHTML = `<span class="ss-spinner ss-spinner--sm" style="border-top-color:currentColor;vertical-align:-2px;margin-left:6px"></span>${esc(t('editTxSaving'))}`; }
+  try { await _saveEditMovementImpl(id); }
+  catch (e) { toast(e.message || String(e), true); }
+  finally {
+    _txSaving = false;
+    if (btn && btn.isConnected && _txEdit) { btn.disabled = false; btn.style.opacity = '1'; btn.innerHTML = html; }
+    if (_txEdit) qs('#tx-edit-bridge')?.remove();
+  }
+}
+/* After the invoice was saved directly: link the scanned labels, give the pieces added without a label their barcodes. */
+/* What happens to barcodes after the save — the same counts the lines show, so the confirm states them before it runs. */
+function _txEditBarcodeLines() {
+  const ed = _txEdit, p = ed?.pending; if (!p) return [];
+  const out = [];
+  const linked = (p.scans || []).reduce((sum, s) => sum + (Number(s.quantity) || 0), 0);
+  const created = (p.tracking?.create || p.tracking?.scan) ? [...(p.loose?.values() || [])].reduce((a, b) => a + b, 0) : 0;
+  const dropped = txItems.reduce((sum, it) => sum + (window.PurchaseScanReceive?.split?.(it)?.over || 0), 0);
+  if (linked) out.push({ type: 'info', text: _txEditL(`ربط ملصقات ممسوحة: ${fmtN(linked)} قطعة`, `Scanned labels linked: ${fmtN(linked)} piece(s)`) });
+  if (created) out.push({ type: 'info', text: _txEditL(`باركود جديد للقطع المضافة بدون ملصق: ${fmtN(created)} قطعة`, `New barcodes for pieces added without a label: ${fmtN(created)}`) });
+  if (dropped) out.push({ type: 'info', text: _txEditL(`باركود يُحذف مع القطع المحذوفة (غير المطبوع فقط): ${fmtN(dropped)}`, `Barcodes removed with the deleted pieces (unprinted only): ${fmtN(dropped)}`) });
+  return out;
+}
+async function _txEditReceive(id) {
+  const ed = _txEdit; if (!ed || ed.id !== id || !ed.pending) return;
+  const { scans, tracking } = ed.pending;
+  const lines = editTxItems;
+  if (!scans.length && !tracking.create && !tracking.scan) return;
+  let fresh = null;
+  try { fresh = await api('/transactions/' + encodeURIComponent(id)); } catch (_) {}
+  const items = fresh?.items || [];
+  let linked = 0, created = 0; const failed = [];
+  for (const s of scans) {
+    try {
+      const label = await api('/inventory-units/prelabels/lookup?identifier=' + encodeURIComponent((s.isPack ? 'PK-' : 'SU-') + String(s.id).toUpperCase()));
+      const lineIndex = items.findIndex(it => String(it.code || '').trim() === label.sku);
+      if (lineIndex < 0) throw new Error(_txEditL('المنتج غير موجود على الفاتورة', 'Product not on the invoice'));
+      const r = await api('/inventory-units/purchases/' + encodeURIComponent(id) + '/prelabels/link', { method: 'POST', body: JSON.stringify({
+        batchId: label.batchId, lineIndex, start: Number(label.ordinal), quantity: Number(s.quantity) || 1, physicalPossessionConfirmed: true,
+        physicalLabelsConfirmed: true, inspectionPassed: true, reason: 'Scanned while editing the purchase invoice', operationKey: 'txedit-' + id + '-' + s.id }) });
+      linked += Number(r?.linked) || Number(s.quantity) || 1;
+    } catch (e) { failed.push(`${s.code}: ${e.message || e}`); }
+  }
+  // pieces this edit added without a label: new barcodes, as on a new purchase (the count the lines showed)
+  if ((tracking.create || tracking.scan) && [...(ed.pending.loose?.values() || [])].some(Boolean)) {
+    let receipt = null;
+    try { receipt = (await api('/inventory-units/purchases/receipts?' + new URLSearchParams({ page: '1', transactionId: id }))).receipts?.[0]; } catch (_) {}
+    if (!receipt) failed.push(_txEditL('تعذّرت قراءة الفاتورة لإنشاء الباركود الجديد', 'Could not read the invoice to create the new barcodes'));
+    for (const line of receipt?.lines || []) {
+      const it = lines.find(x => String(products.find(p => p._id === x.productId)?.code || x.code || '').trim() === String(line.sku || '').trim());
+      if (!it) continue;
+      const added = ed.pending.loose.get(String(it.productId)) || 0;
+      const want = Math.min(Number(line.quantity) || 0, (Number(line.onHandUnits) || 0) + added);
+      if (!added || want <= (Number(line.onHandUnits) || 0)) continue;
+      try {
+        const r = await api('/inventory-units/purchases/' + encodeURIComponent(id) + '/lines/' + line.lineIndex + '/identify', { method: 'POST', body: JSON.stringify({
+          sku: line.sku, expectedQuantity: Number(line.quantity), physicalQuantity: want, physicalPossessionConfirmed: true,
+          warehouseCode: ed.tx.warehouseCode || 'MAIN', reason: 'Pieces added while editing the purchase invoice', operationKey: 'txedit-id-' + id + '-' + line.lineIndex + '-' + want }) });
+        created += Number(r?.createdUnits) || 0;
+      } catch (e) { failed.push(`${line.name || line.sku}: ${e.message || e}`); }
+    }
+  }
+  window.InventoryUnitLabels?.receiptChanged?.(id);
+  if (linked || created) toast(_txEditL(`${linked ? `رُبطت ${fmtN(linked)} قطعة ممسوحة` : ''}${linked && created ? ' · ' : ''}${created ? `أُنشئ باركود لـ ${fmtN(created)} قطعة — اطبعه من إدارة المخازن` : ''}`,
+    `${linked ? `${fmtN(linked)} scanned piece(s) linked` : ''}${linked && created ? ' · ' : ''}${created ? `${fmtN(created)} new barcode(s) — print them from Warehouse management` : ''}`));
+  if (failed.length) setTimeout(() => toast(_txEditL('لم يكتمل ربط بعض القطع — راجعها من إدارة المخازن: ', 'Some pieces were not linked — review them in Warehouse management: ') + failed.join(' · '), true), 1200);
+}
+function _txEditAfterSave(id) {
+  if (_txEdit?.id === id) _txEdit.leaving = true;
+  if (!_txEdit || _txEdit.id !== id) return;
+  _txEditExit();
+  if (currentPage === 'transaction') navBack('transaction');
+}
+/* #<transaction>/edit/<id> opened directly (reload, link, browser back/forward). */
+async function _txEditOpenFromRoute(id) {
+  if (!/^[a-f\d]{24}$/i.test(String(id || ''))) { navigateTo('movements'); return; }
+  if (_txEdit?.id === id && currentPage === 'transaction') return;
+  _txEditRouteOpening = true;
+  try { await openEditMovement(id); } finally { _txEditRouteOpening = false; }
+  if (_txEdit?.id !== id) { history.replaceState(null, '', '#' + _pageSlug('movements')); navigateTo('movements', false); }
+}
+function _txEditRouteId(rawHash) {
+  const parts = String(rawHash || '').split('/');
+  return _pageIdFromSlug(parts[0]) === 'transaction' && parts[1] === 'edit' ? decodeURIComponent(parts[2] || '') : '';
 }
 function renderEditTxItems() {
   const container = qs('#edit-tx-items');
@@ -58996,7 +59417,7 @@ async function saveEditMovement(id) {
   }
 }
 async function _saveEditMovementImpl(id) {
-  const tx = transactions.find(t => t._id === id); if (!tx) return;
+  const tx = transactions.find(t => t._id === id) || (_editTxRef && String(_editTxRef._id) === String(id) ? _editTxRef : null); if (!tx) return;
   if (isExchangeSalePendingCollect(tx)) { toastExchangePendingLocked(); return; }
   const editGate = txEditGate(tx);
   if (!editGate.ok) { toast(t(editGate.reason), true); return; }
@@ -59257,11 +59678,23 @@ async function _saveEditMovementImpl(id) {
     }
   }
 
+  // Purchase page in edit mode: the barcode work done after the save is listed with the changes.
+  const _bcLines = _txEdit?.id === id ? _txEditBarcodeLines() : [];
   // لا تعديلات فعلية — أغلق دون حفظ أو طلب تأكيد
-  if (!changes.length) { toast('لا توجد تغييرات لحفظها'); releaseEditMovementLock(id); closeModal(); return; }
+  if (!changes.length) {
+    if (_bcLines.length) {
+      // only labels / barcodes changed: nothing to write on the invoice — no empty edit-history entry
+      if (!(await showEditConfirmDialog({ changes: _bcLines, vaultDelta: 0, vaultNote: '', tx }))) return;
+      await _txEditReceive(id);
+      _txEditAfterSave(id);
+      return;
+    }
+    if (_txEdit?.id === id) { toast('لا توجد تغييرات لحفظها'); return; } // the page stays open; leaving is the user's choice
+    toast('لا توجد تغييرات لحفظها'); releaseEditMovementLock(id); closeModal(); return;
+  }
 
   // أظهر نافذة التأكيد لمراجعة التغييرات قبل الحفظ
-  const confirmed = await showEditConfirmDialog({ changes, vaultDelta, vaultNote, tx });
+  const confirmed = await showEditConfirmDialog({ changes: _bcLines.length ? [...changes, ..._bcLines] : changes, vaultDelta, vaultNote, tx });
   if (!confirmed) return;
 
   // نسخة نصية للتسجيل فقط
@@ -59350,6 +59783,7 @@ async function _saveEditMovementImpl(id) {
       });
       releaseEditMovementLock(id);
       closeModal();
+      _txEditAfterSave(id);
       if (currentPage === 'invoice-view' && String(window._invoiceViewTxId) === String(id)) renderInvoiceViewPage();
       await showEditTxOtpPendingModal({ tx, otpId: otpRes.otpId, expiresAt: otpRes.expiresAt, changes, proposal: body });
     } catch (e) { if (!_bostaLockedEditError(e, tx)) toast('خطأ في إرسال طلب التعديل: ' + e.message, true); }
@@ -59399,8 +59833,11 @@ async function _applyEditTxBody(id, body, tx, changes, editDiscCodeId) {
   }
   releaseEditMovementLock(id);
   closeModal();
+  // The full-page purchase editor: link the labels scanned on it to the saved invoice, then leave the page.
+  if (_txEdit?.id === id) await _txEditReceive(id);
   transactions = await loadTransactionSummaries().catch(() => transactions);
   try { inventoryCache = await api('/transactions/inventory'); } catch (_) {}
+  _txEditAfterSave(id);
   if (currentPage === 'invoice-view' && String(window._invoiceViewTxId) === String(id)) renderInvoiceViewPage();
   else renderMovements();
   _pwRefreshAfterEdit(id);
@@ -66665,31 +67102,35 @@ function formatEditDateTime(isoStr) {
   const d = new Date(isoStr);
   /* ⚠ اللاحقة `-u-nu-latn` إلزامية: `'ar-EG'` وحدها تُخرج أرقاماً هندية (٠-٩)
        بينما بقية أرقام السجل لاتينية — الفخّ المتكرّر في هذا الملف. */
-  const date = d.toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: 'short', day: 'numeric' });
-  const time = d.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+  if (isNaN(d)) return '-';
+  const loc = currentLang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn';
+  const date = d.toLocaleDateString(loc, { year: 'numeric', month: 'short', day: 'numeric' });
+  const time = d.toLocaleTimeString(currentLang === 'en' ? 'en-US' : loc, { hour: '2-digit', minute: '2-digit' });
   return `${date} — ${time}`;
 }
+/* Item changes between two snapshots, one readable line each (both languages).
+   Numbers and prices sit in <bdi> so «10» and «EGP 280» never swap places inside Arabic. */
 function diffItems(oldItems, newItems) {
+  const en = currentLang === 'en';
   const details = [];
-  const oldMap = {};
-  const newMap = {};
+  const oldMap = {}, newMap = {};
   (oldItems || []).forEach(it => { const k = it.code || it.name; oldMap[k] = it; });
   (newItems || []).forEach(it => { const k = it.code || it.name; newMap[k] = it; });
+  const ic = d => `<span class="eh-note-ic"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg></span>`;
+  const DEL = ic('<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a1 1 0 011-1h4a1 1 0 011 1v2"/>');
+  const ADD = ic('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>');
+  const name = it => `<strong>${esc(it.name || it.code || '')}</strong>`;
+  const meta = it => `<span class="eh-note-meta"> · ${en ? 'Qty' : 'الكمية'} <bdi>${fmtN(it.qty)}</bdi> · ${en ? 'Price' : 'السعر'} <bdi>${fmtJ(it.price)}</bdi></span>`;
   Object.keys(oldMap).forEach(k => {
-    const o = oldMap[k];
-    const n = newMap[k];
-    if (!n) {
-      details.push({ type: 'removed', icon: '<svg viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;flex-shrink:0;width:1em;height:1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>', text: `تم حذف المنتج: <strong>${esc(o.name)}</strong> (الكمية: ${fmtN(o.qty)} — السعر: ${fmtJ(o.price)})` });
-    } else {
-      if (o.qty !== n.qty) details.push({ type: 'change', icon: '<svg viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;flex-shrink:0;width:1em;height:1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>', text: `تغيير كمية <strong>${esc(o.name)}</strong>: <span class="old-val">${fmtN(o.qty)}</span> <span class="arrow-sep">←</span> <span class="new-val">${fmtN(n.qty)}</span>` });
-      if (o.price !== n.price) details.push({ type: 'change', icon: '<svg viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;flex-shrink:0;width:1em;height:1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9a2.5 2.5 0 00-5 0c0 1.5 5 2 5 4a2.5 2.5 0 01-5 0"/><path d="M12 7v1M12 16v1"/></svg>', text: `تغيير سعر <strong>${esc(o.name)}</strong>: <span class="old-val">${fmtJ(o.price)}</span> <span class="arrow-sep">←</span> <span class="new-val">${fmtJ(n.price)}</span>` });
+    const o = oldMap[k], n = newMap[k];
+    if (!n) details.push({ type: 'removed', text: `${DEL}${en ? 'Removed' : 'حُذف'} ${name(o)}${meta(o)}` });
+    else {
+      if (Number(o.qty) !== Number(n.qty)) details.push({ type: 'change', label: (en ? 'Qty · ' : 'الكمية · ') + (o.name || o.code || ''), before: `<bdi>${fmtN(o.qty)}</bdi>`, after: `<bdi>${fmtN(n.qty)}</bdi>` });
+      if (Number(o.price) !== Number(n.price)) details.push({ type: 'change', label: (en ? 'Price · ' : 'السعر · ') + (o.name || o.code || ''), before: fmtJ(o.price), after: fmtJ(n.price) });
     }
   });
   Object.keys(newMap).forEach(k => {
-    if (!oldMap[k]) {
-      const n = newMap[k];
-      details.push({ type: 'added', icon: '<svg viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;flex-shrink:0;width:1em;height:1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>', text: `تم إضافة منتج: <strong>${esc(n.name)}</strong> (الكمية: ${fmtN(n.qty)} — السعر: ${fmtJ(n.price)})` });
-    }
+    if (!oldMap[k]) { const n = newMap[k]; details.push({ type: 'added', text: `${ADD}${en ? 'Added' : 'أُضيف'} ${name(n)}${meta(n)}` }); }
   });
   return details;
 }
@@ -69707,8 +70148,8 @@ function ehChangeRow(label, beforeHtml, afterHtml) {
 }
 
 /** سطر بلا قيمتين — إضافة صنف أو حذفه، لا «من ← إلى». */
-function ehNoteRow(html) {
-  return `<li class="eh-chg is-note"><span class="eh-chg-lbl" dir="auto">${html}</span></li>`;
+function ehNoteRow(html, kind) {
+  return `<li class="eh-chg is-note${kind ? ' is-' + kind : ''}"><span class="eh-chg-lbl">${html}</span></li>`;
 }
 
 /**
@@ -69716,7 +70157,10 @@ function ehNoteRow(html) {
  * `rows` مصفوفة HTML من `ehChangeRow`/`ehNoteRow`.
  */
 function ehEntryHtml({ action, when, by, rows }) {
-  const hasCols = rows.some(r => r.indexOf('is-note') < 0);
+  // «قبل / بعد» sits right above the first before/after row — never above note lines (a removed product) that have neither
+  const firstCol = rows.findIndex(r => r.indexOf('is-note') < 0);
+  const colsHead = `<li class="eh-cols" aria-hidden="true"><span></span><span>${esc(t('histBefore'))}</span><span>${esc(t('histAfter'))}</span></li>`;
+  const list = firstCol < 0 ? rows : [...rows.slice(0, firstCol), colsHead, ...rows.slice(firstCol)];
   return `<div class="eh-item">
     <div class="eh-head">
       <span class="eh-act">${esc(action || '')}</span>
@@ -69724,8 +70168,7 @@ function ehEntryHtml({ action, when, by, rows }) {
     </div>
     ${by ? `<div class="eh-by">${esc(t('spHistBy'))} ${esc(by)}</div>` : ''}
     ${rows.length
-      ? `${hasCols ? `<div class="eh-cols"><span></span><span>${esc(t('histBefore'))}</span><span>${esc(t('histAfter'))}</span></div>` : ''}
-         <ul class="eh-changes">${rows.join('')}</ul>`
+      ? `<ul class="eh-changes">${list.join('')}</ul>`
       : `<div class="eh-empty">${esc(t('ivEditNoChanges'))}</div>`}
   </div>`;
 }
@@ -69776,17 +70219,21 @@ function buildInvEditHistorySection(tx) {
       { key: 'transactionDate', label: t('ivFldOrderDate') },
     ];
     const moneyDefs = [
-      { key: 'deposit', label: t('ivFldDeposit') },
+      { key: 'itemsTotal', label: t('ivFldItemsTotal') },
       { key: 'discount', label: t('ivFldDiscount') },
       { key: 'shipCost', label: t('ivFldShipCost') },
       { key: 'total', label: t('ivFldTotal') },
+      { key: 'deposit', label: t('ivFldDeposit') },
       { key: 'remaining', label: t('ivFldRemaining') },
-      { key: 'itemsTotal', label: t('ivFldItemsTotal') },
     ];
     /* ⚠ لا سهم ولا ترتيب مرهون باللغة: النسخة القديمة كانت تقلب الجملة يدوياً
          بين RTL وLTR لأن السهم يفترض اتجاه قراءة. العمودان المعنونان «قبل/بعد»
          يصحّان في الاتجاهين معاً فسقط الفرع كلّه. */
     const _diffLine = (label, oldHtml, newHtml) => ehChangeRow(label, oldHtml, newHtml);
+    /* الأصناف أولاً: هي سبب تغيّر المبالغ التي تليها. */
+    diffItems(b.items, after.items).forEach(ic => details.push(ic.type === 'change'
+      ? ehChangeRow(ic.label, ic.before, ic.after)
+      : ehNoteRow(ic.text, ic.type)));
     fieldDefs.forEach(fd => {
       const oldVal = b[fd.key] ?? '';
       const newVal = after[fd.key] ?? '';
@@ -69799,16 +70246,26 @@ function buildInvEditHistorySection(tx) {
         details.push(_diffLine(fd.label, esc(String(fv(oldVal))) || t('ivEditEmpty'), esc(String(fv(newVal))) || t('ivEditEmpty')));
       }
     });
+    /* One figure is said once: «إجمالي الأصناف» only when it differs from the total (a discount or shipping),
+       «المتبقي» only when it differs from the total (something was paid). */
+    const num = (o, k) => Number(o[k] ?? 0);
+    const same = (k1, k2) => num(b, k1) === num(b, k2) && num(after, k1) === num(after, k2);
     moneyDefs.forEach(fd => {
       const oldVal = b[fd.key] ?? 0;
       const newVal = after[fd.key] ?? 0;
-      if (Number(oldVal) !== Number(newVal)) {
-        details.push(_diffLine(fd.label, fmtJ(oldVal), fmtJ(newVal)));
+      if (Number(oldVal) === Number(newVal)) return;
+      if ((fd.key === 'itemsTotal' || fd.key === 'remaining') && same(fd.key, 'total')) return;
+      details.push(_diffLine(fd.label, fmtJ(oldVal), fmtJ(newVal)));
+    });
+    /* ما يسجّله الخادم ولا تُظهره المقارنة: خزنة الدفعات، وهويات القطع المحذوفة. */
+    (Array.isArray(entry.changes) ? entry.changes : []).forEach(line => {
+      const txt = String(line || '');
+      if (/^خزنة/.test(txt)) details.push(ehRowFromText(txt));
+      else if (!/(←|→)/.test(txt)) {
+        const m = /^حُذفت (\d+) هوية قطعة/.exec(txt);
+        details.push(ehNoteRow(esc(m && currentLang === 'en' ? `${m[1]} unprinted, unused piece codes removed with the deleted or reduced items` : txt), 'codes'));
       }
     });
-    /* تغيّرات الأصناف جملة جاهزة («أُضيف …») لا قيمتان، فتُرسم سطر ملاحظة. */
-    const itemChanges = diffItems(b.items, after.items);
-    details.push(...itemChanges.map(ic => ehNoteRow(ic.text)));
     return { editedAt: entry.editedAt, editedBy: entry.editedBy || '', approvedBy: entry.approvedBy || '', details };
   });
   /* نفس مسار `.eh-*` الذي يرسمه محرّر الأوردر — مكوّن واحد لا شكلان.
@@ -69817,8 +70274,9 @@ function buildInvEditHistorySection(tx) {
      `tx.editHistory`، الذي يُكتب بـ push)، فلا داعي لأي قلب هنا. الترقيم يتبع
      هذا الترتيب مباشرة: أول تعديل فعلي هو رقم ١. */
   const rows = `<div class="eh-line">${entries.map((entry, idx) => {
+    // ehEntryHtml already writes «بواسطة»; the approver joins the same line.
     const by = [
-      entry.editedBy ? tf('ivEditedBy', { v: entry.editedBy }) : '',
+      entry.editedBy || '',
       entry.approvedBy ? tf('ivApprovedBy', { v: entry.approvedBy }) : '',
     ].filter(Boolean).join(' · ');
     return ehEntryHtml({
@@ -125645,7 +126103,7 @@ function _spRenderHistoryTab() {
 
 // ===================== End Shopify Orders =====================
 </script>
-<script src="/navigation-shell.js?v=20261206-groups"></script>
+<script src="/navigation-shell.js?v=20261214-txedit"></script>
 <script src="/admin-team-home.js?v=20261109-cascade"></script>
 <script src="/daily-orders-analysis.js?v=20261111-multi-month-values"></script>
 <script src="/sales-overview.js?v=20261111-multi-month-values"></script>
@@ -125705,8 +126163,8 @@ function _spRenderHistoryTab() {
 <script src="/global-search-scanner.js?v=20261206-stock-gap"></script>
 <link rel="stylesheet" href="/warehouses.css?v=20261103-neutral-surfaces">
 <script src="/warehouses.js?v=20261103-purchase-location"></script>
-<link rel="stylesheet" href="/inventory-overview.css?v=20261206-gap">
-<script src="/inventory-overview.js?v=20261206-gap"></script>
+<link rel="stylesheet" href="/inventory-overview.css?v=20261214-lost">
+<script src="/inventory-overview.js?v=20261214-lost"></script>
 <link rel="stylesheet" href="/inventory-stale-pieces.css?v=20261115-1">
 <script src="/inventory-stale-pieces.js?v=20261115-1"></script>
 <link rel="stylesheet" href="/warehouse-layout.css?v=20261103-neutral-surfaces">
@@ -125714,8 +126172,8 @@ function _spRenderHistoryTab() {
 <link rel="stylesheet" href="/preparation-location-flip.css?v=20261103-1">
 <script src="/warehouse-layout.js?v=20261103-warehouse-route"></script>
 <script src="/inventory-units.js?v=20261119-unregistered"></script>
-<link rel="stylesheet" href="/preprinted-labels.css?v=20261103-scan-progress">
-<script src="/preprinted-labels.js?v=20261111-packs"></script>
+<link rel="stylesheet" href="/preprinted-labels.css?v=20261214-nobatch">
+<script src="/preprinted-labels.js?v=20261214-nobatch"></script>
 <link rel="stylesheet" href="/supplier-labels.css?v=20261111-packs-2">
 <script src="/supplier-labels.js?v=20261111-packs"></script>
 <link rel="stylesheet" href="/inventory-packs.css?v=20261020-short-code12">
@@ -125723,12 +126181,12 @@ function _spRenderHistoryTab() {
 <script src="/legacy-stock-labels.js?v=20261020-2"></script>
 <script src="/product-stocktake.js?v=20261123-scan-audio"></script>
 <link rel="stylesheet" href="/purchase-receiving.css?v=20261020-compact">
-<script src="/purchase-receiving.js?v=20261103-warehouse-route"></script>
+<script src="/purchase-receiving.js?v=20261214-1"></script>
 <link rel="stylesheet" href="/sales-scanner.css?v=20261112-scan-gate">
 <script src="/sales-scanner.js?v=20261123-scan-audio"></script>
-<link rel="stylesheet" href="/purchase-scan-receive.css?v=20261211-6">
-<script src="/purchase-scan-receive.js?v=20261211-6"></script>
-<link rel="stylesheet" href="/purchase-form.css?v=20261116-2">
+<link rel="stylesheet" href="/purchase-scan-receive.css?v=20261214-5">
+<script src="/purchase-scan-receive.js?v=20261214-6"></script>
+<link rel="stylesheet" href="/purchase-form.css?v=20261214-6">
 <script src="/invoice-image-upload.js?v=20261206-title"></script>
 <link rel="stylesheet" href="/expense-payees.css?v=20261126-1">
 <script src="/expense-payees.js?v=20261126-1"></script>

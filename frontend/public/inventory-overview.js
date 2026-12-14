@@ -132,6 +132,15 @@
         `<li><button type="button" onclick="window.InvOverview.openOrder('${e(o.id)}')"><bdi dir="ltr">#${e(o.ref)}</bdi><span>${e(o.client)}</span><b>× ${n(o.qty)}</b></button></li>`).join('')}</ul>`
       : `<p class="invo-pop-help">${e(tr('No order prepared without scanning was found; the difference comes from an older movement.', 'لا يوجد طلب مُجهّز بدون مسح؛ الفرق من حركة أقدم.'))}</p>`;
     const admin = typeof isAdmin === 'function' && isAdmin();
+    // Open lost pieces explain the difference when their unit already left the balance (an order
+    // prepared without scanning took it). Only a count tells: settle them first, never «add» stock.
+    if (f.lost > 0) {
+      return `<p class="invo-gap-figures">${e(tr('Available codes', 'الأكواد المتاحة'))} <b>${n(f.coded)}</b> · ${e(tr('The balance covers', 'الرصيد يغطي'))} <b><bdi dir="ltr">${n(f.balance - f.issue)}</bdi></b> · ${e(tr('Difference', 'الفرق'))} <b>${n(f.gap)}</b></p>
+        <p class="invo-pop-help invo-lost-note">${e(tr(`${f.lost} piece(s) marked «lost» were never written off, so they are still subtracted from the balance. If their stock already left (for example with an order prepared without scanning), they cause this difference.`, `${n(f.lost)} قطعة مسجّلة «مفقودة» ولم تُشطب، فما زالت تُطرح من الرصيد. إن كان رصيدها قد خرج سابقًا (مع طلب جُهّز بدون مسح مثلًا)، فهي سبب هذا الفرق.`))}</p>
+        <p class="invo-pop-help">${e(tr('Count the sound pieces on the shelf, then settle the lost pieces against the count. Do not add stock.', 'عُدّ القطع السليمة على الرف، ثم سوِّ القطع المفقودة بناءً على العدد. لا تُضف رصيدًا.'))}</p>
+        ${admin ? `<button type="button" class="btn btn-primary btn-sm invo-pop-action" onclick="window.InvOverview.reconcileLost('${e(productId)}','${e(warehouse || '')}')">${e(tr('Settle lost pieces by count', 'تسوية المفقود بالجرد'))}</button>`
+          : `<p class="invo-pop-help"><b>${e(tr('Ask an admin to settle the lost pieces.', 'اطلب من مدير النظام تسوية القطع المفقودة.'))}</b></p>`}`;
+    }
     return `<p class="invo-gap-figures">${e(tr('Available codes', 'الأكواد المتاحة'))} <b>${n(f.coded)}</b> · ${e(tr('The balance covers', 'الرصيد يغطي'))} <b><bdi dir="ltr">${n(f.balance - f.issue)}</bdi></b> · ${e(tr('Difference', 'الفرق'))} <b>${n(f.gap)}</b></p>${orders}
       <p class="invo-pop-help">${e(tr('Count the pieces. If all are here, correct the balance. If some are missing, they left with an unscanned order: do not add them.', 'عُدّ القطع فعليًا. إن كانت كلها موجودة فصحّح الرصيد، وإن نقص منها شيء فقد خرج مع طلب لم يُمسح، فلا تُضفه.'))}</p>
       ${admin ? `<button type="button" class="btn btn-outline btn-sm invo-pop-action" onclick="window.InvOverview.fixBalance('${e(productId)}',${f.gap},'${e(warehouse || '')}')">${e(tr('Correct the balance', 'تصحيح الرصيد'))}</button>`
@@ -283,8 +292,9 @@
       const line = (k, v, help) => v > 0 ? `<li class="invo-pop-fact"><b>${n(v)}</b><span>${e(term(k))}</span><small>${e(help)}</small></li>` : '';
       body = `<p class="invo-pop-help">${e(tr('Inside the balance but not sellable until reviewed.', 'داخل الرصيد لكنها غير صالحة للبيع حتى تُراجع.'))}</p><ul class="invo-pop-list">
         ${line('damaged', f.damaged, tr('Record it as sound again, return it to the supplier, or write it off.', 'أعدها سليمة، أو أرجعها للمورد، أو اخصمها بتسوية.'))}
-        ${line('lost', f.lost, tr('Mark it found, or write the loss off with a stock adjustment.', 'سجّل العثور عليها، أو اخصم الفقد بتسوية مخزون.'))}
+        ${line('lost', f.lost, tr('Mark it found, or settle it against a count of the shelf.', 'سجّل العثور عليها، أو سوِّها بجرد الرف.'))}
         ${line('inspection', f.inspection, tr('Inspect it to make it available again.', 'افحصها لتعود متاحة.'))}</ul>
+        ${f.lost > 0 && typeof isAdmin === 'function' && isAdmin() ? `<button type="button" class="btn btn-outline btn-sm invo-pop-action" onclick="window.InvOverview.reconcileLost('${e(String(row._id))}','${e(location())}')">${e(tr('Settle lost pieces by count', 'تسوية المفقود بالجرد'))}</button>` : ''}
         ${window.InventoryUnitLabels?.openStockUnits ? `<button type="button" class="btn btn-outline btn-sm invo-pop-action" onclick="window.InvOverview.openPieces('${e(String(row._id))}')">${e(tr('Open the pieces', 'عرض القطع'))}</button>` : ''}`;
     } else {
       body = `<p class="invo-pop-help">${e(tr('Purchase orders not received yet. Not part of the balance until received.', 'أوامر شراء لم تُستلم بعد، ولا تدخل الرصيد إلا عند الاستلام.'))}</p><ul class="invo-pop-list">${f.pos.map(p =>
@@ -333,6 +343,84 @@
     state.timer = setTimeout(() => { if (typeof currentPage !== 'undefined' && currentPage === 'inventory') load(); else state.status = state.data ? 'ready' : 'idle'; }, 1200);
   }
 
+  // ── Settling lost pieces against a count (POST /inventory-movements/lost-reconcile) ──────────────
+  // balance = sound on the shelf + under review + lost still inside ⇒ inside = balance − review − count.
+  // The server recomputes and decides; this only shows the outcome before the click.
+  async function reconcileLost(productId, warehouse) {
+    closePop(); document.getElementById('global-unit-scan-dialog')?.close();
+    if (typeof openModal !== 'function') return;
+    const key = 'lostrec:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    openModal(`<div class="lrc" dir="${e(document.documentElement.dir || 'rtl')}"><div class="modal-head"><h3>${e(tr('Settle lost pieces by count', 'تسوية المفقود بالجرد'))}</h3><button type="button" class="modal-x" onclick="closeModal()" aria-label="${e(tr('Close', 'إغلاق'))}">×</button></div><div class="lrc-body" data-lrc-body><p class="invo-pop-help">${e(tr('Loading…', 'جارٍ التحميل…'))}</p></div></div>`, 'max-width:520px');
+    const body = document.querySelector('[data-lrc-body]');
+    let facts;
+    try {
+      facts = await api('/inventory-movements/lost-reconcile?' + new URLSearchParams({ productId, ...(warehouse ? { warehouseCode: warehouse } : {}) }));
+    } catch (err) { if (body) body.innerHTML = `<p class="lrc-err">${e(err.message || err)}</p>`; return; }
+    if (!body?.isConnected) return;
+    const L = facts.lost.length;
+    if (!L) { body.innerHTML = `<p class="invo-pop-help">${e(tr('No open lost pieces for this product in this warehouse.', 'لا توجد قطع مفقودة مفتوحة لهذا المنتج في هذا المخزن.'))}</p>`; return; }
+    body.innerHTML = `
+      <p class="lrc-product"><b>${e(facts.productName)}</b> <bdi dir="ltr">${e(facts.productCode || '')}</bdi></p>
+      <dl class="lrc-facts">
+        <div><dt>${e(tr('Stock balance', 'الرصيد'))}</dt><dd>${n(facts.balance)}</dd></div>
+        <div><dt>${e(tr('Under review (damaged / inspection)', 'تحت المراجعة (تالفة / فحص)'))}</dt><dd>${n(facts.underReview)}</dd></div>
+        <div><dt>${e(tr('Lost, not written off', 'مفقودة ولم تُشطب'))}</dt><dd>${n(L)}</dd></div>
+      </dl>
+      <p class="lrc-codes">${facts.lost.map(p => `<bdi dir="ltr">${e(p.code)}</bdi>`).join(' · ')}</p>
+      <label class="lrc-label" for="lrc-count">${e(tr('Sound pieces counted on the shelf', 'عدد القطع السليمة على الرف'))}</label>
+      <input id="lrc-count" type="text" inputmode="numeric" maxlength="7" dir="ltr" class="lrc-input" autocomplete="off">
+      <p class="lrc-hint">${e(tr('Do not count pieces packed for orders, or pieces under review.', 'لا تعدّ القطع المجهّزة للطلبات، ولا القطع تحت المراجعة.'))}</p>
+      <div class="lrc-result" data-lrc-result aria-live="polite"></div>
+      <label class="lrc-label" for="lrc-reason">${e(tr('Reason', 'السبب'))}</label>
+      <input id="lrc-reason" type="text" maxlength="300" class="lrc-input" value="${e(tr('Physical count of the shelf', 'جرد فعلي للرف'))}">
+      <p class="lrc-err" data-lrc-err hidden></p>
+      <div class="lrc-actions"><button type="button" class="btn btn-outline" onclick="closeModal()">${e(tr('Cancel', 'إلغاء'))}</button><button type="button" class="btn btn-primary" data-lrc-go disabled>${e(tr('Settle', 'تسوية'))}</button></div>`;
+    const input = body.querySelector('#lrc-count'), result = body.querySelector('[data-lrc-result]');
+    const go = body.querySelector('[data-lrc-go]'), err = body.querySelector('[data-lrc-err]');
+    const outcome = () => {
+      const raw = String(input.value).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+      if (raw.trim() === '' || !/^\d+$/.test(raw.trim())) return null;
+      const count = Number(raw), inside = facts.balance - facts.underReview - count;
+      return { count, inside, ok: inside >= 0 && inside <= L };
+    };
+    const paint = () => {
+      const o = outcome(); err.hidden = true;
+      if (!o) { result.innerHTML = ''; go.disabled = true; return; }
+      if (!o.ok) {
+        result.className = 'lrc-result is-bad';
+        result.textContent = o.inside < 0
+          ? tr(`The shelf holds ${-o.inside} more than the balance. Lost pieces cannot explain that; run a full stocktake.`, `على الرف ${n(-o.inside)} قطعة أكثر من الرصيد. القطع المفقودة لا تفسّر ذلك؛ أجرِ جردًا كاملًا.`)
+          : tr(`The shelf is ${o.inside} short of the balance, but only ${L} piece(s) are recorded lost. Run a full stocktake.`, `ينقص الرف ${n(o.inside)} قطعة عن الرصيد، والمفقود المسجّل ${n(L)} فقط. أجرِ جردًا كاملًا.`);
+        go.disabled = true; return;
+      }
+      const absorbed = L - o.inside;
+      result.className = 'lrc-result is-ok';
+      result.innerHTML = `<ul>
+        ${o.inside ? `<li>${e(tr(`${o.inside} lost piece(s) are written off the balance (−${o.inside}).`, `${n(o.inside)} قطعة مفقودة تُخصم من الرصيد (−${n(o.inside)}).`))}</li>` : ''}
+        ${absorbed ? `<li>${e(tr(`${absorbed} lost piece(s) already left the balance earlier; they are closed with no stock movement.`, `${n(absorbed)} قطعة مفقودة خرج رصيدها سابقًا؛ تُغلق بدون أي حركة مخزون.`))}</li>` : ''}
+        <li><b>${e(tr(`Ready to sell after settling: ${o.count}`, `صالح للبيع بعد التسوية: ${n(o.count)}`))}</b></li></ul>`;
+      go.disabled = false;
+    };
+    input.addEventListener('input', paint);
+    input.focus();
+    go.addEventListener('click', async () => {
+      const o = outcome(), reason = body.querySelector('#lrc-reason').value.trim();
+      if (!o?.ok) return;
+      if (reason.length < 5) { err.textContent = tr('Write a reason (5 characters or more).', 'اكتب سببًا (5 أحرف على الأقل).'); err.hidden = false; return; }
+      go.disabled = true; go.setAttribute('aria-busy', 'true');
+      try {
+        const res = await api('/inventory-movements/lost-reconcile', { method: 'POST', body: JSON.stringify({ productId, warehouseCode: facts.warehouseCode, shelfCount: o.count, reason, requestKey: key }) });
+        closeModal();
+        if (typeof toast === 'function') toast(tr(`Settled: ${res.insideBalance} written off, ${res.absorbed} closed with no movement.`, `تمت التسوية: خُصم ${n(res.insideBalance)}، وأُغلق ${n(res.absorbed)} بدون حركة.`));
+        if (typeof loadInventory === 'function') await loadInventory();
+        state.status = 'loading'; load();
+      } catch (ex) {
+        err.textContent = ex.message || String(ex); err.hidden = false;
+        go.disabled = false; go.removeAttribute('aria-busy');
+      }
+    });
+  }
+
   window.InvOverview = {
     facts, matches, compareReady, stateHtml, readyHtml, countHtml, compactHtml, summaryHtml, counts, filterLabel,
     gapHtml, setFilter, open, closePop, actionsHtml, openMenu, load, refreshSoon, loaded, term, FILTERS,
@@ -348,6 +436,7 @@
       closePop(); document.getElementById('global-unit-scan-dialog')?.close();
       if (typeof openInventoryAdjustModal === 'function') openInventoryAdjustModal({ productId, qty, warehouse });
     },
+    reconcileLost,
     openOrder(id) { document.getElementById('global-unit-scan-dialog')?.close(); closePop(); if (typeof openOrderView === 'function') openOrderView(id); },
     openPo(id) { closePop(); if (typeof openPoDetailModal === 'function') openPoDetailModal(id); },
     openPieces(productId) { closePop(); window.InventoryUnitLabels?.openStockUnits({ productId, warehouseCode: location() || undefined }); },

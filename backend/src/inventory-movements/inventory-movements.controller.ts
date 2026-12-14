@@ -3,7 +3,7 @@ import { BrowseAccessService, MIN_SEARCH_CHARS, MOVEMENTS_FREE_PAGES, MOVEMENTS_
 import { PermsGuard } from '../core/guards/perms.guard';
 import { RequirePerms } from '../core/decorators/perms.decorator';
 import { InventoryMovementsService } from './inventory-movements.service';
-import { AdjustInventoryDto } from './dto/inventory-movement.dto';
+import { AdjustInventoryDto, LostReconcileDto } from './dto/inventory-movement.dto';
 import { JwtAuthGuard } from '../core/guards/jwt-auth.guard';
 import { RolesGuard } from '../core/guards/roles.guard';
 import { Roles } from '../core/decorators/roles.decorator';
@@ -72,6 +72,25 @@ export class InventoryMovementsController {
   @Get('writeoff-candidates')
   async writeoffCandidates(@Query('productId') productId: string) {
     return this.service.writeoffCandidates(productId);
+  }
+
+  /** What a count of the shelf must explain: balance, pieces under review, open lost pieces. */
+  @Roles('admin')
+  @Get('lost-reconcile')
+  async lostReconcileFacts(@Query('productId') productId: string, @Query('warehouseCode') warehouseCode?: string) {
+    return this.service.lostReconcileFacts(productId, warehouseCode);
+  }
+
+  @Roles('admin')
+  @Post('lost-reconcile')
+  async reconcileLost(
+    @Body() dto: LostReconcileDto,
+    @Req() req: { user: { name: string; username: string; userId?: string } },
+  ) {
+    return this.service.reconcileLostPieces({
+      productId: dto.productId, warehouseCode: dto.warehouseCode, shelfCount: dto.shelfCount, reason: dto.reason,
+      requestKey: dto.requestKey, by: req.user?.name || req.user?.username || 'مستخدم', byUserId: req.user?.userId || '',
+    });
   }
 
   @Roles('admin')

@@ -255,6 +255,100 @@ Display only — the sale's `payment`/`depMethod` (the vault) and the deposit re
 - Tests: `test/unit/checkout-payment.spec.ts` (9; revert-checked: choosing the last transaction fails 3),
   `test/browser/checkout-payment-display.cjs` (22, ar / en dark).
 
+## Editing a Purchase Invoice = Edit Mode of the New-Purchase Page — `#<transaction>/edit/<id>` (Dec 14, 2026)
+
+Owner's rule (after a first version drew its own page — rejected: «لا داعي لصناعه تصميم جديد … كا تعديل فقط»): editing a
+supplier invoice opens THE SAME `#page-transaction` purchase form — same fields, lists, buttons, item cards, «إضافة صنف»,
+«باركود القطع» options and the scan window — filled from the invoice. No page or CSS of its own. Sales keep the window.
+- `openEditMovement` → for `مشتريات` (and `_canAccessPage('transaction')`) → `_txEditStart(id, tx)` (index.html, before
+  `renderEditTxItems`): a new form being typed is kept as a draft first, then `_txEditFill` (`setTxType('مشتريات',
+  {forEdit:true})` skips the type perm/lock checks; items keep `lineId`; supplier by id or name; codes, manual discount,
+  account, deposit, credit, images, date, note, comments). `.is-tx-edit` on the page hides the type tabs, draft pill and
+  side icons; the summary head and header path read «تعديل فاتورة مشتريات #ref» (navigation-shell.js); «مسح» becomes
+  «إلغاء التعديل», «حفظ» «حفظ التعديلات». ⚠ The warehouse is shown but locked by CSS (`pointer-events:none` on the
+  field's children) — an `inert`/`disabled` set from JS was cleared by warehouses.js; it changes by a stock transfer.
+- ⚠ **Same save path**: `saveTx`/`addTxComment`/`saveDraft` branch on `_txEdit`. `_txEditSave` validates, writes the page
+  values into a hidden `#tx-edit-bridge` with the `#edit-tx-*` ids + `editTxItems`, then calls the existing
+  `_saveEditMovementImpl` (change list → confirm → PUT for an admin / approval request for staff, edit lock, history).
+  Comments while editing post straight to the invoice. An edit keeps no draft and no scan session.
+- **Scan / new barcodes**: scanning uses `PurchaseScanReceive` as on a new purchase (`editScans()` returns the scans after
+  the same checks). After the PUT (direct path only — staff edits wait for approval) `_txEditReceive` links each scanned
+  label to the line of its product (`POST …/purchases/:id/prelabels/link`, operation key `txedit-<id>-<scan>`) and, when
+  a barcode option is ticked, creates codes only for pieces ADDED in this edit without a label (`…/lines/:i/identify`).
+  Not atomic with the PUT: failures are named in a toast and can be done later from «إدارة المخازن».
+- **Each line knows what it already has (Dec 14, 2026 — every line read «28 بدون ملصق» although pieces had codes)**:
+  `_txEditFill` gives each line `_edit {oldQty, coded, loaded}`; `_txEditLoadCodes` reads the purchase receipt
+  (`createdUnits`, matched by line id, else a unique code). `PurchaseScanReceive.split(item)` is the ONE count used by the
+  lines, the scan window, the confirm and the save: coded · old pieces without a barcode · scanned (a scan labels an old
+  uncoded piece first, qty unchanged; only then adds a piece) · new pieces without a label (= the barcodes created on
+  save) · `over` (codes beyond a lowered qty). Products added in the edit count as all-new. Without `inventory-units-view`
+  (or a failed read) nothing is guessed (`unknown`). Lines show tags even with scan mode off; «مستلمة سليمة» decides
+  whether new pieces get barcodes. The edit confirm lists «ربط ملصقات ممسوحة / باركود جديد / باركود يُحذف»
+  (`_txEditBarcodeLines`); labels only (no invoice change) → no PUT, no empty history entry, just the links. Staff edits
+  with scans or «مستلمة سليمة» are refused with the reason (they wait for approval; nothing is dropped silently).
+- **Saved codes look like scanned codes (owner, Dec 14, 2026: «show the codes like the first purchase, don't redesign»)**:
+  `GET /inventory-units/purchases/receipts?transactionId=…&withCodes=1` adds `codes [{id, code, status, packId, printed}]`
+  per line (one invoice only). The line lists them as the same green chips as scanned codes (`.sale-piece-codes
+  button.is-saved`, not removable, printed state in the tooltip; «عرض N كود» over 10, kept open across redraws) with the
+  purchase's own two tag styles: «N لها كود» (done) and «N بدون باركود» (new). The tags + codes row of every purchase line
+  is now its own row under the line, across the card (`.tx-item-card>.psr-line`, grid-column 2/-1; phone 1/-1) — in the
+  ≈190px product cell they stacked one per row. Supplier-invoice photos are 96px tiles side by side with × on the corner
+  (they were one full-width grey box each); the phone stays a quiet line; the full-debt box is hidden in an edit; long
+  product names wrap on phones (they ran under the photo).
+- **«Changed» = differs from the saved invoice (owner, Dec 14, 2026)**: `_txEditSnapshot()` (items incl. line id, qty,
+  price, scans, offer removal · supplier · ref · account · deposit · date · note · photos · codes · manual discount)
+  against `ed.baseline` taken at the end of `_txEditFill` (again one tick later unless the user already acted).
+  `_txEditDirty()` is that comparison — a change undone is no change. `_txEditSync` (rAF, from input/change/click/keyup on
+  the page, a MutationObserver for uploaded photos, clicks in the receiving window, and `calcTxSummary`) sets `txDirty`
+  and `.is-tx-edit-dirty`; without it `#tx-save-btn` is hidden (CSS) and the receiving window shows no save. Every exit
+  asks only when changed: sidebar / in-app back (`_navConfirmTarget`, now also for the plain new-transaction route),
+  browser Back/Forward (`SouliaNavigation.dirty` covers the same page id; plus a guard in `_routeCurrentHash`), reload /
+  tab close (unsaved guard), «إلغاء التعديل». After «yes» `ed.leaving` stops a second question. The generic «save as
+  draft» dialog never opens for an edit (`!_txEdit` on those branches). «معاملة جديدة» in the sidebar during an edit
+  leaves it for a new form (it did nothing). ⚠ `_navSnapshot().restoreDom` restored the previous screen's date field on
+  Back — over the edit (the date jumped to today); it now does nothing while an edit is open.
+- Summary head in an edit: a pencil + «وضع تعديل» pill (`.tx-summary-hd.is-edit`, `.tx-edit-mode`). The supplier phone
+  is not shown in an edit and the save sends the phone STORED on the invoice (the supplier card's current number made a
+  false «الهاتف» change). «العربون المدفوع الآن» on a purchase: 0 is a plain muted «EGP 0»; above 0 the minus sits inside
+  the number (`fmtJSigned`) — «- EGP 0» read «0 EGP -» in RTL (credit row too; new purchase included).
+- The full-screen receiving window (opens with «مسح QR») covers the page and its save button: in an edit its footer
+  adds «حفظ التعديلات» (`data-psr-save` → closes the window, `saveTx()` — the same path). A new purchase keeps only
+  «تم — مراجعة الفاتورة».
+- Routing: leaving with changes asks (`navigateTo`, `_navConfirmTarget`, unsaved guard); any exit runs `_txEditExit`
+  (unlock, reset the form, restore the page) — also back/forward to plain `#transaction`. A reload / link to the edit
+  URL reopens it (`_txEditOpenFromRoute`, also for a purchase not in memory); refused → the transactions log. After a
+  save or «إلغاء التعديل» → exit, then `navBack`.
+- **Codes never printed and never used leave with their line (owner, Dec 14, 2026 — #900030 «Sandora Beige Medium»: 10
+  codes made at receipt, «لم تُطبع بعد 0/10», the line could not be deleted)**: `normalizePurchaseEdit` now returns
+  `{items, voidUnitIds}`. A reduction below the registered pieces is allowed when enough of the line's pieces are
+  untouched: status available / inspection-required, no assignment, no pack, only a `registered` event (no print, no
+  move), not a pre-printed supplier label (`prelabel:` or in `inventoryunitprelabels` — a physical label exists).
+  `voidUntouchedPurchaseUnits` deletes them + their events in one DB transaction (re-checked; any changed → 409, nothing
+  deleted), BEFORE the invoice write — a failed write leaves uncoded pieces, never more codes than pieces. Recorded in
+  the edit history (`voidedUnitIds` + a change line). Printed / used pieces still need a supplier return
+  (`PURCHASE_CODED_REDUCTION`, now with `usedUnits`). Test: `test/integration/purchase-edit-untouched-units.spec.ts`
+  (6, scratch mongod; revert-checked: the old rule fails 5).
+- Test: `backend/test/browser/purchase-edit-page.cjs` (85, incl. save hidden until changed / undo, Back asks, date kept, sidebar new form, the window's save button, saved code chips, photo tiles, 1 coded + 1 old uncoded line, scan labelling the old piece, confirm text, labels-only save, staff without barcode access; real purchase page in edit mode, fields, locked warehouse,
+  header path, scan + manual piece, no session/draft, leave guard, PUT body, link + barcode for the added piece only,
+  unlock, page back to a new transaction, staff → approval request; ar 1440 / en dark / ar 390). `edit-window-deposit.cjs`
+  (sales window) 37/37, `runtime-split.cjs` passes. **Not tried on live.**
+
+## Invoice «سجل التعديلات» Cleaned Up (Dec 14, 2026)
+
+`buildInvEditHistorySection` / `ehEntryHtml` / `diffItems` (index.html). «بواسطة عدّل: Fares» → «بواسطة Fares · وافق: X»
+(`ehEntryHtml` already writes «بواسطة», the caller passes the bare name). A save that changed nothing reads «حُفظ دون
+تغيير في البيانات» (`ivEditNoChanges`; #900030's first edit by Fares stored no difference at all). Items come first (the
+cause), then money as read: items total · discount · shipping · total · deposit · remaining. A removed / added product
+is one line with an icon: «حُذف <name> · الكمية 10 · السعر 280» (numbers in `<bdi>`, ar/en); qty and price changes are
+before/after rows. Lines the server records that the diff cannot see are shown from `entry.changes`: vault moves
+(«خزنة …») and «حُذفت N هوية قطعة…» (English text for it). ⚠ «قبل/بعد» headings and the value columns share one fixed
+width (`--eh-col`, 8.75rem) — with `auto` the headings sat over the wrong place; no letter-spacing on the Arabic headings;
+phones show both values side by side under the label (headings too). The headings are an `<li class="eh-cols">` placed
+right above the FIRST before/after row (never above a removed-product line). The same figure is said once: «إجمالي
+الأصناف» and «المتبقي» are left out when they equal the total before AND after. Dates follow the UI language (`formatEditDateTime`). The CSS is
+shared with the Shopify edit history. Test: `test/browser/invoice-edit-history.cjs` (32, ar / en dark / 390);
+`shopify-edit-history.cjs` and `shopify-edit-freeship.cjs` pass.
+
 ## A Supplier-Return Entry (#…-SRET) Is Not Edited or Cancelled Directly (Dec 13, 2026)
 
 The «مرتجع مشتريات» transaction is the automatic copy `SupplierReturnsService.complete` writes for a return (SR-…):
@@ -350,6 +444,24 @@ piece was linked, so its code stayed «available». Local copy: 16 products. The
 - ⚠ Display only. A missing piece must NOT be added (it left with the unscanned order); marking it «مفقودة» subtracts it twice from ready.
 - Not done: linking a left-behind code to its unscanned order; stopping «بدون مسح» when every piece has a code. No data was changed.
 - Tests: 1 case each in `inventory-breakdown.spec.ts`, `global-search-scanner-ui.spec.ts`; `inventory-overview.cjs` (43).
+
+### «تسوية المفقود بالجرد» — lost pieces settled against a count (Dec 14, 2026)
+Code 32: balance 0 with one piece marked «مفقودة» and never written off (its unit had left with an order
+prepared without scanning), then +20 → «19 من 20» and «1 بكود خارج الرصيد». «تصحيح الرصيد» would add a
+21st unit. The cycle-count rule of SAP / Odoo: `balance = sound on the shelf + under review + lost still
+inside` ⇒ `inside = balance − under review − count` (0 ≤ inside ≤ open lost, else refused
+`LOST_COUNT_UNEXPLAINED` → full stocktake).
+- `GET/POST /inventory-movements/lost-reconcile` (admin; `lostReconcileFacts` / `reconcileLostPieces`):
+  one `manual-adjustment` movement of −inside (0 allowed) with `lostReconcile {shelfCount, underReview,
+  lostOpen, insideBalance, absorbedUnitIds}`; EVERY open lost piece claimed in `inventorywriteoffs`
+  (`absorbed:true` = left the balance earlier, closed with no movement; `source:'lost-reconcile'`).
+  `requestKey` required (same key = same result); a piece claimed meanwhile → 409, claims rolled back.
+- Frontend (inventory-overview.js `reconcileLost`): when open lost pieces exist the gap popover names them
+  as the cause and offers «تسوية المفقود بالجرد» instead of «تصحيح الرصيد»; also in the «يحتاج مراجعة»
+  popover. Dialog: balance / under review / lost codes, count field (Arabic digits), outcome stated before
+  the click. Test: `test/browser/inventory-lost-reconcile.cjs` (14). Compiled API on a scratch copy:
+  count 20 → closed, no movement, ready 20; count 19 → −1, ready 19; 21 / 18 / short reason / concurrent /
+  repeated key handled. **Not run on the real data** (local or live).
 
 ## A Returned Product Carries Its Own Discount (Dec 7, 2026)
 
@@ -2657,6 +2769,21 @@ The PO-conversion form (`conv`) keeps the old link-after-save checkbox — PO co
   `test/integration/manual-purchase-ui.spec.ts` through the real `saveTx`/`confirmTxSave`. That spec's harness had
   rotted (missing `suggestPurchaseWarehouse` / `_txSelectedSupplierId` stubs, 6 of 8 failing before) — repaired.
 - Not run against the live API on a real copy yet; `crypto.randomUUID` falls back to `getRandomValues` (plain-http LAN).
+
+### «حساب الدفع» has no default (owner, Dec 14, 2026)
+`#tx-account` opens on «— اختر الخزنة —» (empty value), never «كاش». It is needed only when money leaves now: a deposit
+> 0 without a vault is refused at the field (`#err-account`, `txAccountRequired`) in `validateTx` and in the edit save;
+with no deposit the purchase is saved with `payment`/`depMethod` empty (the server's `|| 'كاش'` fallbacks run only where
+money moves). Editing a saved invoice shows its vault only when it has a deposit; left empty, the edit keeps the stored
+`depMethod` (no false «vault changed»). `manual-purchase-ui.spec.ts` now stubs `_txEdit` and reads the receiving window
+for «مُسح بالفعل» (9/9; it hung on the window since Dec 11).
+
+### Long item lists: count line and column titles stay on top (Dec 14, 2026)
+`#tx-items` scrolls inside its 520px box. «الأصناف: N / M» (`.tx-items-counter`) was a see-through gradient — rows and
+the line-number badges showed through it — and the column titles scrolled away: `.tx-items-table{overflow:hidden}` made
+the table the sticky box. Now (purchase-form.css, applies to every transaction type) the count line is solid (34px,
+z 6), the table is `overflow:clip` (same rounded corners, not a scroll box) and `.tx-items-thead` is sticky under it (z 5,
+no letter-spacing on Arabic). Check in `purchase-edit-page.cjs` (list scrolled 600px: both on top, nothing under them).
 
 ### New purchase form layout (same day)
 `purchase-form.css`. Supplier details are one compact grid on `#tx-fields.is-purchase` (class toggled by

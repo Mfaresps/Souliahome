@@ -14,7 +14,7 @@ import { carryLineIds } from '../shared/line-identity.util';
 import { BostaService } from '../bosta/bosta.service';
 import { shipmentEditPayload, shipmentLocallyEditable } from '../shared/bosta-shipment-edit.util';
 import { checkReturnedIdentities, finishFailedDeliveryIdentities, identityCondition, ReturnedIdentity } from '../inventory-units/failed-delivery-identities';
-import { normalizePurchaseEdit } from '../inventory-units/purchase-edit-integrity';
+import { normalizePurchaseEdit, voidUntouchedPurchaseUnits } from '../inventory-units/purchase-edit-integrity';
 import { normalizeInvoiceEdit } from '../shopify/order-edit.util';
 import { carryLineCosts, freezeLineCost, frozenUnitCost, lineUnitCost, stampMissingSaleLineCosts, stampSaleLineCosts, lineCostSourceKey, LINE_COST_SOURCE_KEYS } from '../shared/line-cost.util';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -2154,7 +2154,13 @@ export class TransactionsService implements ClassificationInit {
     this.assertNotSupplierReturnEntry(existing, 'edit');
     let offerRemovalsAdded: Array<{ code: string; name: string; offerName: string; reason: string }> = [];
     const purchaseEdit = existing.type === 'مشتريات' && dto.items !== undefined;
-    if (purchaseEdit) dto = { ...dto, items: await normalizePurchaseEdit(this.transactionModel.db, existing, dto.items!) };
+    // Identities never printed and never used may leave with their line (removed just before the invoice write).
+    let voidUnitIds: string[] = [];
+    if (purchaseEdit) {
+      const normalized = await normalizePurchaseEdit(this.transactionModel.db, existing, dto.items!);
+      dto = { ...dto, items: normalized.items };
+      voidUnitIds = normalized.voidUnitIds;
+    }
     const purchaseFilter = purchaseEdit ? { items: existing.items, $or: [
       { unitTrackingRevision: existing.unitTrackingRevision || 0 },
       ...(!existing.unitTrackingRevision ? [{ unitTrackingRevision: { $exists: false } }] : []),
@@ -2272,6 +2278,7 @@ export class TransactionsService implements ClassificationInit {
     if (shipCostDelta !== 0) changes.push(`الشحن: ${oldShipCost} ← ${newShipCost}`);
     if (newTransactionDate && newTransactionDate !== oldTransactionDate)
       changes.push(`تاريخ المعاملة: ${oldTransactionDate || '—'} ← ${newTransactionDate}`);
+    if (voidUnitIds.length) changes.push(`حُذفت ${voidUnitIds.length} هوية قطعة لم تُطبع ولم تُستخدم مع الأصناف المحذوفة أو المخفّضة`);
 
     const historyEntry = {
       editedAt: new Date().toISOString(),
@@ -2458,6 +2465,10 @@ export class TransactionsService implements ClassificationInit {
       ] } };
     }
     let tx: TransactionDocument | null;
+    if (voidUnitIds.length) {
+      Object.assign(historyEntry, { voidedUnitIds: voidUnitIds });
+      await voidUntouchedPurchaseUnits(this.transactionModel.db, String(existing._id), voidUnitIds);
+    }
     if (vaultCorrections.length) {
       const moved: typeof vaultCorrections = [];
       try {

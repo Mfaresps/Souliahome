@@ -28,8 +28,22 @@
   // ── line helpers ────────────────────────────────────────────────────────────────────────
   const isScanLine = item => Array.isArray(item?._prelabelScans) && item._prelabelScans.length > 0;
   const scanCount = item => (item?._prelabelScans || []).reduce((sum, scan) => sum + Number(scan.quantity || 0), 0);
-  /** One line per product: its scanned pieces, and the rest of its quantity without a label (new barcodes on save). */
-  const looseCount = item => Math.max(0, (Number(item?.qty) || 0) - scanCount(item));
+  /** What a line holds. A new purchase: scanned pieces + the rest without a label (new barcodes on save).
+   *  Editing a saved invoice (`item._edit = {oldQty, coded}`, set by index.html from the receipt): `coded` pieces already
+   *  have a barcode; a scan first labels an old piece that has none, the rest are new pieces; only NEW pieces without a
+   *  scan are «without label». `over` = codes beyond the lowered quantity (removed on save when never printed). */
+  function split(item) {
+    // a product added during the edit has no saved pieces: every piece of it is new
+    const qty = Number(item?.qty) || 0, scanned = scanCount(item), e = item?._edit || (item && window._txEditActive?.() ? { oldQty: 0, coded: 0 } : null);
+    if (!e) return { qty, scanned, coded: 0, oldUncoded: 0, fillOld: 0, newPieces: Math.max(0, qty - scanned), loose: Math.max(0, qty - scanned), over: 0, edit: false };
+    const oldQty = Number(e.oldQty) || 0, coded = Number(e.coded) || 0;
+    const room = Math.max(0, Math.min(oldQty, qty) - coded);
+    const fillOld = Math.min(scanned, room), scannedNew = scanned - fillOld;
+    const newPieces = Math.max(0, qty - oldQty);
+    return { qty, scanned, coded: Math.min(coded, qty), oldUncoded: room - fillOld, fillOld, newPieces,
+      loose: Math.max(0, newPieces - scannedNew), over: e.unknown ? 0 : Math.max(0, coded - qty), edit: true, loaded: e.loaded !== false, unknown: !!e.unknown };
+  }
+  const looseCount = item => split(item).loose;
   /** The lowest quantity a line may take: a scanned piece is only removed by removing its code. */
   const minimum = item => active() ? scanCount(item) : 0;
   const allScans = () => (typeof txItems === 'undefined' ? [] : txItems).flatMap(item => item._prelabelScans || []);
@@ -48,7 +62,7 @@
 
   /** Mirrors the scan lines to this device. An empty form never erases a saved session unless the user emptied it. */
   function saveSession(userCleared = false) {
-    if (!active()) return;
+    if (!active() || window._txEditActive?.()) return; // an invoice edit is never a resumable receiving session
     const lines = txItems.filter(item => item.productId).map(item => ({ productId: item.productId, qty: Number(item.qty) || 0,
       price: Number(item.price) || 0, autoPrice: item._autoPrice, scans: item._prelabelScans || [] }));
     if (!lines.length) { if (userCleared) write(':session', null); return; }
@@ -69,7 +83,7 @@
       mode = true;
       warmSound(); // inside the click: the speaker is awake before the first scan
       const existing = txItems.filter(item => item.productId);
-      if (existing.length) toast(tr(`${existing.length} existing line(s) will be received without a label and get new barcodes.`, `${existing.length} صنف موجود سيُستلم بدون ملصق ويُنشأ له باركود جديد.`));
+      if (existing.length && !window._txEditActive?.()) toast(tr(`${existing.length} existing line(s) will be received without a label and get new barcodes.`, `${existing.length} صنف موجود سيُستلم بدون ملصق ويُنشأ له باركود جديد.`));
       feedback = null; wsOpen = true; wsReturnFocus = input;
       renderTxItems(); calcTxSummary(); saveSession();
       setTimeout(() => document.getElementById('psr-code')?.focus({ preventScroll: true }), 0);
@@ -84,7 +98,10 @@
   }
   /** Removes every scanned piece from the lines; pieces added without a label stay. */
   function dropScans() {
-    txItems = txItems.filter(item => { const loose = looseCount(item); delete item._prelabelScans; item.qty = loose; return !item.productId || loose > 0; });
+    txItems = txItems.filter(item => {
+      if (item._edit) { const sp = split(item); item.qty = Math.max(0, sp.qty - (sp.scanned - sp.fillOld)); delete item._prelabelScans; return !item.productId || item.qty > 0 || Number(item._edit.oldQty) > 0; }
+      const loose = looseCount(item); delete item._prelabelScans; item.qty = loose; return !item.productId || loose > 0;
+    });
   }
   function reset() {
     // The stored session is kept: only a successful save, «Discard» or turning the mode off removes it.
@@ -109,9 +126,13 @@
   function removeScan(lineIndex, scanIndex) {
     const item = txItems[lineIndex], scan = item?._prelabelScans?.[scanIndex];
     if (!scan || typeof _txSaving !== 'undefined' && _txSaving) return;
+    const before = split(item);
     item._prelabelScans.splice(scanIndex, 1);
     if (!item._prelabelScans.length) delete item._prelabelScans;
-    item.qty = Math.max(0, (Number(item.qty) || 0) - Number(scan.quantity || 0));
+    // In an edit a scan that labelled an OLD piece leaves the quantity alone; one that added a piece removes it.
+    const after = split(item);
+    const raised = item._edit ? Math.max(0, (before.scanned - before.fillOld) - (after.scanned - after.fillOld)) : Number(scan.quantity || 0);
+    item.qty = Math.max(0, (Number(item.qty) || 0) - raised);
     if (!item.qty) txItems.splice(lineIndex, 1);
     verified.delete(scan.id);
     feedback = { text: tr(`Removed ${scan.code} from this receipt.`, `أُزيل ${scan.code} من الاستلام.`) };
@@ -160,8 +181,10 @@
         // Each scan is one more piece received (a pack: all of its pieces) on the product's line.
         let line = txItems.find(item => item.productId === p._id);
         if (!line) { const price = priceOf(p); line = { productId: p._id, qty: 0, price, _autoPrice: price }; txItems.push(line); }
+        // Editing: a scan labels an old piece of the invoice that has no barcode yet before it adds a new one.
+        const fill = line._edit ? Math.min(quantity, split(line).oldUncoded) : 0;
         (line._prelabelScans ||= []).push({ id, isPack, quantity, code: label.manualCode || label.barcode || job.code, productId: String(p._id), batchId: label.batchId });
-        line.qty = (Number(line.qty) || 0) + quantity;
+        line.qty = (Number(line.qty) || 0) + quantity - fill;
         verified.add(id);
         if (typeof _dsbDismissed !== 'undefined') _dsbDismissed = false;
         markTxDirty(); renderTxItems(); calcTxSummary(); saveSession();
@@ -276,6 +299,16 @@
       unlabelled: valid.reduce((sum, item) => sum + looseCount(item), 0) };
     body._scanReceive = request;
   }
+  /** Editing a saved invoice (index.html _txEditSave): the scanned codes, after the same checks as a new receipt. */
+  function editScans() {
+    if (!active()) return [];
+    if (running || jobs.length) throw Error(tr('Wait until every scanned code has been checked.', 'انتظر انتهاء التحقق من كل الأكواد الممسوحة.'));
+    if (verifying) throw Error(tr('The saved codes are still being checked.', 'لا يزال التحقق من الأكواد المحفوظة جاريًا.'));
+    if (outdated) throw Error(tr('Some scanned codes changed on the server. Start the scanning again.', 'تغيرت بعض الأكواد الممسوحة على الخادم. ابدأ المسح من جديد.'));
+    const valid = txItems.filter(item => item.productId);
+    if (valid.some(item => Number(item.qty) < scanCount(item))) throw Error(tr('A line has fewer pieces than scanned codes. Remove a code to lower it.', 'سطر كميته أقل من أكواده الممسوحة. أزل كودًا لتقليلها.'));
+    return valid.flatMap(item => (item._prelabelScans || []).map(scan => ({ ...scan, productId: String(item.productId) })));
+  }
   function confirmHtml(body) {
     const r = body?._scanReceive; if (!r) return '';
     return `<div class="purchase-receipt psr-confirm"><strong>${html(tr('Receive by scanning', 'استلام بالمسح'))}</strong><p>${html(tr(`${r.pieces} scanned piece(s) are linked to their printed labels`, `${r.pieces} قطعة ممسوحة تُربط بملصقاتها المطبوعة`))}${r.unlabelled ? ' · ' + html(tr(`${r.unlabelled} without a label get new barcodes`, `${r.unlabelled} بدون ملصق يُنشأ لها باركود جديد`)) : ''}</p></div>`;
@@ -344,7 +377,7 @@
   }
   /** The notices that sit above the scanning area: pending receipt, outdated or unchecked codes, a saved session. */
   function noticesHtml(valid) {
-    const session = !valid.some(isScanLine) && !outdated ? storedSession() : null;
+    const session = !valid.some(isScanLine) && !outdated && !window._txEditActive?.() ? storedSession() : null;
     const pending = storedPending();
     let body = '';
     if (pending) body += `<div class="sale-reader-feedback is-error psr-pending" data-psr-pending role="alert"><span>${html(tr('A scan receipt was sent and its result is unknown. Retry it — the server will not save it twice.', 'استلام بالمسح أُرسل ونتيجته غير مؤكدة. أعد المحاولة — الخادم لن يحفظه مرتين.'))}</span> <button type="button" data-psr-retry>${html(tr('Retry pending scan receipt', 'إعادة محاولة الاستلام المعلق'))}</button></div>`;
@@ -401,6 +434,8 @@
       else if ('psrUndo' in d) undoLast();
       else if ('psrClose' in d) closeWorkspace();
       else if ('psrDone' in d) closeWorkspace(true);
+      // editing a saved invoice: the window covers the page, so its save is offered here too (same saveTx path)
+      else if ('psrSave' in d) { closeWorkspace(true); if (typeof saveTx === 'function') saveTx(); }
       else if ('psrAdd' in d || 'psrAddTile' in d) { if (typeof openProductPicker === 'function') openProductPicker(); }
       else if ('psrLoose' in d) { const [i, step] = d.psrLoose.split(':').map(Number); if (typeof adjustTxItemQty === 'function') adjustTxItemQty(i, step); }
       else if ('psrRemove' in d) removeLine(Number(d.psrRemove));
@@ -532,6 +567,7 @@
         <div class="psr-ws-name" dir="auto" title="${html(name)}">${html(name)}</div>
         <div class="psr-ws-meta">${p.code ? `<span class="psr-ws-sku"><bdi>${html(p.code)}</bdi></span>` : ''}${tag}</div>
         <dl class="psr-ws-money"><div><dt>${html(tr('Purchase price', 'سعر الشراء'))}</dt><dd>${money(price)}</dd></div><div class="is-total"><dt>${html(tr('Line total', 'الإجمالي'))}</dt><dd>${money(qty * price)}</dd></div></dl>
+        ${split(item).edit ? `<div class="psr-ws-edit">${editTags(split(item)).join('')}</div>` : ''}
         <div class="psr-ws-split">
           <span class="psr-ws-done${scanned ? '' : ' is-zero'}">${ICONS.check}<b>${scanned}</b> ${html(tr('scanned', 'ممسوحة'))}${packs ? ` · ${packs} ${html(tr('pack(s)', 'باك'))}` : ''}</span>
           <span class="psr-ws-loose" title="${html(tr('Pieces received without a label get a new barcode on save', 'القطع المستلمة بدون ملصق يُنشأ لها باركود جديد عند الحفظ'))}">
@@ -672,7 +708,9 @@
       }
     }
     ws.querySelector('[data-ws-foot]').innerHTML = `<div class="psr-ws-sum"><span>${html(tr('Receipt value', 'قيمة الاستلام'))}</span><b>${money(sum.value)}</b><small>${sum.pieces} ${html(qtyWord(sum.pieces))} · ${sum.products} ${html(tr('products', 'منتج'))}</small></div>
-      <div class="psr-ws-actions"><button type="button" class="psr-ws-btn" data-psr-add>${ICONS.plus}<span>${html(tr('Add item', 'إضافة صنف'))}</span></button><button type="button" class="psr-ws-btn is-primary" data-psr-done>${ICONS.check}<span>${html(tr('Done — review invoice', 'تم — مراجعة الفاتورة'))}</span></button></div>`;
+      <div class="psr-ws-actions"><button type="button" class="psr-ws-btn" data-psr-add>${ICONS.plus}<span>${html(tr('Add item', 'إضافة صنف'))}</span></button>${window._txEditActive?.() && window._txEditChanged?.()
+        ? `<button type="button" class="psr-ws-btn" data-psr-done>${ICONS.check}<span>${html(tr('Done — review invoice', 'تم — مراجعة الفاتورة'))}</span></button><button type="button" class="psr-ws-btn is-primary" data-psr-save>${ICONS.check}<span>${html(tr('Save changes', 'حفظ التعديلات'))}</span></button>`
+        : `<button type="button" class="psr-ws-btn is-primary" data-psr-done>${ICONS.check}<span>${html(tr('Done — review invoice', 'تم — مراجعة الفاتورة'))}</span></button>`}</div>`;
     renderCodes();
     if (opening) setTimeout(() => { if (!document.getElementById('tx-picker-overlay') || getComputedStyle(document.getElementById('tx-picker-overlay')).display === 'none') ws.querySelector('#psr-code')?.focus({ preventScroll: true }); }, 0);
   }
@@ -716,12 +754,25 @@
       : feedback.ok ? tr('Correct scan · piece added', 'مسحة صحيحة · أُضيفت القطعة') : '';
     return `<div class="sale-reader-feedback psr-fb ${tone}${fresh ? ' is-fresh' : ''}" role="${feedback.error ? 'alert' : 'status'}"><b class="psr-fb-mark" aria-hidden="true">${feedback.error ? (feedback.duplicate ? '=' : '×') : '✓'}</b><div class="psr-fb-copy">${head ? `<strong>${html(head)}</strong>` : ''}<span>${html(feedbackText(feedback))}</span>${feedback.code ? `<code dir="ltr">${html(feedback.code)}</code>` : ''}</div></div>`;
   }
+  const createsOnSave = () => document.getElementById('tx-track-units')?.checked === true;
+  /** Facts of a saved invoice line in an edit: barcodes it already has, old pieces still without one, codes the
+   *  lowered quantity will drop. */
+  function editTags(sp) {
+    const out = [];
+    if (!sp.loaded) return [`<span class="psr-hint">${html(tr('Reading the codes…', 'جارٍ قراءة الأكواد…'))}</span>`];
+    if (sp.unknown) return [];
+    if (sp.coded) out.push(`<span class="psr-tag is-done">${html(tr(`${sp.coded} coded`, `${sp.coded} لها كود`))}</span>`);
+    if (sp.oldUncoded) out.push(`<span class="psr-tag is-new" title="${html(tr('Scan their printed labels here, or create their codes from Warehouse management', 'امسح ملصقاتها المطبوعة هنا، أو أنشئ أكوادها من إدارة المخازن'))}">${html(tr(`${sp.oldUncoded} without a barcode`, `${sp.oldUncoded} بدون باركود`))}</span>`);
+    if (sp.over) out.push(`<span class="psr-tag is-warn" title="${html(tr('Codes never printed or used are removed with the pieces; printed ones need a supplier return', 'الأكواد غير المطبوعة وغير المستخدمة تُحذف مع القطع؛ المطبوعة تحتاج مرتجع مورد'))}">${html(tr(`${sp.over} barcode(s) removed on save`, `يُحذف ${sp.over} باركود عند الحفظ`))}</span>`);
+    return out;
+  }
+  const codesOpen = new Set(); // «Show N codes» stays open across redraws
   function decorate() {
     document.querySelectorAll('#tx-items .tx-item-card').forEach((card, index) => {
       card.querySelector('.psr-line')?.remove();
       const item = typeof txItems !== 'undefined' ? txItems[index] : null;
-      if (!active() || !item?.productId) return;
-      const scans = item._prelabelScans || [], scanned = scanCount(item), loose = looseCount(item);
+      if ((!active() && !window._txEditActive?.()) || !item?.productId) return;
+      const scans = item._prelabelScans || [], scanned = scanCount(item), loose = looseCount(item), sp = split(item);
       const packs = scans.filter(scan => scan.isPack).length;
       // «−» cannot go below the scanned pieces: those leave only by removing their code.
       const minus = card.querySelector('.tx-item-qty button');
@@ -729,14 +780,25 @@
       const wrap = document.createElement('div');
       wrap.className = 'sale-line-scan psr-line' + (scanned ? ' is-done' : '');
       const parts = [];
+      if (sp.edit) parts.push(...editTags(sp));
       if (scanned) parts.push(`<span class="psr-tag is-done">${html(tr(`${scanned} scanned`, `${scanned} ممسوحة`))}${packs ? ' · ' + html(tr(`${packs} pack(s)`, `${packs} باك`)) : ''}</span>`);
-      if (loose) parts.push(`<span class="psr-tag is-new">${html(tr(`${loose} without label`, `${loose} بدون ملصق`))}</span><span class="psr-hint">${html(tr('new barcode on save', 'يُنشأ لها باركود جديد عند الحفظ'))}</span>`);
-      const chips = scans.map((scan, scanIndex) => `<button type="button" dir="ltr" data-psr-unscan="${scanIndex}" aria-label="${html(tr('Remove scanned code ', 'إزالة الكود الممسوح ') + scan.code)}" title="${html(tr('Remove this code from the receipt', 'إزالة هذا الكود من الاستلام'))}">✓ ${html(scan.code)}${scan.isPack ? ' ×' + scan.quantity : ''} ×</button>`).join('');
-      wrap.innerHTML = `<div class="sale-line-status psr-split">${parts.join('')}</div>` + (!scans.length ? '' : scans.length > 10
-        ? `<details class="psr-codes"><summary>${html(tr(`Show ${scans.length} codes`, `عرض ${scans.length} كود`))}</summary><div class="sale-piece-codes">${chips}</div></details>`
+      if (loose && active()) parts.push(`<span class="psr-tag is-new">${html(tr(`${loose} without label`, `${loose} بدون ملصق`))}</span><span class="psr-hint">${html(tr('new barcode on save', 'يُنشأ لها باركود جديد عند الحفظ'))}</span>`);
+      else if (loose && sp.edit) parts.push(createsOnSave()
+        ? `<span class="psr-tag is-new">${html(tr(`${loose} new`, `${loose} جديدة`))}</span><span class="psr-hint">${html(tr('new barcode on save', 'يُنشأ لها باركود جديد عند الحفظ'))}</span>`
+        : `<span class="psr-tag is-new">${html(tr(`${loose} new without a barcode`, `${loose} جديدة بدون باركود`))}</span><span class="psr-hint">${html(tr('tick «Received sound» or scan their labels', 'فعّل «مستلمة سليمة» أو امسح ملصقاتها'))}</span>`);
+      if (!parts.length) return;
+      // An edited invoice: the codes it already holds, drawn exactly like scanned codes (they cannot be removed here)
+      const saved = sp.edit && !sp.unknown ? (item._edit?.codes || []) : [];
+      const savedChips = saved.map(c => `<button type="button" dir="ltr" class="is-saved" data-psr-saved title="${html(c.printed ? tr('Saved on this invoice · label printed', 'مسجّل على الفاتورة · طُبع ملصقه') : tr('Saved on this invoice · label not printed yet', 'مسجّل على الفاتورة · لم يُطبع ملصقه بعد'))}">✓ ${html(c.code)}</button>`).join('');
+      const allCodes = saved.length + scans.length;
+      const chips = savedChips + scans.map((scan, scanIndex) => `<button type="button" dir="ltr" data-psr-unscan="${scanIndex}" aria-label="${html(tr('Remove scanned code ', 'إزالة الكود الممسوح ') + scan.code)}" title="${html(tr('Remove this code from the receipt', 'إزالة هذا الكود من الاستلام'))}">✓ ${html(scan.code)}${scan.isPack ? ' ×' + scan.quantity : ''} ×</button>`).join('');
+      wrap.innerHTML = `<div class="sale-line-status psr-split">${parts.join('')}</div>` + (!allCodes ? '' : allCodes > 10
+        ? `<details class="psr-codes"${codesOpen.has(String(item.productId)) ? ' open' : ''} data-psr-codes-line="${html(item.productId)}"><summary>${html(tr(`Show ${allCodes} codes`, `عرض ${allCodes} كود`))}</summary><div class="sale-piece-codes">${chips}</div></details>`
         : `<div class="sale-piece-codes">${chips}</div>`);
       wrap.querySelectorAll('[data-psr-unscan]').forEach(button => { button.onclick = () => removeScan(index, Number(button.dataset.psrUnscan)); });
-      card.querySelector('.tx-item-info')?.append(wrap);
+      wrap.querySelector('[data-psr-codes-line]')?.addEventListener('toggle', e => { const id = e.currentTarget.dataset.psrCodesLine; if (e.currentTarget.open) codesOpen.add(id); else codesOpen.delete(id); });
+      // its own row under the line, across the card: the product cell (≈190px) stacked every tag and code one per row
+      card.append(wrap);
       // The line that just received a piece flashes once, so the eye lands on the right product.
       if (flashLine && flashLine.productId === String(item.productId) && Date.now() - flashLine.at < 900) {
         card.classList.remove('psr-line-hit'); void card.offsetWidth; card.classList.add('psr-line-hit');
@@ -774,7 +836,7 @@
   // Leaving the page (browser back) hides the window; it comes back with the form.
   ['popstate', 'hashchange'].forEach(name => window.addEventListener(name, () => setTimeout(renderWorkspace, 0)));
 
-  window.PurchaseScanReceive = { active, toggle, reset, render, changed, addManual, minimum,
+  window.PurchaseScanReceive = { active, toggle, reset, render, changed, addManual, minimum, editScans, split,
     attach, confirmHtml, save, showSummary, submit, retryPending,
     openWorkspace, closeWorkspace, workspaceOpen: () => workspaceShown() };
   render();

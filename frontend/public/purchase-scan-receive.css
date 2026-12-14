@@ -283,3 +283,15 @@ body.dark-mode .is-ok .psr-wsfb-txt strong,body.dark-mode .psr-wsfb-count>b{colo
 body.dark-mode .psr-wsfb.is-new{background:#3d2c19}body.dark-mode .is-new .psr-wsfb-txt strong,body.dark-mode .is-new .psr-wsfb-count>b{color:#f4c38f}
 .psr-wsfb-count>b,.psr-ws-burst{unicode-bidi:isolate}
 .psr-wsfb.is-fresh.is-new{animation:psrFbIn .28s ease-out}
+
+/* Editing a saved invoice: what the line already has */
+.psr-tag.is-warn{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
+body.dark-mode .psr-tag.is-warn{background:#3b1717;color:#fca5a5;border-color:#7f1d1d}
+.sale-piece-codes button.is-saved{cursor:default}
+.psr-ws-edit{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+/* A line's tags and codes sit side by side across the product cell (they were one per row when the cell shrank to fit). */
+#tx-items .psr-line{align-self:stretch;width:100%;min-width:0;box-sizing:border-box}
+#tx-items .tx-item-card>.psr-line{grid-column:2/-1;margin:0;padding:0 0 2px}
+@media (max-width:760px){#tx-items .tx-item-card>.psr-line{grid-column:1/-1}}
+#tx-items .psr-line .psr-split{display:flex;flex-wrap:wrap;width:100%}
+#tx-items .psr-line .sale-piece-codes,#tx-items .psr-line .psr-codes{width:100%}

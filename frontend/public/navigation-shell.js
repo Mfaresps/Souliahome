@@ -244,6 +244,7 @@ function syncNavigationShell(incomingRows) {
       'category-profile': qs('#catp-name')?.textContent,
       'collection-profile': qs('#colp-name')?.textContent,
       product: qs('#prd-host .prd-title')?.textContent,
+      transaction: qs('#page-transaction.is-tx-edit .tx-page-top .page-title')?.textContent?.trim(),
     };
     const label = currentPage === 'userhub' ? 'UserHub' : currentPage === 'profile' ? t('profile') : detailLabels[currentPage] || (entry ? (currentLang === 'en' ? entry.labelEn || entry.label : entry.label) : qs('.page.active .page-title')?.textContent || currentPage);
     const sep = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>';
@@ -274,6 +275,7 @@ function syncNavigationShell(incomingRows) {
     else if (currentPage === 'reports' && typeof reportTabLabel === 'function' && activeReportTab) html += '<a href="/reports" onclick="handleReportsNavClick(event)">'+esc(label)+'</a>'+sep+'<strong aria-current="page">'+esc(reportTabLabel(activeReportTab))+'</strong>';
     else if (currentPage === 'clients' && window.SouliaClients?.currentProfile()) html += '<a href="/clients">'+esc(t('clients'))+'</a>'+sep+'<strong aria-current="page">'+esc(window.SouliaClients.currentProfile().name)+'</strong>';
     else if (currentPage === 'supplier-profile') html += '<a href="/suppliers" onclick="handleNavClick(event,\'suppliers\')">'+esc(t('suppliers'))+'</a>'+sep+'<strong aria-current="page">'+esc(label)+'</strong>';
+    else if (currentPage === 'transaction' && qs('#page-transaction.is-tx-edit')) html += '<a href="/'+_pageSlug('movements')+'" onclick="event.preventDefault();navigateTo(\'movements\')">'+esc(typeof _movementsNavLabel === 'function' ? _movementsNavLabel() : shellText('سجل المعاملات','Transactions'))+'</a>'+sep+'<strong aria-current="page">'+esc(label)+'</strong>';
     else if (currentPage === 'roles') html += '<a href="/users" onclick="handleNavClick(event,\'users\')">'+esc(t('users'))+'</a>'+sep+'<strong aria-current="page">'+esc(label)+'</strong>';
     else html += '<strong aria-current="page">'+esc(label)+'</strong>';
     // Repeated badge updates must not replace a focused breadcrumb link.

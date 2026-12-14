@@ -19,7 +19,7 @@ import { CountAttestationDto, CountReviewDto, IdentifyPurchaseLineDto, LabelRequ
 import { classifyStalePrepared, staleOrderSnapshot } from './stale-prepared.util';
 
 export type TrackingActor = { userId?: string; name?: string; username?: string; role?: string; perms?: string[] };
-type PurchaseReceiptLine = { lineIndex: number; lineId: string; sku: string; name: string; imageUrl: string; quantity: number; createdUnits: number; onHandUnits: number; unassignedUnits: number; printedUnits: number; printRequests: number; change?: any; packs?: { count: number; pieces: number; printed: number; piecesPerPack: number | null; loose: number; loosePrinted: number } };
+type PurchaseReceiptLine = { codes?: { id: string; code: string; status: string; packId: string; printed: boolean }[]; lineIndex: number; lineId: string; sku: string; name: string; imageUrl: string; quantity: number; createdUnits: number; onHandUnits: number; unassignedUnits: number; printedUnits: number; printRequests: number; change?: any; packs?: { count: number; pieces: number; printed: number; piecesPerPack: number | null; loose: number; loosePrinted: number } };
 type PurchaseReceipt = { transactionId: string; ref: string; date: any; supplier: string; warehouseCode: string; cancelled: boolean; lines: PurchaseReceiptLine[] };
 type PurchaseReceiptPage = { receipts: PurchaseReceipt[]; total: number; page: number; limit: number };
 export { LABEL_SIZES } from './inventory-unit.constants';
@@ -451,7 +451,9 @@ export class InventoryUnitsService implements OnModuleInit {
     }).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).toArray();
     const invoiceIds = invoices.map(row => String(row._id).toLowerCase());
     const unitRows: any[] = invoiceIds.length ? await this.units.find({ 'origin.purchaseTransactionId': { $in: invoiceIds } })
-      .select('_id productId origin status packId').lean() : [];
+      .select('_id productId origin status packId manualCode barcode').lean() : [];
+    // One invoice only: each line also lists its pieces' codes (the purchase page shows them when the invoice is edited).
+    const withCodes = query.withCodes === '1' && !!query.transactionId;
     const printCounts = await this.labelPrintCounts(unitRows.map(unit => String(unit._id)));
     const packIds = [...new Set(unitRows.map(unit=>unit.packId).filter(id=>OBJECT_ID_PATTERN.test(String(id||''))))];
     const sealedPacks = packIds.length ? await this.connection.collection('inventorypacks').find({_id:{$in:packIds.map(id=>this.id(String(id)))},state:'sealed'},
@@ -515,7 +517,10 @@ export class InventoryUnitsService implements OnModuleInit {
           createdUnits: exact.length + unassigned.length, onHandUnits: [...exact, ...unassigned].filter(onHand).length, unassignedUnits: unassigned.length,
           printedUnits: [...exact, ...unassigned].filter(unit => (printCounts.get(String(unit._id)) || 0) > 0 || packCoverage.get(String(unit.packId))?.has(String(unit._id))).length,
           printRequests: [...exact, ...unassigned].reduce((sum, unit) => sum + (printCounts.get(String(unit._id)) || 0), 0),
-          packs: linePacks([...exact, ...unassigned]) };
+          packs: linePacks([...exact, ...unassigned]),
+          ...(withCodes ? { codes: [...exact, ...unassigned].map(unit => ({ id: String(unit._id), code: String(unit.manualCode || unit.barcode || ''),
+            status: String(unit.status || ''), packId: unit.packId ? String(unit.packId) : '',
+            printed: (printCounts.get(String(unit._id)) || 0) > 0 || !!packCoverage.get(String(unit.packId))?.has(String(unit._id)) })) } : {}) };
       }),
       get orphanedUnits() { return invoiceUnits.filter(unit => !represented.has(String(unit._id))).length; },
     }; });
@@ -1633,9 +1638,19 @@ export class InventoryUnitsService implements OnModuleInit {
     if (receipt.cancelled) throw new ConflictException('لا يمكن استلام ملصقات على فاتورة ملغاة');
     const skus = [...new Set(receipt.lines.map(line => String(line.sku || '').trim()).filter(Boolean))];
     const products = skus.length ? await this.connection.collection('products').find({ code: { $in: skus } },
-      { projection: { _id: 1 } }).toArray() : [];
-    const groups = await Promise.all(products.map(product => this.prelabelBatches(String(product._id))));
-    return { receipt, batches: groups.flat().filter(batch => batch.unused > 0) };
+      { projection: { _id: 1, code: 1 } }).toArray() : [];
+    // A batch keeps the code it was issued under; the invoice line carries today's code. `lineSku` lets the page match a batch
+    // issued before the product's code changed. `usedUp` counts this product's batches whose labels are all linked already,
+    // so an empty list can say why it is empty.
+    const groups = await Promise.all(products.map(async product => (await this.prelabelBatches(String(product._id)))
+      .map(batch => ({ ...batch, lineSku: String(product.code || batch.sku || '') }))));
+    const all = groups.flat();
+    const usedUp: Record<string, { batches: number; labels: number }> = {};
+    for (const batch of all) if (batch.unused <= 0) {
+      const row = usedUp[batch.lineSku] || (usedUp[batch.lineSku] = { batches: 0, labels: 0 });
+      row.batches += 1; row.labels += Number(batch.quantity) || 0;
+    }
+    return { receipt, batches: all.filter(batch => batch.unused > 0), usedUp };
   }
 
   async prelabelRange(batchId: string, start: number, quantity: number) {

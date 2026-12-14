@@ -127,3 +127,57 @@ input[type=url][value*="/api/invoice-images/"]{display:none!important}
 .inv-up-clear.is-text{width:auto;height:auto;margin-top:6px;padding:4px 10px;font:inherit;font-size:.78rem}
 .inv-up-clear:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 #em-attach-section .inv-up-btn{flex:none;white-space:nowrap}
+
+/* ── Edit mode (Dec 14, 2026): the same purchase page editing a saved invoice (index.html _txEditStart).
+   Nothing is redesigned — only what does not apply to an edit is hidden: the type tabs and the drafts. */
+#page-transaction.is-tx-edit #tx-type-selector,
+#page-transaction.is-tx-edit .tx-save-row .tx-icon-btn,
+#page-transaction.is-tx-edit #active-draft-pill,
+#page-transaction.is-tx-edit #draft-autosave-ind{display:none!important}
+#page-transaction.is-tx-edit .tx-page-top .page-title .tx-edit-ref{font-size:.8em;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
+#page-transaction.is-tx-edit .wh-transaction-field{cursor:default}
+#page-transaction.is-tx-edit .wh-transaction-field>*{pointer-events:none}
+
+/* ── Supplier invoice photos: a strip of tiles (Dec 14, 2026) ───────────────────────────────
+   Each uploaded photo was a full-width grey box with the image squeezed at one end. Now: 96px tiles side by side,
+   × on the corner; a pasted (non-photo) link keeps its own compact row. The row's inline styles need !important. */
+#tx-fields.is-purchase .pf-imgs-list{flex-direction:row!important;flex-wrap:wrap;align-items:flex-start;gap:10px!important}
+#tx-fields.is-purchase .pf-imgs-list>.invoice-img-row{flex:1 1 100%}
+#tx-fields.is-purchase .pf-imgs-list>.invoice-img-row:has(input[value*="/api/invoice-images/"]){flex:0 0 auto;position:relative;width:96px;
+  padding:0!important;background:none!important;border:0!important;gap:0!important}
+#tx-fields.is-purchase .pf-imgs-list>.invoice-img-row:has(input[value*="/api/invoice-images/"])>div:first-child{position:absolute;top:-7px;inset-inline-end:-7px;z-index:2}
+#tx-fields.is-purchase .pf-imgs-list>.invoice-img-row:has(input[value*="/api/invoice-images/"])>div:first-child button{width:24px!important;height:24px!important;
+  border-radius:50%!important;background:var(--surface)!important;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+#tx-fields.is-purchase .pf-imgs-list>.invoice-img-row:has(input[value*="/api/invoice-images/"]) img{width:96px!important;height:96px!important;max-height:none!important;
+  max-width:none!important;object-fit:cover!important;border-radius:10px!important;border:1px solid var(--border)!important;display:block;background:var(--surface)}
+#tx-fields.is-purchase .pf-imgs-list>.invoice-img-row:has(input[value*="/api/invoice-images/"]) .inv-up-card{display:block;position:relative}
+#tx-fields.is-purchase .pf-imgs-list>.invoice-img-row:has(input[value*="/api/invoice-images/"]) .inv-up-meta{display:none}
+#tx-fields.is-purchase .pf-imgs-list>.invoice-img-row.inv-up-busy .inv-up-meta{display:block;position:absolute;inset:auto 8px 8px}
+#tx-fields.is-purchase .pf-imgs-list>.invoice-img-row.inv-up-busy .inv-up-meta b{display:none}
+#tx-fields.is-purchase .pf-imgs-list>.invoice-img-row:has(input[value*="/api/invoice-images/"]) a{display:block;border-radius:10px}
+#tx-fields.is-purchase .pf-imgs-list>.invoice-img-row:has(input[value*="/api/invoice-images/"]) a:hover img{border-color:var(--primary)!important}
+/* the phone stays a quiet line under the supplier, whatever later field rules say */
+#tx-fields.is-purchase .pf-phone input{border:0!important;background:none!important;box-shadow:none!important;padding:0!important;min-height:0!important;height:auto!important}
+/* Editing a saved invoice: the full-debt confirmation belongs to a new purchase (the edit save never asks for it). */
+#page-transaction.is-tx-edit #tx-debt-ack-row{display:none!important}
+/* Phones: a long product name wraps inside its cell instead of running under the photo and being cut. */
+@media (max-width:760px){
+  #tx-items .tx-item-info{min-width:0}
+  #tx-items .tx-item-info .tx-item-name{white-space:normal;overflow-wrap:anywhere;max-width:100%;line-height:1.35}
+}
+
+/* ── Items list scrolling in its box (Dec 14, 2026): the count line and the column titles stay on top, solid ─────────
+   The count line was see-through (rows showed under it, the line badges over it) and the column titles scrolled away:
+   `.tx-items-table{overflow:hidden}` makes the table the sticky box. `clip` cuts the corners the same without that. */
+#tx-items .tx-items-counter{background:var(--surface);z-index:6;height:34px;box-sizing:border-box;padding:0 4px;margin:0;align-items:center}
+#tx-items .tx-items-table{overflow:clip}
+#tx-items .tx-items-thead{position:sticky;top:0;z-index:5;background:var(--surface2);letter-spacing:0}
+#tx-items:has(> .tx-items-counter) .tx-items-thead{top:34px}
+
+/* Edit mode: the summary head carries a pencil and «وضع تعديل»; the supplier phone is not shown (the edit keeps it as stored). */
+.tx-summary-hd.is-edit h4{flex:1;min-width:0}
+.tx-summary-hd .tx-edit-mode{flex:none;font-size:.7rem;font-weight:600;line-height:1;padding:5px 9px;border-radius:999px;background:rgba(255,255,255,.18);
+  color:#fff;border:1px solid rgba(255,255,255,.35);white-space:nowrap}
+#page-transaction.is-tx-edit #tx-fields .pf-phone{display:none!important}
+/* Edit mode: «حفظ التعديلات» shows only while the page differs from the saved invoice (undo a change → it goes away). */
+#page-transaction.is-tx-edit:not(.is-tx-edit-dirty) #tx-save-btn{display:none!important}

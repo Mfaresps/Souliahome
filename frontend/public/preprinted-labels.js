@@ -49,7 +49,7 @@
   }
   const key = () => crypto.randomUUID();
   const post = (path, body) => api('/inventory-units' + path, { method: 'POST', body: JSON.stringify(body) });
-  let dialog, mode, linkMethod = null, batches = [], invoice, chosenBatch, pendingLink, busy = false;
+  let dialog, mode, linkMethod = null, batches = [], usedUp = {}, invoice, chosenBatch, pendingLink, busy = false;
   let preferredLineIndex = null;
   let scanSession = null, cameraLastCode = '', cameraLastAt = 0;
   let cameraStream, cameraControls, cameraGeneration = 0;
@@ -102,9 +102,27 @@
       : tr(`Scanning stopped: ${scanned} of ${target} received; ${target - scanned} still need scanning.`, `لم يكتمل الاستلام: تم مسح ${scanned} من ${target}، وما زال ${target - scanned} بحاجة إلى مسح.`));
   }
   const loadLinkOptions = id => api('/inventory-units/purchases/' + encodeURIComponent(id) + '/prelabels/options');
+  function batchOptionHtml(batch) {
+    const en = typeof currentLang !== 'undefined' && currentLang === 'en';
+    const per = Number(batch.piecesPerPack) || 0, date = batch.createdAt ? new Date(batch.createdAt) : null;
+    const day = date && !isNaN(date) ? date.toLocaleDateString(en ? 'en-GB' : 'ar-EG-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const left = per ? tr(`${batch.unused / per} packs (${batch.unused} pcs) unused of ${batch.quantity}`, `${batch.unused / per} باك (${batch.unused} قطعة) غير مستخدمة من ${batch.quantity}`)
+      : tr(`${batch.unused} unused of ${batch.quantity}`, `${batch.unused} غير مستخدم من ${batch.quantity}`);
+    const from = batch.firstUnused ? tr(` · from #${batch.firstUnused}`, ` · يبدأ من ${batch.firstUnused}`) : '';
+    return `<option value="${esc(batch.batchId)}">${esc(batch.batchId.slice(-8).toUpperCase())} · ${left}${from}${day ? ' · ' + esc(day) : ''}</option>`;
+  }
+  function noBatchHtml(line) {
+    const used = usedUp[line?.sku] || null;
+    const why = used ? tr(`All ${used.labels} labels printed for this product (${used.batches} ${used.batches === 1 ? 'batch' : 'batches'}) are already linked to pieces.`,
+      `كل الملصقات المطبوعة لهذا المنتج (${used.labels} ملصق في ${used.batches === 1 ? 'دفعة واحدة' : used.batches === 2 ? 'دفعتين' : used.batches + ' دفعات'}) مرتبطة بقطع بالفعل.`)
+      : tr('No QR labels have been printed in advance for this product.', 'لم تُطبع ملصقات QR مسبقًا لهذا المنتج.');
+    const canIssue = typeof hasPerm === 'function' && hasPerm('inventory-units-print') && hasPerm('inventory-units-view');
+    return `<div class="pl-nobatch" role="status"><strong>${tr('No stored batch for this product', 'لا توجد دفعة محفوظة لهذا المنتج')}</strong><p>${why}</p>
+      <div class="pl-nobatch-actions">${canIssue ? `<button type="button" class="pl-primary" id="pl-nobatch-issue">${tr('Create a label batch', 'إنشاء دفعة ملصقات')}</button>` : ''}<button type="button" class="pl-nobatch-alt" id="pl-nobatch-scan">${tr('Receive by scanning instead', 'الاستلام بالمسح بدلًا من ذلك')}</button></div></div>`;
+  }
   function renderLinkForm() {
     const line = invoice?.lines?.[Number(field('line')?.value || 0)];
-    const matching = batches.filter(batch => batch.sku === line?.sku && batch.unused > 0);
+    const matching = batches.filter(batch => (batch.lineSku || batch.sku) === line?.sku && batch.unused > 0);
     const selectedId = chosenBatch?.batchId;
     if (linkMethod === 'scan') {
       stopCamera();
@@ -114,7 +132,7 @@
     const old = field('link-controls'); if (old) old.remove();
     field('body').insertAdjacentHTML('beforeend', `<section class="pl-panel pl-link-controls" id="pl-link-controls" data-method="${linkMethod}">
       <h3>${linkMethod === 'scan' ? tr('Receive by scanning', 'استلام بالمسح') : tr('Link stored code range', 'ربط نطاق الأكواد المحفوظة')}</h3>
-      <div class="pl-bulk-only"><label>${tr('Stored batch', 'الدفعة المحفوظة')}<select id="pl-link-batch">${matching.map(batch => `<option value="${esc(batch.batchId)}">${esc(batch.productName)} · ${esc(batch.batchId.slice(-8).toUpperCase())} · ${batch.unused} ${tr('unused', 'غير مستخدم')}</option>`).join('')}</select></label><div class="pl-range"><label>${tr('First number', 'أول رقم')}<input id="pl-link-start" type="number" min="1" value="1"></label><label>${tr('Quantity', 'العدد')}<input id="pl-link-quantity" type="number" min="1" max="1000" value="${Math.min(10, Math.max(1, Number(line?.quantity || 1) - Number(line?.createdUnits || 0)))}"></label></div></div>
+      <div class="pl-bulk-only">${matching.length ? `<label>${tr('Stored batch', 'الدفعة المحفوظة')}<select id="pl-link-batch">${matching.map(batchOptionHtml).join('')}</select></label>` : noBatchHtml(line)}<div class="pl-range"><label>${tr('First number', 'أول رقم')}<input id="pl-link-start" type="number" min="1" value="1"></label><label>${tr('Quantity', 'العدد')}<input id="pl-link-quantity" type="number" min="1" max="1000" value="${Math.min(10, Math.max(1, Number(line?.quantity || 1) - Number(line?.createdUnits || 0)))}"></label></div></div>
       <div class="pl-scan-dashboard pl-scan-only"><div class="pl-scan-metric"><div><span>${tr('Pieces to receive', 'القطع المطلوب مسحها')}</span><strong dir="ltr"><b id="pl-scan-done">0</b><small> / <b id="pl-scan-target">${Math.max(0, Number(line.quantity) - Number(line.createdUnits || 0))}</b></small></strong></div><em id="pl-scan-left"></em></div><progress id="pl-scan-progress" value="0" max="${Math.max(1, Number(line.quantity) - Number(line.createdUnits || 0))}" aria-label="${tr('Receiving progress', 'تقدم الاستلام')}"></progress><p id="pl-scan-status">${tr('Scan the first attached label', 'ابدأ بمسح أول ملصق مثبت على قطعة')}</p></div>
       <div class="pl-checks"><label class="pl-confirm-row"><input id="pl-possession" type="checkbox"><span>${tr('I counted these pieces and have them in the invoice warehouse.', 'عددت هذه القطع وهي موجودة فعليًا في مخزن الفاتورة.')}</span></label><label class="pl-confirm-row"><input id="pl-labels-confirmed" type="checkbox"><span>${tr('The exact numbered labels are attached to these pieces.', 'الملصقات ذات هذه الأرقام بالضبط ملصقة على القطع.')}</span></label><label class="pl-confirm-row"><input id="pl-inspection" type="checkbox"><span>${tr('I checked their condition; make them available now.', 'فحصت سلامتها؛ اجعلها متاحة الآن.')}</span></label></div>
       <button type="button" class="pl-primary pl-bulk-only" id="pl-link">${tr('Link selected identities', 'ربط الهويات المحددة')}</button>
@@ -122,8 +140,17 @@
       <div class="pl-scan-actions pl-scan-only"><button type="button" id="pl-scan-finish">${tr('Finish scanning', 'إنهاء المسح')}</button><button type="button" id="pl-scan-resume" hidden>${tr('Continue scanning', 'متابعة المسح')}</button></div>
       <p class="pl-help" id="pl-pack-hint" hidden></p>
       <p class="pl-help">${tr('The linked codes become normal inventory units immediately. The purchase stock is not posted again.', 'تصبح الأكواد المرتبطة هويات قطع عادية فورًا. لا تُضاف كمية الشراء مرة أخرى.')}</p></section>`);
-    field('link-batch').value = selectedId && matching.some(batch => batch.batchId === selectedId) ? selectedId : matching[0]?.batchId || '';
-    chosenBatch = matching.find(batch => batch.batchId === field('link-batch').value) || null;
+    const batchSelect = field('link-batch');
+    if (batchSelect) batchSelect.value = selectedId && matching.some(batch => batch.batchId === selectedId) ? selectedId : matching[0]?.batchId || '';
+    chosenBatch = batchSelect ? matching.find(batch => batch.batchId === batchSelect.value) || null : null;
+    // No stored batch for this product: say why, offer the next step, and lock the range so nothing reads as ready.
+    if (!matching.length && linkMethod !== 'scan') {
+      for (const id of ['link-start', 'link-quantity', 'link']) field(id).disabled = true;
+      for (const sel of ['.pl-checks', '.pl-range']) field('link-controls').querySelector(sel).style.display = 'none';
+      const issue = field('nobatch-issue'), scan = field('nobatch-scan');
+      if (issue) issue.onclick = () => { stopCamera(); dialog.close(); openIssue(); };
+      if (scan) scan.onclick = () => { preferredLineIndex = line?.lineIndex ?? null; linkMethod = 'scan'; renderLinkView(); field('scan-code')?.focus(); };
+    }
     field('link-start').value = String(chosenBatch?.firstUnused || 1);
     // A pack batch is received in whole packs; its pack label stands for all of its pieces.
     const syncPackHint = () => {
@@ -133,7 +160,7 @@
         `هذه دفعة باكات: ${per} قطع في كل باك. امسح ملصق الباك، أو اربط نطاقًا يبدأ من أول باك ويغطي باكات كاملة (مضاعفات ${per}).`) : '';
       field('link-quantity').step = String(per || 1);
     };
-    field('link-batch').onchange = () => { chosenBatch = matching.find(batch => batch.batchId === field('link-batch').value) || null; field('link-start').value = String(chosenBatch?.firstUnused || 1); syncPackHint(); };
+    if (batchSelect) batchSelect.onchange = () => { chosenBatch = matching.find(batch => batch.batchId === field('link-batch').value) || null; field('link-start').value = String(chosenBatch?.firstUnused || 1); syncPackHint(); };
     syncPackHint();
     field('link').onclick = linkRange;
     for (const id of ['possession', 'labels-confirmed', 'inspection']) field(id).addEventListener('change', () => {
@@ -205,7 +232,7 @@
       scanSession.pendingCode = ''; scanSession.pendingLabelKey = ''; scanSession.pendingQuantity = 1;
       const options = await loadLinkOptions(invoice.transactionId);
       if (!options.receipt) throw new Error(tr('The piece was saved but its invoice summary could not be loaded.', 'حُفظت القطعة لكن تعذر تحديث ملخص الفاتورة.'));
-      invoice = options.receipt; batches = options.batches;
+      invoice = options.receipt; batches = options.batches; usedUp = options.usedUp || {};
       const line = invoice.lines[lineIndex], option = field('line').options[lineIndex];
       if (option && line) { option.textContent = `${line.name || line.sku} · ${line.createdUnits}/${line.quantity}`; option.disabled = line.quantity <= line.createdUnits; }
       window.InventoryUnitLabels?.receiptChanged(invoice.transactionId);
@@ -303,7 +330,7 @@
       const result = await post(`/purchases/${invoice.transactionId}/prelabels/link`, payload);
       pendingLink = null;
       const options = await loadLinkOptions(invoice.transactionId);
-      invoice = options.receipt; batches = options.batches;
+      invoice = options.receipt; batches = options.batches; usedUp = options.usedUp || {};
       if (!invoice) throw new Error(tr('Invoice was saved but its receipt summary could not be loaded. Reopen it to check the result.', 'تم حفظ الفاتورة لكن تعذر تحميل ملخص الاستلام. أعد فتحها للتحقق من النتيجة.'));
       const confirmed = { possession: field('possession').checked, labels: field('labels-confirmed').checked, inspection: field('inspection').checked };
       stopCamera(); renderLinkView();
@@ -356,7 +383,7 @@
     try {
       const options = await loadLinkOptions(id);
       invoice = options.receipt; if (!invoice || invoice.cancelled) throw new Error(tr('An active purchase invoice is required.', 'يلزم فاتورة مشتريات فعالة.'));
-      batches = options.batches; chosenBatch = null; scanSession = null; linkMethod = null; renderLinkView(); notice('');
+      batches = options.batches; usedUp = options.usedUp || {}; chosenBatch = null; scanSession = null; linkMethod = null; renderLinkView(); notice('');
     } catch (e) { notice(e.message, true); }
   }
   window.PreprintedLabels = { openIssue, openLink };

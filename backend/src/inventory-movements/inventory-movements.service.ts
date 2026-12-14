@@ -20,6 +20,7 @@ import {
 import { ProductsService } from '../products/products.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { MAIN_WAREHOUSE, requireWarehouse, warehouseCode } from '../warehouses/warehouse-storage';
+import { loadInventoryBreakdown } from '../transactions/inventory-breakdown';
 
 export interface RecordMovementEntry {
   afterSalesId?: string;
@@ -291,6 +292,128 @@ export class InventoryMovementsService {
       if (e?.code === 11000 && requestKey) {
         const prior = await this.model.findOne({ requestKey }).exec();
         if (prior) return prior;
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Settling lost pieces against a physical count (Dec 14, 2026) — the cycle-count reconciliation of
+   * serial-tracked systems (SAP physical inventory, Odoo inventory adjustment).
+   *
+   * A piece marked «lost» stays inside the balance until its loss is written off. But the balance can
+   * already have lost it another way: an order prepared without scanning deducts one unit while the
+   * piece's code stays behind (Code 32: balance 0 with an open lost piece, then +20 → «19 of 20»).
+   * Only a count can tell the two apart:
+   *
+   *   balance = sound pieces on the shelf + pieces under review (damaged / inspection) + lost still inside
+   *   ⇒ lost still inside the balance  k = balance − counted − under review          (0 ≤ k ≤ open lost)
+   *
+   * One stock adjustment of −k writes off k pieces; the other (open lost − k) are closed with no stock
+   * movement because their unit already left the balance. Every open lost piece is claimed in
+   * `inventorywriteoffs` (`absorbed` marks the second kind), so none is counted again. A count the open
+   * lost pieces cannot explain is refused — that needs a full stocktake.
+   */
+  async lostReconcileFacts(productId: string, warehouse?: string) {
+    if (!/^[a-f\d]{24}$/i.test(String(productId))) throw new BadRequestException('المنتج غير صالح');
+    const product = await this.productsService.findById(productId);
+    const location = await requireWarehouse(this.model.db, warehouse);
+    const db = this.model.db;
+    const [inventory, breakdown, lostUnits] = await Promise.all([
+      this.transactionsService.getInventory(),
+      loadInventoryBreakdown(db),
+      db.collection('inventoryunits').find({ productId: String(product._id), status: 'lost', assignment: null },
+        { projection: { barcode: 1, warehouseCode: 1, updatedAt: 1 } }).sort({ updatedAt: 1 }).toArray(),
+    ]);
+    const ids = lostUnits.filter((u: any) => warehouseCode(u.warehouseCode) === location).map((u: any) => String(u._id));
+    const [claimed, codes] = ids.length ? await Promise.all([
+      db.collection('inventorywriteoffs').find({ unitId: { $in: ids } }, { projection: { unitId: 1 } }).toArray(),
+      db.collection('inventoryunitcodes').find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } }, { projection: { code: 1 } }).toArray(),
+    ]) : [[], []];
+    const claimedSet = new Set(claimed.map((c: any) => String(c.unitId)));
+    const codeOf = new Map(codes.map((c: any) => { const s = String(c.code || ''); return [String(c._id), s.length >= 9 ? `U-${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}` : '']; }));
+    const lost = lostUnits.filter((u: any) => ids.includes(String(u._id)) && !claimedSet.has(String(u._id)))
+      .map((u: any) => ({ unitId: String(u._id), code: codeOf.get(String(u._id)) || u.barcode }));
+    const row = breakdown[String(product._id)]?.byWarehouse?.[location];
+    const invRow = inventory.find((i) => i._id === String(product._id));
+    return {
+      productId: String(product._id), productName: product.name, productCode: product.code, warehouseCode: location,
+      balance: Number(invRow?.warehouseBalances?.[location] || 0),
+      underReview: (row?.damaged || 0) + (row?.inspection || 0),
+      coded: row?.coded || 0,
+      lost,
+    };
+  }
+
+  async reconcileLostPieces(params: {
+    productId: string; warehouseCode?: string; shelfCount: number; reason: string;
+    by: string; byUserId?: string; requestKey?: string;
+  }): Promise<{ movement: InventoryMovementDocument; insideBalance: number; absorbed: number }> {
+    const reason = String(params.reason || '').trim();
+    if (reason.length < 5) throw new BadRequestException('اكتب سبب التسوية (5 أحرف على الأقل)');
+    const shelfCount = Number(params.shelfCount);
+    if (!Number.isSafeInteger(shelfCount) || shelfCount < 0) throw new BadRequestException('عدد القطع على الرف غير صالح');
+    const requestKey = String(params.requestKey || '').trim();
+    if (!/^[A-Za-z0-9:_-]{8,120}$/.test(requestKey)) throw new BadRequestException('مفتاح الطلب غير صالح');
+    const prior = await this.model.findOne({ requestKey }).exec();
+    if (prior) {
+      const r: any = (prior as any).lostReconcile || {};
+      return { movement: prior, insideBalance: Number(r.insideBalance) || 0, absorbed: (r.absorbedUnitIds || []).length };
+    }
+
+    const facts = await this.lostReconcileFacts(params.productId, params.warehouseCode);
+    if (!facts.lost.length) throw new ConflictException('لا توجد قطع مفقودة مفتوحة لهذا المنتج في هذا المخزن');
+    const insideBalance = facts.balance - facts.underReview - shelfCount;
+    if (insideBalance < 0 || insideBalance > facts.lost.length) {
+      throw new ConflictException({
+        code: 'LOST_COUNT_UNEXPLAINED',
+        message: insideBalance < 0
+          ? `العدد على الرف أكبر من الرصيد بـ ${-insideBalance}. القطع المفقودة لا تفسّر هذا الفرق؛ أجرِ جردًا كاملًا للمنتج.`
+          : `ينقص الرف ${insideBalance} قطعة عن الرصيد، والمفقود المسجّل ${facts.lost.length} فقط. أجرِ جردًا كاملًا للمنتج.`,
+        balance: facts.balance, underReview: facts.underReview, lost: facts.lost.length, shelfCount,
+      });
+    }
+
+    // Oldest lost first are taken as the ones still inside the balance: the newer the loss, the more
+    // likely the balance had already been drawn down by then. Either way each one is written off once.
+    const inside = facts.lost.slice(0, insideBalance).map((p) => p.unitId);
+    const absorbed = facts.lost.slice(insideBalance).map((p) => p.unitId);
+    const product = await this.productsService.findById(facts.productId);
+    const adjustmentRef = await this.generateAdjustmentRef();
+    const movementId = await this.generateMovementId();
+    const unitCost = currentUnitCost(product as any) ?? 0;
+    const at = new Date().toISOString();
+    const claims = this.model.db.collection('inventorywriteoffs');
+    await claims.createIndex({ unitId: 1 }, { unique: true, name: 'writeoff_unit_unique' });
+    try {
+      await claims.insertMany([...inside, ...absorbed].map((id) => ({
+        unitId: id, movementId, adjustmentRef, productId: facts.productId, by: params.by, at,
+        absorbed: absorbed.includes(id), source: 'lost-reconcile',
+      })), { ordered: true });
+    } catch (e: any) {
+      if (e?.code === 11000) {
+        await claims.deleteMany({ movementId });
+        throw new ConflictException('سُجّلت خسارة إحدى هذه القطع للتو من شاشة أخرى. أعد فتح النافذة.');
+      }
+      throw e;
+    }
+    try {
+      const movement = await this.model.create({
+        warehouseCode: facts.warehouseCode, movementId,
+        productId: facts.productId, productCode: product.code, productName: product.name,
+        type: 'تسوية مخزون', qtyDelta: insideBalance ? -insideBalance : 0, qtyBefore: facts.balance, qtyAfter: facts.balance - insideBalance,
+        sourceTransactionId: '', sourceTransactionRef: adjustmentRef, sourceType: 'manual-adjustment',
+        by: params.by, byUserId: params.byUserId || '', reason, unitIds: [...inside, ...absorbed], requestKey,
+        unitCost: Math.round(unitCost * 10000) / 10000,
+        costValue: insideBalance ? Math.round(-insideBalance * unitCost * 100) / 100 : 0,
+        lostReconcile: { shelfCount, underReview: facts.underReview, lostOpen: facts.lost.length, insideBalance, absorbedUnitIds: absorbed },
+      });
+      return { movement, insideBalance, absorbed: absorbed.length };
+    } catch (e: any) {
+      await claims.deleteMany({ movementId });
+      if (e?.code === 11000) {
+        const again = await this.model.findOne({ requestKey }).exec();
+        if (again) return { movement: again, insideBalance, absorbed: absorbed.length };
       }
       throw e;
     }
